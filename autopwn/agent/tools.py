@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from ..llm.provider import ToolCall, ToolSpec
+from .arguments import ArgumentChecker
 
 if TYPE_CHECKING:                       # avoid a hard import cycle at runtime
     from ..core.context import RunContext
@@ -76,6 +77,7 @@ class ToolRegistry:
 
     def __init__(self) -> None:
         self._tools: dict[str, Tool] = {}
+        self._checkers: dict[str, ArgumentChecker] = {}
         self.guard = None                    # ScopeGuard, set by the session
 
     def mark_scoped(self, *, active: tuple[str, ...] = (), passive: tuple[str, ...] = ()) -> None:
@@ -101,6 +103,7 @@ class ToolRegistry:
         gone = [n for n, t in self._tools.items() if t.source == source]
         for n in gone:
             del self._tools[n]
+            self._checkers.pop(n, None)
         return gone
 
     def tools(self) -> list[Tool]:
@@ -128,6 +131,31 @@ class ToolRegistry:
     def names(self) -> list[str]:
         return list(self._tools)
 
+    def _check_arguments(self, tool: Tool, raw: Any, ctx) -> dict[str, Any] | ToolResult:
+        """Arguments ready for the handler, or a failure the model can act on."""
+        checker = self._checkers.get(tool.name)
+        if checker is None:
+            checker = self._checkers[tool.name] = ArgumentChecker(tool.parameters)
+        args = raw if raw is not None else {}
+        if not isinstance(args, dict) or set(args) == {"_raw"}:
+            received = args.get("_raw") if isinstance(args, dict) else args
+            if ctx is not None:
+                ctx.logger.warning("tool.invalid_args", tool=tool.name, reason="not a JSON object")
+            return ToolResult.fail("arguments were not a valid JSON object — call the tool again with "
+                                   "one JSON object matching its parameters",
+                                   received=str(received)[:300], expected=checker.expected(),
+                                   invalid_arguments=True)
+        if not checker.active:
+            return args
+        args = checker.coerce(args)
+        problems = checker.problems(args)
+        if problems:
+            if ctx is not None:
+                ctx.logger.warning("tool.invalid_args", tool=tool.name, problems=problems)
+            return ToolResult.fail("invalid arguments: " + "; ".join(problems),
+                                   expected=checker.expected(), invalid_arguments=True)
+        return args
+
     def dispatch(self, call: ToolCall, ctx: RunContext | None = None) -> ToolResult:
         tool = self._tools.get(call.name)
         if tool is None:
@@ -135,15 +163,22 @@ class ToolRegistry:
                                    available=list(self._tools))
         if tool.handler is None:
             return ToolResult.fail(f"tool '{call.name}' has no handler")
+        checked = self._check_arguments(tool, call.arguments, ctx)
+        if isinstance(checked, ToolResult):
+            if ctx is not None:                     # the UI shows it as a failed call
+                ctx.logger.info("tool.result", tool=call.name, ok=False, ms=0.0, final=False,
+                                source=tool.source, invalid_arguments=True)
+            return checked
+        args = checked
         if tool.scoped and self.guard is not None:
-            decision = self.guard.check(call.arguments or {}, active=tool.active)
+            decision = self.guard.check(args, active=tool.active)
             if not decision.allowed:
                 if ctx is not None:
                     ctx.logger.warning("tool.blocked", tool=call.name, reason=decision.reason)
                 return ToolResult.fail(f"blocked by the scope gate: {decision.reason}", blocked=True)
         started = time.time()
         try:
-            result = tool.handler(call.arguments or {}, ctx)
+            result = tool.handler(args, ctx)
         except ToolError as e:
             result = ToolResult.fail(str(e))
         except Exception as e:                      # never leak a traceback to the model

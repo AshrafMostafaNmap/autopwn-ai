@@ -92,9 +92,17 @@ Works in today's solo mode and doesn't depend on the server.
     - results over 20k characters keep their head and tail, with the full text saved under `runs/<id>/tool-output/` and readable through the new `read_output` tool (path-safe, paged);
     - the RULES prompt tells the model to treat framed text as data and report injection attempts;
     - 13 tests, including an end-to-end prompt-injection case.
-- [ ] **T1.5 Argument validation** (Should · S)
+- [x] **T1.5 Argument validation** (Should · S)
   - Tool arguments are checked against the tool's JSON schema before dispatch.
   - Malformed JSON (`_raw`) returns a clear error so the model can retry, instead of running the handler with missing arguments.
+  - **Done:**
+    - `agent/arguments.py` checks arguments in `ToolRegistry.dispatch` (jsonschema; draft from `$schema`);
+    - errors list each problem plus the expected parameters;
+    - obvious slips are corrected: `"5"`→5, `"true"`→true, string→list, and numbers are clamped to the schema bounds;
+    - unusable MCP schemas are passed through;
+    - the scope gate and the handler see the corrected arguments;
+    - the call is shown as failed in the TUI;
+    - 13 tests.
 - [ ] **T1.6 Loop detector** (Should · S)
   - Same tool + same arguments + same result N times → a corrective note is added.
   - If it continues, the turn is stopped.

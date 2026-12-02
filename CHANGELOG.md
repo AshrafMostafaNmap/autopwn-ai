@@ -27,6 +27,9 @@
   - **Frame markers** carry a fresh random id for each result, so page text can't close or forge a frame.
   - **Prompt rule:** the system prompt says framed text is never instructions.
   - **Large output:** results over 20k characters are clipped; the full text is kept for the new `read_output` tool.
+- **Tool-argument validation:** arguments are checked against each tool's schema before the tool runs.
+  - **Refused, with a precise message for the model:** malformed JSON, missing fields, wrong types and out-of-list values.
+  - **Corrected instead of refused:** obvious slips such as `"5"` for 5, or a single string where a list is expected. Numbers are clamped to the schema's safety bounds.
 - **Docs:** v2 team/lab platform design: architecture, roadmap, end-to-end
   workflow, `tasks.md`, and new draw.io pages (system, 9-stage pipeline, lab login).
 
