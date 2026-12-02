@@ -31,8 +31,21 @@ def register_pipeline_tools(registry: ToolRegistry, *, session) -> None:
         hitl = session.mode == "hitl"
         return StageContext(scan=scan, scope=scope_spec(), governor=session.governor, vault=session.vault,
                             roe=RulesOfEngagement(validation_needs_approval=hitl, rate=session.rate_profile),
-                            evidence=session.evidence, on_event=lambda kind, **f: session.ctx.logger.info(kind, **f),
+                            evidence=session.evidence, intel=getattr(session, "intel", None), on_event=lambda kind, **f: session.ctx.logger.info(kind, **f),
                             cancelled=lambda: session.agent.cancelled)
+
+    def matchers() -> list:
+        """CVE matching plus threat intel; the intel check also reads what the
+        session's browser loaded, when a browser is open."""
+        from ..intel.pipeline import ThreatIntelMatcher
+        from ..vulndb import CveMatcher
+
+        def observed() -> list[dict]:
+            browser = getattr(session, "_browser", None)
+            if browser is None:
+                return []
+            return [{"page": r.get("page", ""), "url": r["url"]} for r in browser.network_log(limit=2000)["requests"]]
+        return [CveMatcher(), ThreatIntelMatcher(observed=observed)]
 
     def approver() -> Callable:
         return lambda finding, recipe: session.approve_validation(finding, recipe)
@@ -57,7 +70,7 @@ def register_pipeline_tools(registry: ToolRegistry, *, session) -> None:
         if not targets:
             return ToolResult.fail("'targets' is required")
         opts = PipelineOptions(
-            enumeration=EnumerationOptions(ports=[int(p) for p in args.get("ports") or []]),
+            enumeration=EnumerationOptions(ports=[int(p) for p in args.get("ports") or []]), matchers=matchers(),
             scanners=tuple(args.get("scanners") or ("nuclei", "nse", "openvas")),
             approve=approver(), stop_after=args.get("stop_after") or "evidence")
         scan = Scan(targets, created_by=session.settings.operator or "operator", rate=session.rate_profile)

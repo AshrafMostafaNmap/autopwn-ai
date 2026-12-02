@@ -31,6 +31,12 @@ class ScopeStage(Stage):
             ctx.governor.set_profile(profile_named(ctx.roe.rate))
         ctx.scan.rate = ctx.governor.profile.name
         notes = list(approved.notes)
+        if ctx.intel is not None:
+            for t in approved.approved:
+                if hits := ctx.intel.match(t):
+                    ctx.emit("intel.target_listed", target=t, category=hits[0].indicator.category.value,
+                             sources=sorted({h.indicator.source for h in hits}))
+                    notes.append(f"{t} is itself listed as {hits[0].indicator.category.value} in threat feeds")
         if not ctx.scope.authorization_sha256:
             notes.append("no authorization document recorded for this scope")
         return StageOutput([approved], note="; ".join(notes))

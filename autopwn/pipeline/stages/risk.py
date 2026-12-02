@@ -25,7 +25,7 @@ def band_of(score: float) -> str:
     return "critical" if score >= 9 else "high" if score >= 7 else "medium" if score >= 4 else "low"
 
 
-def assess(f: Finding, scope: ScopeSpec) -> dict:
+def assess(f: Finding, scope: ScopeSpec, *, c2_hosts: frozenset[str] = frozenset()) -> dict:
     crit: Criticality = scope.criticality_of(f.target.host)
     exp: Exposure = scope.exposure
     cvss = f.severity.cvss_score
@@ -34,6 +34,12 @@ def assess(f: Finding, scope: ScopeSpec) -> dict:
     if f.risk.get("kev") and band != "critical":
         band = BANDS[BANDS.index(band) + 1]
         rules.append("known exploited (CISA KEV): +1 band")
+    if f.risk.get("c2_communication"):
+        band = "critical"
+        rules.append("active communication with a known C2: critical")
+    elif f.target.host in c2_hosts and band != "critical":
+        band = BANDS[BANDS.index(band) + 1]
+        rules.append("host talks to a known C2: +1 band")
     if f.status is not Status.CONFIRMED:
         rules.append(f"not confirmed ({f.status.value}): ranked, but needs validation")
     return {**f.risk, "score": score, "band": band, "cvss": cvss, "criticality": crit.value,
@@ -51,8 +57,9 @@ class RiskStage(Stage):
 
     def execute(self, inputs: list, ctx: StageContext) -> StageOutput:
         findings = [f for f in inputs if isinstance(f, Finding)]
+        c2_hosts = frozenset(f.target.host for f in findings if f.risk.get("c2_communication"))
         for f in findings:
-            f.risk = assess(f, ctx.scope)
+            f.risk = assess(f, ctx.scope, c2_hosts=c2_hosts)
         ranked = rank(findings)
         counts = {b: sum(1 for f in ranked if f.risk["band"] == b) for b in reversed(BANDS)}
         return StageOutput(ranked, note=" · ".join(f"{n} {b}" for b, n in counts.items() if n) or "no findings")

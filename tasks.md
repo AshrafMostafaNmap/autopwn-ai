@@ -454,7 +454,7 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
     - expired indicators are skipped, and the allowlist (including allowlisted parents) is applied last;
     - reloads automatically when the store changes;
     - 18 tests, including a speed check of more than 20k lookups per second over 25k indicators.
-- [ ] **TI.4 Pipeline integration** (Must · M)
+- [x] **TI.4 Pipeline integration** (Must · M)
   - **Stage 1:** warns the supervisor if an in-scope target is itself listed.
   - **Stages 2–3:** check discovered IPs, reverse DNS and TLS certificates.
   - **Stage 4e, new threat-intel adapter**, checks:
@@ -467,6 +467,16 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
     - Inconclusive if stale or single-source.
   - **Stage 7 rules:** active C2 communication = Critical; other findings on that host move up one band.
   - **Stage 8:** evidence = the matching record or log line + the feed snapshot hash.
+  - **Done:**
+    - `intel/pipeline.py` adds `ThreatIntelMatcher` (on by default in Stage 4), which checks each scanned host, its reverse DNS name, its TLS certificate SHA-1, CNAME/MX/NS/SPF includes of domain targets (dnsx), the links/scripts/iframes/forms on its pages, and the session browser's requests from its pages;
+    - only in-scope targets are contacted, through the governor, and indicators never are;
+    - Stage 1 adds the `intel.target_listed` event and a scope note;
+    - Stage 5: `risk.class = ioc_match`, fingerprint `asset │ ioc_match │ indicator │ category`, and detection guidance;
+    - the Stage 6 `intel-passive` recipe confirms if the indicator was seen in traffic, listed by 2+ sources, or listed by one current (≤30 days) source with confidence ≥75; it is Inconclusive otherwise, and Unconfirmed once the indicator drops out of the feeds;
+    - Stage 7: active C2 communication is Critical, and the host's other findings move up one band;
+    - Stage 8 evidence is the match record plus each feed's snapshot SHA-256;
+    - the engine opens `data/intel.sqlite` when present;
+    - 6 tests.
 - [ ] **TI.5 Communications ingest** (Must · L)
   - Lab traffic as Zeek `conn.log` / `dns.log`, Suricata `eve.json`, firewall logs, or pcap (Zeek/tshark run on the worker).
   - Supplied by upload, or from a lab tap / mirror port.

@@ -177,6 +177,7 @@ class EngineSession:
         self.mcp = MCPManager(self.registry, log_dir=ctx.run_dir)
         register_workflows(self.registry, ctx=ctx)
         self.evidence = EvidenceStore(data_dir() / "evidence", audit=self.audit)
+        self.intel = _open_intel(ctx)
         register_pipeline_tools(self.registry, session=self)
         register_toolset_tools(self.registry, current_phase=lambda: self.planner.phase.value)
         if unclassified := apply_toolsets(self.registry):
@@ -831,6 +832,16 @@ def database_target(cfg: Config) -> str | Path:
     """The v2 database: [database] url / AUTOPWN_DATABASE_URL, else a SQLite
     file in AutoPwn's data folder (a path, so the folder is created)."""
     return cfg.database.url or data_dir() / "autopwn.db"
+
+
+def _open_intel(ctx: RunContext):
+    """Threat-intel feeds for passive matching; None until `autopwnai intel update`."""
+    try:
+        from .intel import open_matcher
+        return open_matcher()
+    except Exception as e:                          # a damaged intel DB must not stop the session
+        ctx.logger.warning("intel.unavailable", error=str(e))
+        return None
 
 
 def _open_database(cfg: Config, ctx: RunContext):

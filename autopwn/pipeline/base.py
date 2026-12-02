@@ -65,6 +65,7 @@ class StageContext:
     cancelled: Callable[[], bool] = lambda: False
     clock: Callable[[], float] = time.time
     evidence: Any = None                      # EvidenceStore: scanner output kept as it is collected (B5)
+    intel: Any = None                         # intel.Matcher: threat intelligence for this lab (passive)
     stage: str = ""                           # the stage running now (set by run_stage)
     retries: int = 1                          # extra tries for a failing adapter (missing ones are not retried)
     backoff: float = 2.0                      # seconds before the first retry; doubles each time

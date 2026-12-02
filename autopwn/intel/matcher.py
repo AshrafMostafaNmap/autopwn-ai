@@ -129,3 +129,15 @@ class Matcher:
         if norm is None:
             return []
         return [Match(value, i, "exact") for i in self.exact.get((norm[0].value, norm[1]), []) if not i.expired()]
+
+
+def open_matcher(path=None, *, lab: str = "") -> Matcher | None:
+    """The server's threat-intel matcher, or None when no feeds were imported
+    yet (`autopwnai intel update`)."""
+    from pathlib import Path
+
+    from ..settings import data_dir
+    p = Path(path) if path else data_dir() / "intel.sqlite"
+    if not p.is_file():
+        return None
+    return Matcher(IntelStore(p), lab=lab)

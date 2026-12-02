@@ -205,6 +205,35 @@ def _nuclei_recheck(f, p, ctx):
                         + ("matched again" if hit else "no match"), conclusive=True)
 
 
+def _intel_passive(f, p, ctx):
+    """Threat-intel findings are confirmed from data, never by contacting the
+    indicator: seen in the lab's traffic, or listed by two or more sources,
+    or by one current (≤ 30 days) high-confidence (≥ 75) source."""
+    import time
+
+    from ..intel.pipeline import describe
+    if ctx.intel is None:
+        return VerifyResult(False, "intel-passive", note="no threat-intel data loaded")
+    hits = ctx.intel.match(p["value"])
+    if not hits:
+        return VerifyResult(False, "intel-passive", note=f"{p['value']} is no longer listed in any feed",
+                            conclusive=True)
+    info = describe(hits)
+    current = time.time() - info["last_seen"] <= 30 * 86400
+    if p.get("seen"):
+        why = "seen in the lab's traffic"
+    elif len(info["sources"]) >= 2:
+        why = f"listed by {len(info['sources'])} sources"
+    elif info["confidence"] >= 75 and current:
+        why = f"current high-confidence listing ({info['sources'][0]}, confidence {info['confidence']})"
+    else:
+        why = ""
+    if why:
+        return VerifyResult(True, "intel-passive", note=f"{p['value']}: {why}", response=str(info))
+    return VerifyResult(False, "intel-passive", note=f"{p['value']}: single, older or low-confidence listing — "
+                        "check the host's own logs", response=str(info))
+
+
 def _version_only(f, p, ctx):
     return VerifyResult(False, "version-only", note="matched on the reported version only; distributions backport "
                         "fixes, so confirm the installed patch level (package changelog) by hand")
@@ -223,6 +252,9 @@ def _nuclei_templates(f: Finding) -> list[str]:
 
 
 VALIDATORS: list[Validator] = [
+    Validator("intel-passive", lambda f: "threat-intel" in f.sources, _intel_passive,
+              lambda f: {"value": (f.risk.get("intel") or {}).get("value") or f.target.host,
+                         "seen": bool(f.risk.get("c2_communication"))}),
     Validator("anonymous-ftp", lambda f: _issue(f, "anonymous-ftp") and bool(f.port), _ftp_anon, _target),
     Validator("redis-ping", lambda f: _issue(f, "redis-unauthenticated") and bool(f.port), _redis, _target),
     Validator("memcached-version", lambda f: "memcached" in f.title.lower() and bool(f.port), _memcached, _target),

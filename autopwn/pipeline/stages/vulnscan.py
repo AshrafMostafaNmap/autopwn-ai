@@ -56,8 +56,9 @@ class VulnScanStage(Stage):
                  nuclei_tags: str = NUCLEI_TAGS, full: bool = False):
         self.adapters = adapters
         if matchers is None:
+            from ...intel.pipeline import ThreatIntelMatcher
             from ...vulndb import CveMatcher
-            matchers = [CveMatcher()]
+            matchers = [CveMatcher(), ThreatIntelMatcher()]
         self.matchers: list[ServiceMatcher] = list(matchers)
         self.nuclei_tags, self.full = nuclei_tags, full
 

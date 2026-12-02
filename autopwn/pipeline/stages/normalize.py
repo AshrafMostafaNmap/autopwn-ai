@@ -128,7 +128,10 @@ def _merge(group: list[RawFinding]) -> Finding:
     cves = sorted({c for r in group for c in _cves(r)})
     port = _port(lead)
     path = urlsplit(lead.url).path if lead.url else ""
-    fp = fingerprint(lead.address, port, issue_of(lead), path, lead.param)
+    if "intel" in lead.data:              # ioc_match: asset │ indicator │ category, wherever it was seen
+        fp = fingerprint(lead.address, None, f"ioc_match|{lead.data['intel']['value']}|{lead.data['intel']['category']}")
+    else:
+        fp = fingerprint(lead.address, port, issue_of(lead), path, lead.param)
     fid = ("F-" + fp.split(":", 1)[1][:12].upper()) if fp else "F-" + hashlib.sha256(
         f"{lead.scanner}|{lead.rule_id}|{lead.address}|{lead.observed_at}".encode()).hexdigest()[:12].upper()
     return Finding(
@@ -144,7 +147,10 @@ def _merge(group: list[RawFinding]) -> Finding:
         evidence_ids=list(dict.fromkeys(e for r in group for e in r.evidence_ids)),
         validation={"rules": sorted({_rule_key(r) for r in group})},
         risk={"kev": any(r.data.get("kev") for r in group),                 # Stage 7 inputs
-              "epss": max((r.data.get("epss") or 0.0 for r in group), default=0.0)})
+              "epss": max((r.data.get("epss") or 0.0 for r in group), default=0.0),
+              **({"c2_communication": True} if any(r.data.get("c2_communication") for r in group) else {}),
+              **({"intel": lead.data["intel"], "class": "ioc_match"} if "intel" in lead.data else {})},
+        detection_guidance=str(lead.data.get("detection", "")))
 
 
 @register_stage
