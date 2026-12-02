@@ -1,0 +1,8 @@
+# weak but still-supported algorithms, for the "weak SSH algorithms" check
+Port 22
+PermitRootLogin yes
+PasswordAuthentication yes
+KexAlgorithms diffie-hellman-group1-sha1,diffie-hellman-group14-sha1,curve25519-sha256
+Ciphers aes128-cbc,3des-cbc,aes128-ctr
+MACs hmac-sha1,hmac-md5
+HostKeyAlgorithms ssh-rsa,rsa-sha2-256,ssh-ed25519

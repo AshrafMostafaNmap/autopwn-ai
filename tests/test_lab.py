@@ -1,0 +1,91 @@
+"""Stages 1–4 against the cyber range (T3.8, doctor's rule B7).
+
+    docker compose -f deploy/lab/docker-compose.yml up -d --build
+    AUTOPWN_LAB=1 pytest tests/test_lab.py -v
+
+Compares what each stage finds with deploy/lab/ground_truth.json. nuclei and
+CVE expectations are checked only when nuclei templates / NVD data are there.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from autopwn.db import Database, DbSink, Store
+from autopwn.govern.rate import PROFILES, RateGovernor
+from autopwn.models import RunStatus, Scan, ScopeSpec
+from autopwn.pipeline import StageContext, run_stage
+from autopwn.pipeline.stages.discovery import DiscoveryStage
+from autopwn.pipeline.stages.enumeration import EnumerationOptions, EnumerationStage
+from autopwn.pipeline.stages.scope import ScopeStage
+from autopwn.pipeline.stages.vulnscan import VulnScanStage
+
+ROOT = Path(__file__).resolve().parent.parent
+GT = json.loads((ROOT / "deploy" / "lab" / "ground_truth.json").read_text())
+
+pytestmark = pytest.mark.skipif(os.environ.get("AUTOPWN_LAB") != "1",
+                                reason="cyber range not requested (AUTOPWN_LAB=1)")
+
+
+def _extras():
+    adapters, matchers = ["nse"], []
+    from autopwn.recon import installer
+    from autopwn.recon.runner import which
+    if which("nuclei") and installer.template_count():
+        adapters.append("nuclei")
+    from autopwn.settings import data_dir
+    from autopwn.vulndb import CveMatcher, VulnDB
+    real = Path(os.environ.get("AUTOPWN_VULNDB", data_dir() / "vulndb.sqlite"))
+    if real.is_file() and not VulnDB(real).empty:
+        matchers.append(CveMatcher(path=real))
+    return tuple(adapters), matchers
+
+
+def test_stages_1_to_4_find_the_planted_problems(tmp_path):
+    store = Store(Database.open(tmp_path / "lab.db"))
+    scan = Scan([GT["subnet"]], created_by="lab-test")
+    ctx = StageContext(scan=scan, scope=ScopeSpec([GT["subnet"]], authorization_sha256="lab" * 21 + "x"),
+                       governor=RateGovernor(PROFILES["aggressive"]), sink=DbSink(store))
+    expected = GT["hosts"]
+
+    run1, s1 = run_stage(ScopeStage(), [GT["subnet"]], ctx)
+    assert run1.status is RunStatus.COMPLETED
+
+    run2, s2 = run_stage(DiscoveryStage(), s1.items, ctx)
+    found = {a.address for a in s2.items}
+    assert set(expected) <= found, f"missed hosts: {set(expected) - found}"
+
+    ports = sorted({p for h in expected.values() for p in h["tcp"]})
+    run3, s3 = run_stage(EnumerationStage(EnumerationOptions(ports=ports, scan_type="connect")),
+                         [a for a in s2.items if a.address in expected], ctx)
+    open_ports = {(s.address, s.port) for s in s3.items}
+    for addr, h in expected.items():
+        for p in h["tcp"]:
+            assert (addr, p) in open_ports, f"{h['name']}: port {p} not found"
+    versions = {(s.address, s.port): (s.product, s.version, s.cpe) for s in s3.items}
+    assert versions[("172.30.66.10", 80)][0] == "nginx"
+
+    adapters, matchers = _extras()
+    run4, s4 = run_stage(VulnScanStage(adapters=adapters, matchers=matchers), s3.items, ctx)
+    assert run4.status in (RunStatus.COMPLETED, RunStatus.PARTIAL), run4.adapters
+    titles = {(f.address, f.title) for f in s4.items}
+    for addr, h in expected.items():
+        for t in h.get("nse", []):
+            assert (addr, t) in titles, f"{h['name']}: NSE finding '{t}' missing"
+    rules = {(f.address, f.rule_id) for f in s4.items}
+    if "nuclei" in adapters:
+        for addr, h in expected.items():
+            for t in h.get("nuclei_templates", []):
+                assert (addr, t) in rules
+    if matchers:
+        for addr, h in expected.items():
+            for cve in h.get("cves", []):
+                assert (addr, cve) in rules, f"{h['name']}: {cve} not matched"
+
+    stored = store.get_scan(scan.id)                       # rule B6: every stage persisted
+    assert [s.stage for s in stored.stages] == ["scope", "discovery", "enumeration", "vulnscan"]
+    assert {a.address for a in store.assets()} >= set(expected)
+    assert len(store.raw_findings(scan.id)) == len(s4.items)

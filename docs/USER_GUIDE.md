@@ -461,6 +461,41 @@ autopwnai run "assess example.lab for misconfiguration and report" \
 Options: `--model`, `--profile`, `--rate quiet|balanced|aggressive`, `--hitl`, `--operator`, `--no-llm` (assemble the
 engine without calling the model). Uses the same provider/key/model as the app.
 
+## 9b. Vulnerability data and the cyber range (v2)
+
+**CVE matching** compares each service's product and version with an offline
+copy of the public vulnerability data:
+- **NVD:** every CVE with its affected versions;
+- **CISA KEV:** the vulnerabilities known to be exploited;
+- **EPSS:** the likelihood each one gets exploited.
+
+```bash
+autopwnai data update                  # download everything (large: all NVD years)
+autopwnai data update --years 2021 2022 2023 2024 2025 2026
+autopwnai data update --from ./feeds   # offline: import files copied in by hand
+autopwnai data status
+```
+
+A version match stays **detected**, because Linux distributions often backport
+fixes without changing the version. Known-exploited CVEs come first.
+
+**The cyber range** is an isolated Docker network with five deliberately weak
+machines. It's for testing AutoPwn (the doctor's rule: test only on a range).
+The machines have no internet route and nothing is published on the host.
+
+```bash
+docker compose -f deploy/lab/docker-compose.yml up -d --build
+AUTOPWN_LAB=1 pytest tests/test_lab.py -v      # stages 1–4 against it
+docker compose -f deploy/lab/docker-compose.yml down
+```
+
+`deploy/lab/ground_truth.json` lists what should be found.
+
+**OpenVAS (Greenbone)** runs from `deploy/openvas/docker-compose.yml`.
+- **Resources:** it needs about 4 CPU, 8 GB RAM and 40 GB disk, and its feeds take a long time to sync the first time.
+- **Connecting AutoPwn:** set `AUTOPWN_GMP_SOCKET` and `AUTOPWN_GMP_PASSWORD`; Stage 4 then includes it.
+- **Safety:** scans are refused unless the scan configuration keeps `safe_checks=yes`.
+
 ## 10. Container (zero host dependencies)
 
 ```bash

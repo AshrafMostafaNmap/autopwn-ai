@@ -1,0 +1,45 @@
+# AutoPwn cyber range v0 (doctor's rule B7: test only on an isolated range).
+#
+#   docker compose -f deploy/lab/docker-compose.yml up -d --build
+#   AUTOPWN_LAB=1 pytest tests/test_lab.py        # stages 1-4 against it
+#   docker compose -f deploy/lab/docker-compose.yml down
+#
+# `internal: true` gives the machines no route to the internet. Nothing is
+# published on the host; the scanner reaches them on the lab subnet.
+name: autopwn-lab
+
+x-machine: &machine
+  build: ./base
+  image: autopwn-lab:v0
+  restart: unless-stopped
+  networks:
+    lab: {}
+
+services:
+  web:
+    <<: *machine
+    command: ["nginx", "-g", "daemon off;"]
+    networks: {lab: {ipv4_address: 172.30.66.10}}
+  ftp:
+    <<: *machine
+    command: ["vsftpd", "/etc/vsftpd/vsftpd.conf"]
+    networks: {lab: {ipv4_address: 172.30.66.11}}
+  ssh:
+    <<: *machine
+    command: ["/usr/sbin/sshd", "-D", "-e"]
+    networks: {lab: {ipv4_address: 172.30.66.12}}
+  redis:
+    <<: *machine
+    command: ["redis-server", "--protected-mode", "no", "--bind", "0.0.0.0"]
+    networks: {lab: {ipv4_address: 172.30.66.13}}
+  db:
+    <<: *machine
+    command: ["/usr/local/bin/db-start.sh"]
+    networks: {lab: {ipv4_address: 172.30.66.14}}
+
+networks:
+  lab:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.66.0/24

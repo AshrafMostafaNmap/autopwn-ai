@@ -296,7 +296,14 @@ Works in today's solo mode and doesn't depend on the server.
     - on by default in Stage 4; skipped if gvmd isn't running;
     - 7 tests against a fake gvmd on a real Unix socket.
   - **Still to do:** a first real run. `deploy/openvas/docker-compose.yml` follows Greenbone's community layout and passes Docker's syntax check, but hasn't been started here: the images and feeds are several GB.
-- [ ] **T3.8 Cyber range v0** (Must · M · B7)
+- [~] **T3.8 Cyber range v0** (Must · M · B7)
+  - **Built:**
+    - `deploy/lab` is an isolated (`internal: true`) Docker network 172.30.66.0/24 with one Alpine 3.12 image;
+    - machines: nginx 1.18 with `.git`, anonymous vsftpd, SSH with weak algorithms, Redis without auth, MariaDB;
+    - `ground_truth.json` lists what should be found; `tests/test_lab.py` runs with `AUTOPWN_LAB=1`.
+  - **First run:**
+    - stages 1–2 found all 5 hosts; stage 3 found 4 of 5 ports;
+    - MariaDB's 3306 was missed, most likely because the database was still initializing. Next: wait for the database to be ready (healthcheck), re-run, then check the stage 4 expectations.
   - An isolated Docker network with 3–4 intentionally vulnerable machines for development and tests.
 
 ## Phase 4 — Stages 5–8 (analysis & evidence)
