@@ -308,12 +308,21 @@ Works in today's solo mode and doesn't depend on the server.
 
 ## Phase 4 — Stages 5–8 (analysis & evidence)
 
-- [ ] **T4.1 Stage 5: Normalization & deduplication** (Must · M · doctor priority 6 · B3)
+- [x] **T4.1 Stage 5: Normalization & deduplication** (Must · M · doctor priority 6 · B3)
   - All raw findings → Finding v2.
   - **SHA-256 fingerprint** over asset | port | CVE or class | path | param. It is left empty when any part is ambiguous, so unrelated findings never merge.
   - Findings from different scanners are merged into one record that lists every source.
   - CVE/CPE correlation.
   - Fixes nuclei findings being lost on resume.
+  - **Done:**
+    - `pipeline/stages/normalize.py` gives every raw report the common Finding format, tied to its asset and port (taken from the URL when needed);
+    - rule-based correlation through a union-find: reports on the same asset, port, path and parameter merge when they share a CVE or a correlated issue key (the `CORRELATION` table: anonymous FTP, unauthenticated Redis, SMB signing, `.git` exposure, weak SSH, …);
+    - the merged finding keeps every source, the highest CVSS with its vector, every CVE, and the best title (OpenVAS > nuclei > NSE > CVE matcher);
+    - SHA-256 fingerprint = the finding's ID, so a rescan updates the same finding;
+    - unidentifiable reports are never merged; informational ones are dropped;
+    - KEV/EPSS go to `risk` for Stage 7;
+    - `Finding.description` added;
+    - 7 tests.
 - [ ] **T4.2 Stage 6: Safe validation** (Must · L · doctor priority 7)
   - Rule-based validators per vulnerability class: response verification, configuration verification, nuclei safe templates, custom Python checks.
   - Every result is Confirmed / Unconfirmed / Inconclusive.

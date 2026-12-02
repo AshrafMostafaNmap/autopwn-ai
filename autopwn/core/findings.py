@@ -105,6 +105,7 @@ class Finding:
     confidence: float = 0.0
     status: Status = Status.DETECTED
     # ── v2 fields (all optional; filled as the pipeline stages arrive) ──
+    description: str = ""              # what the issue is (from the scanner / vulnerability data)
     fingerprint: str = ""              # Stage 5 dedup key (SHA-256), "" when ambiguous
     sources: list[str] = field(default_factory=list)       # every scanner/detector that reported it
     cve: list[str] = field(default_factory=list)
@@ -140,6 +141,7 @@ class Finding:
             evidence=Evidence(**(d.get("evidence") or {})), safe_poc=d.get("safe_poc", ""),
             detection_guidance=d.get("detection_guidance", ""), remediation=d.get("remediation", ""),
             confidence=d.get("confidence", 0.0), status=d.get("status", "detected"),
+            description=d.get("description", ""),
             fingerprint=d.get("fingerprint", ""), sources=list(d.get("sources") or []),
             cve=list(d.get("cve") or []), cpe=d.get("cpe", ""), port=d.get("port"),
             validation=dict(d.get("validation") or {}), risk=dict(d.get("risk") or {}),

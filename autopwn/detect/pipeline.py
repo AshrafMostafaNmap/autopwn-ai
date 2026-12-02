@@ -118,7 +118,7 @@ class FindingsPipeline:
     def _record(self, item: _Item, res: VerifyResult) -> None:
         f = item.finding
         f.status = Status(res.outcome)
-        f.validation = {"method": res.method, "outcome": res.outcome, "note": res.note,
+        f.validation = {**f.validation, "method": res.method, "outcome": res.outcome, "note": res.note,
                         "at": round(time.time(), 3)}
         if not res.verified:
             self._persist(f)
