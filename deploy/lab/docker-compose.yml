@@ -36,6 +36,10 @@ services:
     <<: *machine
     command: ["/usr/local/bin/db-start.sh"]
     networks: {lab: {ipv4_address: 172.30.66.14}}
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 5s
+      retries: 30
 
 networks:
   lab:

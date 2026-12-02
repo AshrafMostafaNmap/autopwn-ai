@@ -44,7 +44,26 @@ def _extras():
     return tuple(adapters), matchers
 
 
+def _wait_for_services(timeout: float = 120.0) -> None:
+    """The machines start in seconds, but MariaDB initializes its data first:
+    wait until every expected port accepts connections."""
+    import socket
+    import time
+    pending = {(a, p) for a, h in GT["hosts"].items() for p in h["tcp"]}
+    end = time.monotonic() + timeout
+    while pending and time.monotonic() < end:
+        for addr, port in list(pending):
+            with socket.socket() as s:
+                s.settimeout(1)
+                if s.connect_ex((addr, port)) == 0:
+                    pending.discard((addr, port))
+        if pending:
+            time.sleep(2)
+    assert not pending, f"lab services not up: {sorted(pending)}"
+
+
 def test_stages_1_to_4_find_the_planted_problems(tmp_path):
+    _wait_for_services()
     store = Store(Database.open(tmp_path / "lab.db"))
     scan = Scan([GT["subnet"]], created_by="lab-test")
     ctx = StageContext(scan=scan, scope=ScopeSpec([GT["subnet"]], authorization_sha256="lab" * 21 + "x"),
