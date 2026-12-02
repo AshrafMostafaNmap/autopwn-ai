@@ -191,10 +191,19 @@ Works in today's solo mode and doesn't depend on the server.
     - an architecture test fails if any other module starts a scanner directly;
     - fixed along the way: the nmap parser dropped the service after any line without a version;
     - 10 tests.
-- [ ] **T2.5 Storage schema v2** (Must · M)
+- [x] **T2.5 Storage schema v2** (Must · M)
   - SQLAlchemy models + Alembic migrations.
   - SQLite in solo mode, PostgreSQL on the server.
   - Tables: labs, scans, stage_runs, assets, services, raw_findings, findings, finding_sources, evidence, audit.
+  - **Done:**
+    - `autopwn/db/`: SQLAlchemy 2.0 tables, with queryable columns plus the full record as JSON;
+    - `scope_key` keeps each lab's data separate (`local` in solo mode);
+    - Alembic migrations, with the first one generated from the tables; `Database.open()` upgrades in place;
+    - a test fails if the tables change without a migration;
+    - `Store` repository with portable upserts (re-discovered assets and services merge), plus the links from findings to their scanner sources;
+    - `DbSink` saves every stage's state and output (B6);
+    - PostgreSQL through the optional `[server]` extra (psycopg); the same tests run against it when `AUTOPWN_TEST_PG_URL` is set;
+    - 9 tests.
 - [ ] **T2.6 Port existing engine to v2 models** (Must · M)
   - FindingsPipeline, SafeVerifier, the report renderers and TargetMemory move over with no regressions; all existing tests stay green.
 
