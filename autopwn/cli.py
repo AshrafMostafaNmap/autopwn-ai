@@ -156,8 +156,13 @@ def cmd_intel(args: argparse.Namespace) -> int:
             for name, res in done.items():
                 style = "green" if isinstance(res, int) else "yellow"
                 console.print(f"  [{style}]{name}[/]: {res}")
+        elif args.action == "import":
+            from .intel.custom import import_file
+            n = import_file(store, args.value, lab=args.lab, category=args.category)
+            console.print(f"[green]imported[/] {n} indicator(s) from {args.value} for lab {args.lab}")
+            return 0
         elif args.action == "lookup":
-            hits = Matcher(store).match(args.value or "")
+            hits = Matcher(store, lab=args.lab).match(args.value or "")
             if not hits:
                 console.print(f"{args.value}: [green]not listed[/]")
             for h in hits:
@@ -547,8 +552,10 @@ def build_parser() -> argparse.ArgumentParser:
     dt.set_defaults(func=cmd_data)
 
     it = sub.add_parser("intel", help="threat-intelligence feeds: update, status, look up an IP/domain/URL")
-    it.add_argument("action", nargs="?", choices=["status", "update", "lookup"], default="status")
-    it.add_argument("value", nargs="?", help="what to look up")
+    it.add_argument("action", nargs="?", choices=["status", "update", "lookup", "import"], default="status")
+    it.add_argument("value", nargs="?", help="what to look up, or the CSV / STIX / MISP file to import")
+    it.add_argument("--lab", default="local", help="lab a custom feed belongs to (default: local)")
+    it.add_argument("--category", default="other", help="category for custom entries without one (e.g. c2)")
     it.add_argument("--feeds", nargs="*", help="only these feeds (default: all free ones)")
     it.add_argument("--from", dest="source", help="import feed files from this folder (named after each feed)")
     it.add_argument("--db", help=argparse.SUPPRESS)

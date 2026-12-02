@@ -481,8 +481,14 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - A "Threat intel" panel: matches per host, category, source, first/last seen; a feed health page.
   - **External lookups** (VirusTotal / AbuseIPDB / OTX) are **off by default**, because they would send lab data outside.
     - The supervisor can enable them per lab, for public indicators only, never private IPs.
-- [ ] **TI.8 Custom feeds** (Should · S)
+- [x] **TI.8 Custom feeds** (Should · S)
   - The supervisor uploads indicators (CSV / STIX 2.1 / MISP) for exercises; they are scoped to one lab.
+  - **Done:**
+    - `intel/custom.py` imports CSV (value, category, confidence, family), STIX 2.1 bundles (indicator patterns: IP, domain, URL, file SHA-256, certificate SHA-1) and MISP events (attributes and objects, tag categories);
+    - custom feeds are scoped to one lab and may list private lab addresses;
+    - `autopwnai intel import FILE --lab … --category …`;
+    - `deploy/lab/intel/lab-feed.csv` holds the cyber range's simulated C2;
+    - 3 tests.
 - [ ] **TI.9 Cyber-range beacon simulation** (Must · S · B7)
   - A lab host runs a harmless script that beacons to a fake C2 domain inside the lab, and a local feed lists that domain.
   - This is the ground truth for TI.4 / TI.5 and for the demo. No real malware.
