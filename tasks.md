@@ -341,10 +341,16 @@ Works in today's solo mode and doesn't depend on the server.
     - the result is saved in `Finding.risk` (score, band, factors and the rules applied);
     - the doctor's worked example (7.5 × 1.0 × 0.7 = 5.25, Medium) is a test;
     - 4 tests.
-- [ ] **T4.4 Stage 8: Evidence** (Must · M · doctor priority 9 · B5)
+- [x] **T4.4 Stage 8: Evidence** (Must · M · doctor priority 9 · B5)
   - Evidence is captured during scanning and validation. Each record: SHA-256, UTC timestamp, source scanner, stage, asset, finding.
   - Evidence hashes are chained into the audit log.
   - `autopwnai evidence verify` checks integrity.
+  - **Done:**
+    - `pipeline/evidence.py`: a content-addressed, write-once `EvidenceStore` (each file is named by its SHA-256 and made read-only; identical output is stored once); each record can be appended to the hash-chained audit log;
+    - while each stage runs, every scanner's output is kept as evidence (source, stage, command, targets) and linked to the raw findings it produced; Stage 5 carries those links onto the merged finding;
+    - Stage 8 (`pipeline/stages/evidence.py`) stores each finding's proof, links every record, and notes findings without evidence;
+    - `autopwnai evidence verify` recomputes every hash and exits 1 if a file changed;
+    - 7 tests, including tamper detection.
 - [ ] **T4.5 Retest** (Should · M)
   - Replays the stored validation recipe → Still vulnerable / Fixed / Cannot confirm.
   - Updates the remediation status.

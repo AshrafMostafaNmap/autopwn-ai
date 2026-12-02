@@ -140,6 +140,24 @@ def cmd_data(args: argparse.Namespace) -> int:
         db.close()
 
 
+def cmd_evidence(args: argparse.Namespace) -> int:
+    """`autopwnai evidence verify`: recompute every evidence file's SHA-256."""
+    from pathlib import Path
+
+    from .pipeline.evidence import EvidenceStore
+    from .settings import data_dir
+
+    root = Path(args.dir) if args.dir else data_dir() / "evidence"
+    n, bad = EvidenceStore(root).verify_all()
+    if bad:
+        console.print(f"[red]{len(bad)} of {n} evidence file(s) were modified:[/]")
+        for b in bad[:50]:
+            console.print(f"  {b}")
+        return 1
+    console.print(f"[green]{n} evidence file(s) intact[/]  ({root})")
+    return 0
+
+
 def cmd_tools(args: argparse.Namespace) -> int:
     from . import system
     from .recon import installer
@@ -489,6 +507,11 @@ def build_parser() -> argparse.ArgumentParser:
     dt.add_argument("--from", dest="source", help="import the feed files from this folder instead of downloading")
     dt.add_argument("--db", help=argparse.SUPPRESS)
     dt.set_defaults(func=cmd_data)
+
+    ev = sub.add_parser("evidence", help="check the evidence store: every file still matches its SHA-256")
+    ev.add_argument("action", nargs="?", choices=["verify"], default="verify")
+    ev.add_argument("--dir", help="evidence folder (default: the data folder's evidence/)")
+    ev.set_defaults(func=cmd_evidence)
 
     x = sub.add_parser("export", help="export a saved chat as clean text, Markdown or HTML")
     x.add_argument("session", nargs="?", help="session id (or prefix / folder); default: the latest")

@@ -64,6 +64,9 @@ class StageContext:
     on_event: Callable[..., None] | None = None
     cancelled: Callable[[], bool] = lambda: False
     clock: Callable[[], float] = time.time
+    evidence: Any = None                      # EvidenceStore: scanner output kept as it is collected (B5)
+    stage: str = ""                           # the stage running now (set by run_stage)
+    collected: list = field(default_factory=list)   # evidence records collected by the running stage
 
     def emit(self, kind: str, **fields) -> None:
         if self.on_event is not None:
@@ -125,7 +128,21 @@ class Stage(ABC):
             else:
                 statuses[adapter.name] = "completed"
                 results.append(res)
+                Stage.keep_output(adapter.name, res, job, ctx)
         return results, statuses
+
+    @staticmethod
+    def keep_output(source: str, res: AdapterResult, job: AdapterJob, ctx: StageContext) -> None:
+        """Store what the scanner printed as evidence and link it to the findings
+        it produced (rule B5: every finding has a traceable source)."""
+        out = res.command.stdout if res.command is not None else ""
+        if ctx.evidence is None or not out:
+            return
+        rec = ctx.evidence.put(out, kind="scanner_output", source=source, stage=ctx.stage,
+                               address=",".join(job.targets)[:255], note=" ".join(res.command.argv_redacted)[:500])
+        ctx.collected.append(rec)
+        for f in res.findings:
+            f.evidence_ids.append(rec.id)
 
 
 STAGES: dict[str, type[Stage]] = {}
@@ -150,6 +167,7 @@ def run_stage(stage: Stage, inputs: list[Any], ctx: StageContext) -> tuple[Stage
     """Run one stage with the common rules (see the module docstring)."""
     run = _stage_run(ctx.scan, stage.name)
     run.error, run.adapters, run.items = "", {}, 0
+    ctx.stage, ctx.collected = stage.name, []
 
     def finish(status: RunStatus, out: StageOutput, error: str = "") -> tuple[StageRun, StageOutput]:
         run.status, run.error, run.finished_at = status, error, ctx.clock()
@@ -173,6 +191,8 @@ def run_stage(stage: Stage, inputs: list[Any], ctx: StageContext) -> tuple[Stage
     except Exception as e:
         return finish(RunStatus.FAILED, StageOutput(), f"{type(e).__name__}: {e}"[:500])
     ctx.sink.save(ctx.scan, stage.name, out.items)              # before anything else can fail (rule B6)
+    if ctx.collected:
+        ctx.sink.save(ctx.scan, f"{stage.name}.evidence", list(ctx.collected))
     error = ""
     if out.status is RunStatus.FAILED:
         error = out.error or out.note or "; ".join(f"{a} {s}" for a, s in out.adapters.items()
