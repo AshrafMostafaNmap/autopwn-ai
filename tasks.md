@@ -592,10 +592,11 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - **Student:** username + PIN (argon2id). At least 6 digits; weak PINs are refused (`123456`, repeats, sequences).
   - **Enrolment:** roster CSV import → one-time PINs, which must be changed at first login. The supervisor can reset a PIN.
   - **Done:** `server/security.py` hashes passwords and PINs with argon2id (64 MiB, t=3, p=4) and checks unknown users at the same cost. PIN rules: 6–12 ASCII digits, refusing repeated digits, sequences (wrapping too), short repeated patterns, fewer than 3 different digits and a common-PIN list; passwords need 12+ characters. `server/accounts.py` creates, looks up and checks users (with rehash on login), sets/changes PINs (old PIN required, the same PIN refused), resets to a one-time PIN, enables/disables users and imports a roster CSV with one-time PINs. CLI: `autopwnai server init | users | roster --file | reset-pin --username`. The API endpoints come with T6.6. 21 tests.
-- [ ] **T6.4 Labs** (Must · M)
+- [x] **T6.4 Labs** (Must · M)
   - Lab ID generation; per lab: scope + Rules of Engagement + time window + rate profile + asset criticality + exposure.
   - Membership (supervisor adds students); open/closed status.
   - A lab opens only with username + PIN of a member.
+  - **Done:** `server/labs.py` generates readable lab IDs (`LAB-` plus 6 characters, with no 0/O/1/I/L/U). Each lab holds scope (in/out, criticality, exposure) and RoE (time windows with time zone, techniques, rate, validation approval), validated on create and on every update (updates merge). Membership: add/remove students with per-member data (permissions and scope slice come in T6.7). Open/closed. `authenticate(lab, username, PIN)` works only for an active student member of an open lab, gives one message for every credential failure and always pays the argon2 cost. The public lab summary shows only id, name and open. 8 tests.
 - [ ] **T6.5 Lockout & login rate limit** (Must · S)
   - 5 failed attempts → 15-minute lock, counted per user per lab, and a supervisor alert.
   - The login endpoint is rate-limited.
