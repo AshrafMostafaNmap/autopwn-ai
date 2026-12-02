@@ -147,4 +147,15 @@ def reset_pin(args, console, s: ServerSettings) -> int:
         ctx.close()
 
 
-ACTIONS = {"status": status, "run": run, "init": init, "users": users, "roster": roster, "reset-pin": reset_pin}
+def worker(args, console, s: ServerSettings) -> int:
+    """`server worker`: run queued scans (needs Redis; the only process that starts scanners)."""
+    if not s.redis_url:
+        console.print("[red]workers need Redis[/]: set AUTOPWN_SERVER_REDIS (e.g. redis://redis:6379/0); without it "
+                      "the API server runs scans itself on a small thread pool")
+        return 2
+    from .worker import run_worker
+    run_worker(s)
+    return 0
+
+
+ACTIONS = {"worker": worker, "status": status, "run": run, "init": init, "users": users, "roster": roster, "reset-pin": reset_pin}

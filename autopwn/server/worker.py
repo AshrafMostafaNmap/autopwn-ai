@@ -1,0 +1,47 @@
+"""Celery workers (T6.2): the only processes that run scanners.
+
+    autopwnai server worker            # needs AUTOPWN_SERVER_REDIS and the same database as the API
+
+Each worker opens the server database and runs queued scans from the
+"scans" queue, one at a time per process (scans are long and rate-governed).
+"""
+from __future__ import annotations
+
+from functools import cache
+
+from .settings import ServerSettings
+
+
+@cache
+def _celery(redis_url: str):
+    from celery import Celery
+    app = Celery("autopwn", broker=redis_url, backend=redis_url)
+    app.conf.update(task_serializer="json", accept_content=["json"], result_serializer="json",
+                    task_acks_late=True, task_reject_on_worker_lost=True, worker_prefetch_multiplier=1,
+                    task_default_queue="scans", broker_connection_retry_on_startup=True,
+                    result_expires=7 * 86400)
+
+    @app.task(name="autopwn.scan", bind=True, max_retries=0)
+    def scan(self, scan_id: str) -> str:
+        from .jobs import run_job
+        result = run_job(_context(), scan_id)
+        return result.status.value if result is not None else "missing"
+
+    return app
+
+
+def celery_app(settings: ServerSettings):
+    if not settings.redis_url:
+        raise RuntimeError("workers need Redis: set AUTOPWN_SERVER_REDIS")
+    return _celery(settings.redis_url)
+
+
+@cache
+def _context():
+    from .context import ServerContext
+    return ServerContext.open(ServerSettings.from_env())
+
+
+def run_worker(settings: ServerSettings, *, concurrency: int = 2) -> None:
+    app = celery_app(settings)
+    app.worker_main(["worker", "-Q", "scans", "-c", str(concurrency), "-n", "autopwn@%h", "--loglevel", "INFO"])
