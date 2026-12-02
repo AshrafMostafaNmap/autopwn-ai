@@ -30,7 +30,9 @@ def sim(monkeypatch):
 
 
 def test_registry_holds_every_scanner_once():
-    assert set(ADAPTERS) == {"httpx", "katana", "ffuf", "nuclei", "subfinder", "dnsx", "gau", "nmap", "naabu"}
+    assert set(ADAPTERS) == {"httpx", "katana", "ffuf", "nuclei", "subfinder", "dnsx", "gau", "nmap", "naabu",
+                             "nmap-discovery"}
+    assert {a.name for a in with_capability("discovery")} == {"nmap-discovery"}
     assert {a.name for a in with_capability("enumeration")} == {"nmap", "naabu"}
     assert get("nuclei").capabilities == frozenset({"vuln_scan"})
 

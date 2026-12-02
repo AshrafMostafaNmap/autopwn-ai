@@ -227,11 +227,18 @@ Works in today's solo mode and doesn't depend on the server.
     - a missing authorization document is noted;
     - `StageOutput.error` lets a stage refuse to go on;
     - 6 tests.
-- [ ] **T3.2 Stage 2: Asset discovery** (Must · M · doctor priority 2)
+- [x] **T3.2 Stage 2: Asset discovery** (Must · M · doctor priority 2)
   - `nmap -sn`: ICMP echo/timestamp, TCP SYN/ACK probes, ARP on the local network.
   - Pure-Python fallback: walk the CIDR with `ipaddress`, TCP connect probes, ICMP through `ping`.
   - Every address is scope-checked before it is probed.
   - **Output:** live hosts.
+  - **Done:**
+    - `adapters/nmap_xml.py` is a shared nmap XML parser (hosts, ports, services, CPEs, NSE scripts);
+    - the `nmap-discovery` adapter runs `-sn -n` with ICMP echo/timestamp, ARP and TCP probes, plus rate flags; unprivileged nmap falls back to TCP probes by itself;
+    - Stage 2 (`pipeline/stages/discovery.py`) re-checks scope before probing;
+    - if nmap is missing or fails, a Python sweep walks each range with TCP connect probes (an answer or a refusal means the host is up), threaded and paced by the port rate;
+    - each asset records how it was found (arp/icmp/tcp), its MAC address and the names it was given, and is weighted with the lab's criticality and exposure;
+    - 8 tests, including real nmap and a real socket on localhost.
 - [ ] **T3.3 Stage 3: Port & service enumeration** (Must · M · doctor priorities 3–4)
   - Parse nmap XML (`-oX -`) instead of text output.
   - Connect or SYN scan (SYN when raw sockets are permitted).

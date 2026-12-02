@@ -3,8 +3,12 @@ from __future__ import annotations
 
 import re
 
-from ..models import Service
+from ..models import Asset, Service
+from . import nmap_xml
 from .base import AdapterResult, ScannerAdapter, jsonl, register
+
+# TCP probe ports for host discovery (unprivileged nmap uses connect probes)
+DISCOVERY_PORTS = "21,22,23,25,53,80,135,139,443,445,3306,3389,5432,8080,8443"
 
 # spaces/tabs only between columns: \s would cross the newline, and a line
 # without a version would swallow the next service line
@@ -54,4 +58,28 @@ class NaabuAdapter(ScannerAdapter):
             if port:
                 out.services.append(Service(r.get("ip") or r.get("host") or job.targets[0], int(port),
                                             source=self.name))
+        return out
+
+
+@register
+class NmapDiscoveryAdapter(ScannerAdapter):
+    """Host discovery without a port scan (-sn): ICMP echo/timestamp and ARP on
+    the local segment when privileged, TCP probes always. Reverse DNS is off
+    (-n); names given as targets are kept."""
+    name, binary, timeout_key = "nmap-discovery", "nmap", "nmap"
+    capabilities = frozenset({"discovery"})
+
+    def build_argv(self, job, governor):
+        return ["-sn", "-n", "-PE", "-PP", f"-PS{DISCOVERY_PORTS}", "-PA80,443", *governor.scanner_flags("nmap"),
+                "-oX", "-", *job.targets]
+
+    def parse(self, res, job):
+        out = AdapterResult(self.name)
+        try:
+            hosts = nmap_xml.parse(res.stdout)
+        except ValueError as e:
+            return AdapterResult.failed(self.name, str(e), command=res)
+        for h in hosts:
+            if h.up and h.address:
+                out.assets.append(Asset(h.address, hostnames=h.hostnames, mac=h.mac, sources=[h.source]))
         return out
