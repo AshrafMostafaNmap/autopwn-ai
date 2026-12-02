@@ -328,11 +328,19 @@ Works in today's solo mode and doesn't depend on the server.
   - Every result is Confirmed / Unconfirmed / Inconclusive.
   - The validation recipe is stored so it can be replayed.
   - Hook for the "needs supervisor approval" permission.
-- [ ] **T4.3 Stage 7: Risk assessment** (Must · M · doctor priority 8)
+- [x] **T4.3 Stage 7: Risk assessment** (Must · M · doctor priority 8)
   - CVSS v3.1 base score (v4.0 optional).
   - Risk = CVSS × criticality × exposure, normalized to 0–10, with documented scales.
   - Rule: a KEV-listed issue moves up one band.
   - Bands Critical / High / Medium / Low; ranked list.
+  - **Done:**
+    - `pipeline/stages/risk.py`: score = CVSS × criticality (0.4 / 0.7 / 1.0, taken from the lab's per-asset map) × exposure (0.4 / 0.7 / 1.0);
+    - bands: critical ≥ 9, high ≥ 7, medium ≥ 4, low below that;
+    - a KEV-listed issue moves up one band; findings that aren't confirmed are flagged;
+    - ranking: band, then confirmed first, then score, then EPSS;
+    - the result is saved in `Finding.risk` (score, band, factors and the rules applied);
+    - the doctor's worked example (7.5 × 1.0 × 0.7 = 5.25, Medium) is a test;
+    - 4 tests.
 - [ ] **T4.4 Stage 8: Evidence** (Must · M · doctor priority 9 · B5)
   - Evidence is captured during scanning and validation. Each record: SHA-256, UTC timestamp, source scanner, stage, asset, finding.
   - Evidence hashes are chained into the audit log.
