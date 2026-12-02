@@ -1,0 +1,39 @@
+{
+ "weights": {
+  "length": 7.468,
+  "entropy": 2.4548,
+  "digit_ratio": 10.1912,
+  "hyphens": 2.139,
+  "depth": 2.3,
+  "longest_label": 3.6266,
+  "vowel_ratio": -0.1409,
+  "consonant_run": 2.0211,
+  "risky_tld": 2.3321,
+  "phish_words": 3.3353,
+  "brand_elsewhere": 1.7501,
+  "punycode": -5.1634,
+  "free_hosting": 5.8092,
+  "digits_in_sld": -0.9875,
+  "is_ip": 0.0
+ },
+ "bias": -5.6138,
+ "meta": {
+  "benign": 52000,
+  "malicious": 40000,
+  "holdout": {
+   "n": 18400,
+   "accuracy": 0.851,
+   "precision": 0.848,
+   "recall": 0.796,
+   "f1": 0.821
+  },
+  "threshold": 0.817,
+  "unseen_benign": {
+   "n": 10000,
+   "accuracy": 0.99,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0
+  }
+ }
+}

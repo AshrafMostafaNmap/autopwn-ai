@@ -60,9 +60,12 @@ def register_intel_tools(registry: ToolRegistry, *, session) -> None:
             from .indicators import Kind
             hits = intel.match_hash(value, Kind.JA3 if len(value) == 32 else Kind.CERT_SHA1)
         if not hits:
-            return ToolResult(content=f"{value}: not listed in any loaded feed",
-                              data={"value": value, "listed": False,
-                                    "note": "not listed ≠ safe: feeds only know what has been reported"})
+            data = {"value": value, "listed": False, "note": "not listed ≠ safe: feeds only know what has been reported"}
+            from .classifier import default_model, host_of
+            if (model := default_model()) is not None and (domain := host_of(value)):
+                data["model_hint"] = {**model.explain(domain), "alert_at": model.meta.get("threshold", 0.9),
+                                      "note": "a guess from the domain's shape, never a confirmation"}
+            return ToolResult(content=f"{value}: not listed in any loaded feed", data=data)
         info = describe(hits)
         cat = info["category"]
         listings = [{"indicator": h.indicator.value, "category": h.indicator.category.value, "via": h.via,

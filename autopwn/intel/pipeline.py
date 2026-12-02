@@ -95,8 +95,9 @@ class ThreatIntelMatcher:
     name = "threat-intel"
 
     def __init__(self, *, pages: bool = True, certs: bool = True, dns: bool = True, ptr: bool = True,
-                 observed: Callable[[], list[dict]] | None = None):
+                 observed: Callable[[], list[dict]] | None = None, classifier=None):
         self.pages, self.certs, self.dns, self.ptr, self.observed = pages, certs, dns, ptr, observed
+        self.classifier = classifier            # TI.10: hints for unlisted outside domains (always Inconclusive)
 
     # network helpers (overridden in tests)
     def fetch_page(self, url: str, ctx) -> str:
@@ -136,11 +137,16 @@ class ThreatIntelMatcher:
         if intel is None or not len(intel):
             return []
         seen: list[tuple[str, int | None, str, str, list[Match]]] = []   # address, port, where, value, hits
+        hints: dict[tuple[str, str], tuple[str, str]] = {}               # (address, domain) → (where, value)
 
         def check(address, port, where, value, hits=None):
             hits = hits if hits is not None else intel.match(value)
             if hits:
                 seen.append((address, port, where, value, hits))
+            elif self.classifier is not None and where in ("page", "browser", "dns"):
+                from .classifier import host_of
+                if (d := host_of(value.split(" ")[-1])) and not intel._allowed(Kind.DOMAIN, d):
+                    hints.setdefault((address, d), (where, value))
 
         def safely(fn, *a):
             try:
@@ -173,7 +179,25 @@ class ThreatIntelMatcher:
                 page_host = urlsplit(req.get("page", "")).hostname or ""
                 if page_host and urlsplit(req.get("url", "")).hostname != page_host:
                     check(page_host, None, "browser", req["url"])
-        return [self._report(ctx, intel, *row) for row in seen]
+        return [self._report(ctx, intel, *row) for row in seen] + self._hints(hints)
+
+    def _hints(self, hints: dict) -> list[RawFinding]:
+        limit = self.classifier.meta.get("threshold", 0.9) if self.classifier is not None else 1.0
+        out = []
+        for (address, domain), (where, value) in sorted(hints.items()):
+            ex = self.classifier.explain(domain)
+            if ex["score"] < limit:
+                continue
+            why = ", ".join(r["feature"] for r in ex["reasons"] if r["pushes"] == "malicious")
+            out.append(RawFinding(
+                scanner="domain-classifier", rule_id=f"ml:suspicious-domain:{domain}",
+                title=f"{address}: {WHERE[where]} {value} — unlisted domain that looks suspicious",
+                address=address, severity="low", cvss=3.1, confidence=round(ex["score"] * 0.5, 2),
+                description=f"No feed lists {domain}, but the domain model scores it {ex['score']} "
+                            f"(alert at {limit}) because of: {why}. A hint only: check it by other means.",
+                remediation="Check why the site uses this domain; look it up once a feed or a human confirms it.",
+                data={"where": where, "seen": value, "ml": ex}))
+        return out
 
     def _report(self, ctx, intel, address, port, where, value, hits) -> RawFinding:
         evidence_id = ""

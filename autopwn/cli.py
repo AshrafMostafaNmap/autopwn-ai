@@ -173,6 +173,22 @@ def cmd_intel(args: argparse.Namespace) -> int:
             if not res["contacts"]:
                 console.print("[green]no contact with known-bad infrastructure[/]")
             return 1 if res["contacts"] else 0
+        elif args.action == "train":
+            return _intel_train(args)
+        elif args.action == "classify":
+            from .intel.classifier import default_model, host_of
+            model = default_model()
+            if model is None:
+                console.print("[yellow]no domain model[/] — run: autopwnai intel train")
+                return 2
+            ex = model.explain(host_of(args.value or "") or (args.value or ""))
+            limit = model.meta.get("threshold", 0.9)
+            verdict = "[red]suspicious[/]" if ex["score"] >= limit else "[green]looks ordinary[/]"
+            console.print(f"{ex['domain']}: score {ex['score']} (alert at {limit}) — {verdict}; a hint only, "
+                          "never a confirmation")
+            for r in ex["reasons"]:
+                console.print(f"  [dim]{r['feature']}[/] → {r['pushes']} ({r['weight']:+})")
+            return 0
         elif args.action == "import":
             from .intel.custom import import_file
             n = import_file(store, args.value, lab=args.lab, category=args.category)
@@ -198,6 +214,48 @@ def cmd_intel(args: argparse.Namespace) -> int:
         return 0
     finally:
         store.close()
+
+
+def _intel_train(args: argparse.Namespace) -> int:
+    """Train the domain classifier: --benign (Tranco zip/csv or a list) vs --malicious lists."""
+    import random
+    from pathlib import Path
+
+    from .intel.classifier import evaluate, host_of, pick_threshold, train
+    from .intel.feeds import parse_tranco
+    from .settings import data_dir
+
+    def read(path: str, top: int) -> list[str]:
+        raw = Path(path).read_bytes()
+        if raw[:2] == b"PK" or b"," in raw[:200]:
+            return parse_tranco(raw, top=top)
+        out = [host_of(x) for x in raw.decode("utf-8", "replace").splitlines() if x.strip() and not x.startswith("#")]
+        return [h for h in out if h]
+
+    if not args.benign or not args.malicious:
+        console.print("[red]--benign and --malicious are required[/] (e.g. Tranco top-1m.csv.zip vs. phishing lists)")
+        return 2
+    benign_all = [d for f in args.benign for d in read(f, args.size + 10_000)]
+    benign, unseen = benign_all[:args.size], benign_all[args.size:]
+    malicious = [d for f in args.malicious for d in read(f, 10**7)]
+    random.Random(1).shuffle(malicious)
+    malicious = malicious[:args.size]
+    console.print(f"training on {len(benign):,} benign / {len(malicious):,} malicious domains…")
+    model, metrics = train(benign, malicious)
+    model.meta["threshold"] = pick_threshold(model, unseen, max_fpr=0.01) if unseen else 0.9
+    model.meta["unseen_benign"] = evaluate(model, [(d, 0) for d in unseen], model.meta["threshold"])
+    if args.eval:
+        rows = [ln.rsplit(",", 1) for ln in Path(args.eval).read_text().splitlines()[1:] if "," in ln]
+        labelled = [(host_of(u), 0 if lab.strip().lower() in ("benign", "0", "good") else 1) for u, lab in rows]
+        model.meta["evaluation"] = evaluate(model, [x for x in labelled if x[0]], model.meta["threshold"])
+    out = Path(args.db).with_name("intel-model.json") if args.db else data_dir() / "intel-model.json"
+    model.save(out)
+    console.print(f"held out: {metrics}")
+    console.print(f"alert threshold {model.meta['threshold']} (≤1% false positives on unseen top sites)")
+    if "evaluation" in model.meta:
+        console.print(f"evaluation set: {model.meta['evaluation']}")
+    console.print(f"[green]saved[/] {out}")
+    return 0
 
 
 def cmd_evidence(args: argparse.Namespace) -> int:
@@ -569,12 +627,17 @@ def build_parser() -> argparse.ArgumentParser:
     dt.set_defaults(func=cmd_data)
 
     it = sub.add_parser("intel", help="threat-intelligence feeds: update, status, look up an IP/domain/URL")
-    it.add_argument("action", nargs="?", choices=["status", "update", "lookup", "import", "ingest"], default="status")
+    it.add_argument("action", nargs="?", choices=["status", "update", "lookup", "import", "ingest", "train",
+                                                    "classify"], default="status")
     it.add_argument("value", nargs="?", help="what to look up, the CSV / STIX / MISP file to import, "
                     "or the traffic log to ingest (Zeek, Suricata eve.json, firewall, CSV, pcap)")
     it.add_argument("more", nargs="*", help=argparse.SUPPRESS)
     it.add_argument("--scope", nargs="*", help="ingest: the lab's own addresses/CIDRs (others are ignored)")
     it.add_argument("--json", action="store_true", help="ingest: also print the contacts as JSON")
+    it.add_argument("--benign", nargs="*", help="train: benign domains (Tranco top-1m.csv.zip or a list)")
+    it.add_argument("--malicious", nargs="*", help="train: malicious domain/URL lists (phishing, URLhaus…)")
+    it.add_argument("--size", type=int, default=40_000, help="train: domains per class (default 40000)")
+    it.add_argument("--eval", help="train: labelled CSV (url,label) to evaluate on, e.g. ISCX-URL2016")
     it.add_argument("--lab", default="local", help="lab a custom feed belongs to (default: local)")
     it.add_argument("--category", default="other", help="category for custom entries without one (e.g. c2)")
     it.add_argument("--feeds", nargs="*", help="only these feeds (default: all free ones)")

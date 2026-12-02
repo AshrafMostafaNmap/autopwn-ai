@@ -45,7 +45,8 @@ def register_pipeline_tools(registry: ToolRegistry, *, session) -> None:
             if browser is None:
                 return []
             return [{"page": r.get("page", ""), "url": r["url"]} for r in browser.network_log(limit=2000)["requests"]]
-        return [CveMatcher(), ThreatIntelMatcher(observed=observed)]
+        from ..intel.classifier import default_model
+        return [CveMatcher(), ThreatIntelMatcher(observed=observed, classifier=default_model())]
 
     def approver() -> Callable:
         return lambda finding, recipe: session.approve_validation(finding, recipe)

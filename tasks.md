@@ -531,10 +531,20 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
     - `lab-feed.csv` lists the C2, and `ground_truth.json` → `intel` holds the beacons and listed hosts;
     - the lab test ingests the C2 log (TI.5) and finds 172.30.66.20 → 172.30.66.66 (IP + name), and Stage 4e flags .66 as C2;
     - the CSV reader also takes a host/query column as a DNS name.
-- [ ] **TI.10 ML classifier for unknown domains** (Could · M)
+- [x] **TI.10 ML classifier for unknown domains** (Could · M)
   - An explainable model (e.g. gradient boosting on domain features: length, entropy, n-grams, TLD).
   - Trained on Tranco (benign) vs URLhaus / OpenPhish (malicious); evaluated on ISCX-URL2016.
   - Its results are always Inconclusive until something else confirms them.
+  - **Done:**
+    - `intel/classifier.py` is a pure-Python logistic regression over 15 domain features (length, entropy, digits, hyphens, depth with `co.uk`-style suffixes and `www.` handled, risky TLD, phishing words, brand outside its domain, punycode, free hosting…);
+    - every score is explained as weight × feature;
+    - `autopwnai intel train --benign tranco.zip --malicious … [--eval iscx.csv]`; benign service subdomains (mail./docs./api.…) are added so depth alone is not "bad";
+    - the alert threshold is set for ≤1% false positives on unseen top sites;
+    - **shipped model** (`intel/domain_model.json`): 40k Tranco vs 40k Phishing.Database (MIT) + OpenPhish; holdout F1 0.82, precision 0.85; threshold 0.817;
+    - Stage 4e reports unlisted page/browser/DNS domains above the threshold as `domain-classifier` hints (low), and the `ml-hint` recipe keeps them **always Inconclusive**;
+    - `intel_lookup` adds a `model_hint` for unlisted domains, and `autopwnai intel classify`;
+    - 6 tests;
+    - evaluation on ISCX-URL2016 is ready (`--eval`) once the dataset is downloaded.
 
 **Optional research datasets** (for TI.5 / TI.10 evaluation): CTU-13 (botnet captures), CIC-IDS2017/2018, UNSW-NB15, ISCX-URL2016.
 

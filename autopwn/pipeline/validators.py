@@ -252,6 +252,10 @@ def _nuclei_templates(f: Finding) -> list[str]:
 
 
 VALIDATORS: list[Validator] = [
+    Validator("ml-hint", lambda f: "domain-classifier" in f.sources,
+              lambda f, p, ctx: VerifyResult(False, "ml-hint", note="a model's guess is never a confirmation — "
+                                             "a feed listing, traffic or a human check must confirm it"),
+              lambda f: {}),
     Validator("intel-passive", lambda f: "threat-intel" in f.sources, _intel_passive,
               lambda f: {"value": (f.risk.get("intel") or {}).get("value") or f.target.host,
                          "seen": bool(f.risk.get("seen_in_traffic") or f.risk.get("c2_communication"))}),
