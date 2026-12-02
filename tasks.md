@@ -626,9 +626,10 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
 - [x] **T6.11 Approval routing** (Must · S)
   - Requests needing approval go to the supervisor's inbox; the decision records who made it.
   - **Done:** `server/approvals.py` stores requests (validation / tool / scan / export) as pending in the lab's inbox, with what, why and details. A supervisor decides with a note; the record keeps who and when; a second decision is refused (409, naming who decided). Requests expire after 30 minutes. `wait()` lets workers block on a decision. Each request and decision is audited and published as `approval.requested` / `approval.decided` events. API: `POST /api/approvals` (student lab session), `GET /api/approvals` (students see only their own; staff by lab), `GET /api/approvals/{id}`, `POST /api/approvals/{id}/decide` (supervisor). 3 tests.
-- [ ] **T6.12 LLM gateway** (Must · M)
+- [x] **T6.12 LLM gateway** (Must · M)
   - Provider keys live on the server only.
   - Per-student and per-lab token budgets; cost accounting.
+  - **Done:** `server/llm.py` LlmGateway: models and provider keys are configured only on the server (`<server dir>/llm.json`, mode 600, or the server environment plus `AUTOPWN_SERVER_MODELS`); keys are never returned, logged or audited. `POST /api/llm/chat` (student lab session) runs the policy (lab open, window, model allowed for the student), then checks two budgets: the student's (`token_budget` permission, else the default of 200k) and the lab's total (`PUT /api/llm/budget/{lab}`, 0 = none). Tokens are reserved before the call (prompt estimate + max_tokens) and settled to real usage after, so concurrent calls cannot overspend (5 parallel calls against a 6k budget: 2 allowed, 3 refused). A failed call releases its reservation. Cost comes from the provider's reported cost, else catalog pricing. Each call is stored in `llm_usage` and audited with actor type model. Running out returns 429 and raises an `llm.budget` alert. `GET /api/llm/models` lists the models offered (filtered per student) with budget left; `GET /api/llm/usage` gives staff totals per lab, student and model. 5 tests.
 - [ ] **T6.13 Discovery & TLS** (Must · S)
   - The server announces itself over mDNS as `_autopwn._tcp`.
   - It generates its TLS certificate and shows the fingerprint.
