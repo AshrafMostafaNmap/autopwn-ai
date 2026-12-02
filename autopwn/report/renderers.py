@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import re
 
-from .model import ReportData, priority_of
+from .model import ReportData, priority_of, risk_label
 
 SCHEMA = "autopwn.report/1"
 _PURPLE = "🔵"
@@ -27,8 +27,13 @@ def to_json(data: ReportData, *, indent: int = 2) -> str:
             "by_severity": data.counts,
             "by_owasp": data.by_owasp,
             "suspected_not_reported": data.suspected_count,
+            "by_risk": data.risk_counts if data.has_risk else {},
         },
         "findings": data.rows(),
+        "not_confirmed": data.rows(data.not_confirmed),
+        "assets": data.by_asset,
+        "evidence": [{k: getattr(e, k) for k in ("id", "sha256", "kind", "source", "stage", "address",
+                                                 "finding_id", "path", "size", "created_at")} for e in data.evidence],
     }
     return json.dumps(doc, indent=indent, ensure_ascii=False, default=str)
 
@@ -54,13 +59,18 @@ def to_markdown(data: ReportData) -> str:
         L.append(f"_({data.suspected_count} detected item(s) were not confirmed — not reproduced, or "
                  f"not checkable safely — and are intentionally excluded: the false-positive filter.)_")
     L.append("")
-    L.append("| # | Priority | Severity | CVSS | Finding | Location |")
-    L.append("|---|---|---|---|---|---|")
+    if data.has_risk:
+        rc = data.risk_counts
+        L.append(f"**By risk:** {rc['critical']} critical · {rc['high']} high · {rc['medium']} medium · "
+                 f"{rc['low']} low (risk = CVSS × asset criticality × exposure).")
+    L.append("")
+    L.append("| # | Priority | Risk | Severity | CVSS | Finding | Location |")
+    L.append("|---|---|---|---|---|---|---|")
     for i, f in enumerate(data.findings, 1):
         where = f.target.url or f.target.host
         if f.target.param:
             where += f" (`{f.target.param}`)"
-        L.append(f"| {i} | {priority_of(f)} | {f.severity.rating.value} | "
+        L.append(f"| {i} | {priority_of(f)} | {risk_label(f)} | {f.severity.rating.value} | "
                  f"{f.severity.cvss_score} | {f.title} | {where} |")
     L.append("")
     L.append("## Findings")
@@ -77,6 +87,14 @@ def to_markdown(data: ReportData) -> str:
         if f.severity.cvss_vector:
             L.append(f"- **CVSS vector:** `{f.severity.cvss_vector}`")
         L.append(f"- **Status:** {f.status.value} · confidence {f.confidence:.0%}")
+        if "band" in (f.risk or {}):
+            r = f.risk
+            L.append(f"- **Risk:** {r['band']} {r['score']} (CVSS {r.get('cvss')} × {r.get('criticality')} "
+                     f"criticality × {r.get('exposure')} exposure)"
+                     + (f" — {'; '.join(r['rules'])}" if r.get("rules") else ""))
+        if f.validation.get("method"):
+            L.append(f"- **Validated by:** {f.validation['method']} — {f.validation.get('note', '')}"
+                     + (f" (approved by {f.validation['approved_by']})" if f.validation.get("approved_by") else ""))
         if f.cve:
             L.append(f"- **CVE:** {', '.join(f.cve)}")
         if f.port:
@@ -95,8 +113,41 @@ def to_markdown(data: ReportData) -> str:
                 L.append("  ```")
             if f.evidence.steps:
                 L.append("- **Steps:** " + " → ".join(f.evidence.steps))
+            for e in data.evidence_for(f):
+                L.append(f"- **Evidence {e.id}:** {e.kind} from {e.source or '—'} · sha256 `{e.sha256}`")
         L.append(f"- {_PURPLE} **Detection (blue team):** {f.detection_guidance}")
         L.append(f"- {_PURPLE} **Remediation:** {f.remediation}")
+    if data.not_confirmed:
+        L.append("")
+        L.append("## Detected, not confirmed")
+        L.append("")
+        L.append("Not part of the findings above: no safe check reproduced them, or none could be run. "
+                 "They are listed so a person can follow up.")
+        L.append("")
+        L.append("| Status | Severity | Finding | Location | Why |")
+        L.append("|---|---|---|---|---|")
+        for f in data.not_confirmed:
+            why = _oneline(f.validation.get("note", "") or "not validated yet")[:160]
+            L.append(f"| {f.status.value} | {f.severity.rating.value} | {f.title} | "
+                     f"{f.target.url or f.target.host} | {why} |")
+    if data.by_asset:
+        L.append("")
+        L.append("## Assets")
+        L.append("")
+        L.append("| Host | Confirmed | Not confirmed | Highest |")
+        L.append("|---|---|---|---|")
+        for host, a in data.by_asset.items():
+            L.append(f"| {host} | {a['confirmed']} | {a['not_confirmed']} | {a['top']} |")
+    if data.evidence and data.style != "executive":
+        L.append("")
+        L.append("## Evidence index")
+        L.append("")
+        L.append("Every file is stored under its SHA-256; `autopwnai evidence verify` re-checks them.")
+        L.append("")
+        L.append("| Id | Kind | Source | Finding | SHA-256 |")
+        L.append("|---|---|---|---|---|")
+        for e in data.evidence:
+            L.append(f"| {e.id} | {e.kind} | {e.source or '—'} | {e.finding_id or '—'} | `{e.sha256}` |")
     L.append("")
     L.append(f"---\n_Generated by {m.tool} {m.version} · non-destructive, "
              f"safe-verification only._")
@@ -115,12 +166,13 @@ def _env():
 
     from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-    from .model import priority_of
+    from .model import priority_of, risk_label
     env = Environment(
         loader=FileSystemLoader(str(Path(__file__).parent / "templates")),
         autoescape=select_autoescape(["html"]),
     )
     env.filters["priority"] = priority_of
+    env.filters["risk"] = risk_label
     return env
 
 

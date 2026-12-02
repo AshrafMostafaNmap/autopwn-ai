@@ -8,6 +8,19 @@ from ..core.findings import Finding
 from . import renderers
 from .model import ReportMeta, build_report_data
 
+
+def evidence_for(findings: list[Finding], store) -> list:
+    """The evidence records linked to these findings, from the v2 database."""
+    if store is None:
+        return []
+    ids = {e for f in findings for e in f.evidence_ids}
+    fids = {f.id for f in findings}
+    try:
+        return [e for e in store.evidence() if e.id in ids or e.finding_id in fids]
+    except Exception:                             # a report never fails for want of the index
+        return []
+
+
 _EXT = {"json": "json", "markdown": "md", "md": "md", "html": "html", "pdf": "pdf", "sarif": "sarif"}
 
 
@@ -28,8 +41,9 @@ class ReportBuilder:
         style: str = "technical",
         suspected_count: int = 0,
         basename: str | None = None,
+        evidence=None,
     ) -> dict[str, dict]:
-        data = build_report_data(findings, meta, style=style, suspected_count=suspected_count)
+        data = build_report_data(findings, meta, style=style, suspected_count=suspected_count, evidence=evidence)
         base = basename or f"report-{meta.run_id or 'autopwn'}-{style}"
         results: dict[str, dict] = {}
 

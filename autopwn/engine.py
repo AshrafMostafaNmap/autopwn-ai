@@ -47,6 +47,7 @@ from .memory.brief import long_term_brief
 from .recon import TargetModel, register_recon_tools
 from .recon.scanners import register_scanner_tools
 from .report import ReportBuilder, ReportMeta, register_report_tools
+from .report.builder import evidence_for
 from .settings import CredentialStore, Settings, data_dir, mask
 from .transcript import TRANSCRIPT_FILE, ExportMeta, Transcript, entries_from_messages, read_entries
 from .transcript import export as export_transcript
@@ -551,9 +552,10 @@ class EngineSession:
             return {"_error": "no verified findings yet — nothing to report"}
         meta = ReportMeta(run_id=self.ctx.run_id, goal=self.title or self.ctx.goal,
                           targets=self.targets, profile=self.config.run.profile)
+        everything = self.pipeline.all()
         results = ReportBuilder(self.ctx.run_dir / "reports").build(
-            verified, meta, formats=formats, style=style,
-            suspected_count=len(self.pipeline.suspected()))
+            everything, meta, formats=formats, style=style,
+            suspected_count=len(self.pipeline.suspected()), evidence=evidence_for(everything, self.repo))
         self.audit.record("report", formats=formats, style=style, findings=len(verified))
         return results
 

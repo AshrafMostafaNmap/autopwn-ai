@@ -373,9 +373,18 @@ Works in today's solo mode and doesn't depend on the server.
     - same scope, rules-of-engagement, testing-window and approval rules as Stage 6;
     - each finding keeps its retest history (last 20) and the result is saved through the sink;
     - 2 tests (fixed, then reopened, against a real local FTP server). Agent tool and `/retest` come with T5.3.
-- [ ] **T4.6 Reports v2** (Must · M · Stage 9)
+- [x] **T4.6 Reports v2** (Must · M · Stage 9)
   - Detected and validated findings shown separately; risk ranking; evidence index with hashes; scanner sources; per-asset view.
   - Technical + executive styles; PDF / HTML / JSON / MD / SARIF.
+  - **Done:**
+    - confirmed findings are ranked by Stage 7 risk (CVSS order when there's no risk), with a Risk column, a risk summary, and each finding's factors and rules;
+    - new **"Detected, not confirmed"** section with each finding's status and *why* (its validation note) (B4);
+    - new **Assets** table per host;
+    - new **Evidence index** with SHA-256 hashes, and each finding's evidence IDs (technical style);
+    - "Validated by" shows the method, note and approver;
+    - JSON carries all of this; SARIF stays confirmed-only;
+    - the report tool and `/report` pass every finding plus the evidence from the v2 database;
+    - 5 tests.
 
 ## Phase TI — Threat intelligence (after Phase 4)
 
