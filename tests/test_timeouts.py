@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 import autopwn
-import autopwn.recon.scanners as sc
+import autopwn.adapters.base as ab
 from autopwn.config import load_config
 from autopwn.govern.rate import DEFAULT_TIMEOUTS, PROFILES, SCANNER_TIMEOUTS, RateGovernor, clean_timeouts
 from autopwn.llm.provider import ToolCall
@@ -55,25 +55,29 @@ def test_every_scanner_timeout_is_a_known_binary():
     assert SCANNER_TIMEOUTS <= set(DEFAULT_TIMEOUTS)
 
 
-def _scanner_runs():
-    """Every subprocess `run("<allowlisted binary>", …)` call in the package."""
+def test_every_adapter_declares_a_timeout():
+    from autopwn.adapters import ADAPTERS
+    assert len(ADAPTERS) >= 9
+    for name, adapter in ADAPTERS.items():
+        assert adapter.timeout_key in DEFAULT_TIMEOUTS, name
+        assert adapter.binary in ALLOWED_BINARIES, name
+
+
+def test_only_adapters_start_scanners():
+    """Every scanner run goes through ScannerAdapter.run, which always passes the
+    governor's timeout: no other module may import the subprocess runner's run."""
+    allowed = {Path("adapters/base.py"), Path("recon/runner.py"), Path("recon/__init__.py"),
+               Path("recon/installer.py")}      # the installer fetches tools, it does not scan
+    offenders = []
     for path in PKG.rglob("*.py"):
-        if path.name == "installer.py":          # installs tools; it does not scan targets
+        rel = path.relative_to(PKG)
+        if rel in allowed:
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "run"
-                    and node.args and isinstance(node.args[0], ast.Constant)
-                    and node.args[0].value in ALLOWED_BINARIES):
-                yield path.relative_to(PKG), node
-
-
-def test_no_scanner_run_without_an_explicit_timeout():
-    runs = list(_scanner_runs())
-    assert len(runs) >= 9
-    missing = [f"{p}:{n.lineno} {n.args[0].value}" for p, n in runs
-               if not any(k.arg == "timeout" for k in n.keywords)]
-    assert missing == []
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom) and (node.module or "").endswith("runner") \
+                    and any(a.name == "run" for a in node.names):
+                offenders.append(str(rel))
+    assert offenders == []
 
 
 def test_scanner_tools_use_the_session_timeouts(make_session, monkeypatch):
@@ -82,8 +86,8 @@ def test_scanner_tools_use_the_session_timeouts(make_session, monkeypatch):
     def fake_run(binary, args, **kw):
         seen[binary] = kw["timeout"]
         return CommandResult(ok=True, binary=binary, argv_redacted=[binary], returncode=0, stdout="")
-    monkeypatch.setattr(sc, "run", fake_run)
-    monkeypatch.setattr(sc, "available", lambda b: True)
+    monkeypatch.setattr(ab, "run", fake_run)
+    monkeypatch.setattr(ab, "available", lambda b: True)
     from autopwn.recon import installer
     monkeypatch.setattr(installer, "template_count", lambda: 10)
 

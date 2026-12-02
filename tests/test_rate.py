@@ -9,6 +9,7 @@ from email.utils import format_datetime
 import httpx
 import pytest
 
+import autopwn.adapters.base as ab
 import autopwn.recon.network as net
 import autopwn.recon.scanners as sc
 from autopwn.config import Config, ProfileConfig
@@ -215,10 +216,8 @@ def fake_run(monkeypatch):
     def run(binary, args, **kw):
         calls.append((binary, list(args)))
         return CommandResult(ok=True, binary=binary, argv_redacted=[binary, *args], returncode=0, stdout="")
-    monkeypatch.setattr(sc, "run", run)
-    monkeypatch.setattr(sc, "available", lambda b: True)
-    monkeypatch.setattr(net, "run", run)
-    monkeypatch.setattr(net, "available", lambda b: True)
+    monkeypatch.setattr(ab, "run", run)
+    monkeypatch.setattr(ab, "available", lambda b: True)
     from autopwn.recon import installer
     monkeypatch.setattr(installer, "template_count", lambda: 10)
     return calls

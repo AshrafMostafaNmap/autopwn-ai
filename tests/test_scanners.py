@@ -10,6 +10,7 @@ import zipfile
 import httpx
 import pytest
 
+import autopwn.adapters.base as ab
 import autopwn.recon.scanners as sc
 from autopwn.llm.provider import ToolCall
 from autopwn.recon import installer
@@ -25,8 +26,8 @@ def fake_bins(monkeypatch):
         calls.append((binary, args, kw.get("input_text")))
         return CommandResult(ok=True, binary=binary, argv_redacted=[binary, *args], returncode=0,
                              stdout=outputs.get(binary, ""))
-    monkeypatch.setattr(sc, "run", fake_run)
-    monkeypatch.setattr(sc, "available", lambda b: True)
+    monkeypatch.setattr(ab, "run", fake_run)
+    monkeypatch.setattr(ab, "available", lambda b: True)
     monkeypatch.setattr(installer, "template_count", lambda: 100)
     return calls, outputs
 
@@ -109,7 +110,7 @@ def test_content_discovery_uses_bundled_wordlist(make_session, fake_bins):
 
 
 def test_missing_scanner_says_how_to_install(make_session, monkeypatch):
-    monkeypatch.setattr(sc, "available", lambda b: False)
+    monkeypatch.setattr(ab, "available", lambda b: False)
     s = _session(make_session)
     r = _call(s, "template_scan", targets=["http://app.lab"])
     assert "autopwnai tools install nuclei" in r.error

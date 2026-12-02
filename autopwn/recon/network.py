@@ -1,11 +1,9 @@
 """Service discovery: nmap -sV when installed, otherwise a TCP connect scan."""
 from __future__ import annotations
 
-import re
 import socket
 from dataclasses import dataclass
 
-from .runner import available, run
 from .target_model import Service, Surface
 
 # A compact, high-signal default port set (safe to probe). The agent can request
@@ -66,28 +64,17 @@ def tcp_connect_scan(host: str, ports: list[int] | None = None,
     return services
 
 
-_NMAP_LINE = re.compile(r"^(\d+)/(tcp|udp)\s+(\w+)\s+(\S+)(?:\s+(.*))?$", re.M)
-
-
-def nmap_scan(host: str, *, top: int = 50, ports: list[int] | None = None, vault=None,
-              timeout: float | None = None, governor=None):
-    """Version-detection scan with safe flags. Timing and --max-rate come from
-    the rate profile. Returns (services, raw_stdout)."""
-    pace = governor.scanner_flags("nmap") if governor is not None else ["-T3"]
-    target_ports = ["-p", ",".join(str(p) for p in ports)] if ports else ["--top-ports", str(top)]
-    args = ["-sV", "-Pn", *pace, *target_ports, host]
-    if timeout is None:
-        timeout = governor.timeout("nmap") if governor is not None else 240.0
-    res = run("nmap", args, timeout=timeout, vault=vault)
+def nmap_scan(host: str, *, top: int = 50, ports: list[int] | None = None, vault=None, governor=None):
+    """Version-detection scan through the nmap adapter. Returns (services,
+    command) or (None, command) when nmap could not run."""
+    from ..adapters import AdapterJob, get  # lazy: adapters import recon.runner
+    options = {"ports": ports} if ports else {"top": top}
+    res = get("nmap").run(AdapterJob([host], options), governor=governor, vault=vault)
     if not res.ok:
-        return None, res
-    services: list[Service] = []
-    for m in _NMAP_LINE.finditer(res.stdout):
-        port, proto, state, name, ver = m.groups()
-        if state != "open":
-            continue
-        services.append(Service(port=int(port), proto=proto, name=name, version=(ver or "").strip()))
-    return services, res
+        return None, res.command
+    services = [Service(port=svc.port, proto=svc.protocol, name=svc.name, version=svc.version)
+                for svc in res.services]
+    return services, res.command
 
 
 def scan_host(host: str, *, ports: list[int] | None = None, vault=None,
@@ -96,7 +83,8 @@ def scan_host(host: str, *, ports: list[int] | None = None, vault=None,
     surface = Surface(host=host, domain="network")
     raw: dict = {"host": host}
 
-    if prefer_nmap and available("nmap"):
+    from ..adapters import get
+    if prefer_nmap and get("nmap").available():
         services, res = nmap_scan(host, ports=ports, vault=vault, governor=governor)
         if services is not None:
             surface.services = services
