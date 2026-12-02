@@ -55,7 +55,10 @@ class VulnScanStage(Stage):
     def __init__(self, *, adapters: tuple[str, ...] = ("nuclei", "nse"), matchers: list | None = None,
                  nuclei_tags: str = NUCLEI_TAGS, full: bool = False):
         self.adapters = adapters
-        self.matchers: list[ServiceMatcher] = list(matchers or [])
+        if matchers is None:
+            from ...vulndb import CveMatcher
+            matchers = [CveMatcher()]
+        self.matchers: list[ServiceMatcher] = list(matchers)
         self.nuclei_tags, self.full = nuclei_tags, full
 
     def execute(self, inputs: list, ctx: StageContext) -> StageOutput:

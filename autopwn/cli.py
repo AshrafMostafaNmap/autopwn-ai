@@ -111,6 +111,35 @@ def cmd_mcp_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_data(args: argparse.Namespace) -> int:
+    """`autopwnai data`: the offline vulnerability data (NVD, CISA KEV, EPSS)."""
+    from .settings import data_dir
+    from .vulndb import VulnDB
+    from .vulndb.feeds import update
+
+    db = VulnDB(args.db or data_dir() / "vulndb.sqlite")
+    try:
+        if args.action == "update":
+            years = [int(y) for y in args.years] if args.years else None
+            console.print("[bold]updating vulnerability data[/] — "
+                          + (f"from {args.source}" if args.source else "downloading public feeds (NVD, CISA KEV, EPSS)"))
+            done = update(db, nvd_years=years, nvd=not args.no_nvd, kev=not args.no_kev, epss=not args.no_epss,
+                          source_dir=args.source, progress=lambda name: console.print(f"  [dim]›[/] {name}"))
+            bad = {k: v for k, v in done.items() if not isinstance(v, int)}
+            console.print(f"[green]imported[/] {sum(v for v in done.values() if isinstance(v, int)):,} record(s)"
+                          + (f"; [yellow]{len(bad)} source(s) not imported:[/] "
+                             + ", ".join(f"{k} ({v})" for k, v in bad.items()) if bad else ""))
+        st = db.status()
+        console.print(f"[bold]vulnerability data[/]  {st['path']}")
+        console.print(f"  CVEs {st['cve']:,} · vulnerable CPE ranges {st['cpe_match']:,} · "
+                      f"KEV {st['kev']:,} · EPSS {st['epss']:,}")
+        if not st["cve"]:
+            console.print("  [yellow]empty[/] — run: autopwnai data update")
+        return 0
+    finally:
+        db.close()
+
+
 def cmd_tools(args: argparse.Namespace) -> int:
     from . import system
     from .recon import installer
@@ -450,6 +479,16 @@ def build_parser() -> argparse.ArgumentParser:
     tl.add_argument("--yes", "-y", action="store_true", help="install system packages (nmap, dig, …) without asking")
     tl.add_argument("--no-system", action="store_true", help="only user-space downloads; never run the package manager")
     tl.set_defaults(func=cmd_tools)
+
+    dt = sub.add_parser("data", help="offline vulnerability data for CVE matching (NVD, CISA KEV, EPSS)")
+    dt.add_argument("action", nargs="?", choices=["status", "update"], default="status")
+    dt.add_argument("--years", nargs="*", help="only these NVD years (default: all, plus recent changes)")
+    dt.add_argument("--no-nvd", action="store_true", help="skip NVD")
+    dt.add_argument("--no-kev", action="store_true", help="skip CISA Known Exploited Vulnerabilities")
+    dt.add_argument("--no-epss", action="store_true", help="skip EPSS scores")
+    dt.add_argument("--from", dest="source", help="import the feed files from this folder instead of downloading")
+    dt.add_argument("--db", help=argparse.SUPPRESS)
+    dt.set_defaults(func=cmd_data)
 
     x = sub.add_parser("export", help="export a saved chat as clean text, Markdown or HTML")
     x.add_argument("session", nargs="?", help="session id (or prefix / folder); default: the latest")

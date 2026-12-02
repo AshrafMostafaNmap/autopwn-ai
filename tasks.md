@@ -259,11 +259,19 @@ Works in today's solo mode and doesn't depend on the server.
     - default tags: exposure, misconfig, panel, tech, network, cve; intrusive tags are still excluded;
     - matchers that need no external program (the CVE matcher) plug in as ServiceMatchers;
     - a failing source makes the stage partial.
-- [ ] **T3.5 Stage 4b: CVE matching** (Must · L)
+- [x] **T3.5 Stage 4b: CVE matching** (Must · L)
   - Offline mirror of the NVD 2.0 data; CPE match with real version-range comparison.
   - **CISA KEV** and **EPSS** enrichment.
   - Version-only matches stay `detected`, because distributions backport fixes.
   - `autopwnai data update` refreshes the mirror.
+  - **Done:**
+    - `autopwn/vulndb/` imports NVD JSON 2.0 (yearly plus modified feeds), CISA KEV and EPSS into `data/vulndb.sqlite`, keeping only vulnerable CPE matches;
+    - the SHA-256 of every imported snapshot is recorded;
+    - version comparison handles `8.9p1`, `rc`/`beta` and `1.0 == 1.0.0`;
+    - CPE 2.2 and 2.3 parsing, with vendor aliases (mysql→oracle, nginx→f5, …);
+    - the `cve-matcher` is on by default in Stage 4. Matches stay DETECTED with confidence 0.4 (backports), "every version" entries are ignored, and results are ordered KEV, then EPSS, then CVSS, capped at 25 per service;
+    - `autopwnai data update|status` (`--years`, `--no-…`, `--from DIR` for offline import);
+    - 20 tests, including an import of the real NVD 2002, KEV and EPSS files.
 - [x] **T3.6 Stage 4c: Configuration checks** (Must · M)
   - nmap NSE scripts in the `safe` category: TLS ciphers, SMB signing, SSH algorithms, HTTP headers…
   - Plus the existing TLS/header checks.
