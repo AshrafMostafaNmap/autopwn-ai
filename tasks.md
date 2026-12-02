@@ -597,9 +597,10 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - Membership (supervisor adds students); open/closed status.
   - A lab opens only with username + PIN of a member.
   - **Done:** `server/labs.py` generates readable lab IDs (`LAB-` plus 6 characters, with no 0/O/1/I/L/U). Each lab holds scope (in/out, criticality, exposure) and RoE (time windows with time zone, techniques, rate, validation approval), validated on create and on every update (updates merge). Membership: add/remove students with per-member data (permissions and scope slice come in T6.7). Open/closed. `authenticate(lab, username, PIN)` works only for an active student member of an open lab, gives one message for every credential failure and always pays the argon2 cost. The public lab summary shows only id, name and open. 8 tests.
-- [ ] **T6.5 Lockout & login rate limit** (Must · S)
+- [x] **T6.5 Lockout & login rate limit** (Must · S)
   - 5 failed attempts → 15-minute lock, counted per user per lab, and a supervisor alert.
   - The login endpoint is rate-limited.
+  - **Done:** `server/lockout.py` LoginGuard: 5 wrong attempts per username per lab within 15 minutes → a 15-minute lock and a `login.locked` supervisor alert with the address. It counts the username string, so locks reveal nothing about whether an account exists. A success clears the counter, the supervisor can unlock, and supervisor sign-in uses lab "". The per-IP RateLimiter uses a sliding minute, in Redis (shared by workers) or in process. `server/alerts.py` stores the alert inbox with listeners for live events. 5 tests.
 - [ ] **T6.6 Sessions & tokens** (Must · M)
   - Short-lived access token + refresh token, bound to the client session.
   - Logout, and an idle timeout of 15 minutes.
