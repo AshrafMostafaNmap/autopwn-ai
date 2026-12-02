@@ -227,6 +227,8 @@ class AutoPwnApp(App):
     def run_command(self, cmd: commands.Command, arg: str = "") -> None:
         if cmd.name == "model" and arg:
             self.apply_model(arg)
+        elif cmd.name == "fallback" and arg:
+            self.set_fallbacks([] if arg.strip().lower() in ("off", "none", "clear") else arg.split())
         elif cmd.name == "mode" and arg:
             self.set_mode("hitl" if arg.lower().startswith(("h", "manual", "on")) else "autonomous")
         elif cmd.name == "export" and arg:
@@ -360,6 +362,23 @@ class AutoPwnApp(App):
         self.main.notice("human-in-the-loop — you approve every tool call" if mode == "hitl"
                          else "autonomous — the agent runs tools itself; gated tools still ask")
         self.main.refresh_status()
+
+    def action_show_fallbacks(self) -> None:
+        chain = self.session.fallback_models
+        self.main.notice("fallback models: " + (" → ".join(chain) if chain else "none") +
+                         "  ·  /fallback <model> [model …] to set, /fallback off to clear")
+
+    def set_fallbacks(self, models: list[str]) -> None:
+        try:
+            warnings = self.session.set_fallbacks(models)
+        except ValueError as e:
+            self.main.notice(str(e), "error")
+            return
+        chain = self.session.fallback_models
+        self.main.notice(("if " + self.session.model + " fails: " + " → ".join(chain)) if chain
+                         else "no fallback models — a failing model ends the turn")
+        for w in warnings:
+            self.main.notice(w, "warning")
 
     def action_cycle_role(self) -> None:
         self.role = ROLES[(ROLES.index(self.role) + 1) % len(ROLES)]

@@ -52,6 +52,7 @@ def _private_write(path: Path, data: bytes) -> None:
 class Settings:
     provider: str | None = None
     model: str | None = None
+    fallbacks: list[str] | None = None                         # failover models (None = config's)
     api_bases: dict[str, str] = field(default_factory=dict)   # provider → endpoint
     mode: str = "autonomous"                                   # autonomous | hitl
     profile: str | None = None

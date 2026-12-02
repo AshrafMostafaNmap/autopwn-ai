@@ -31,6 +31,11 @@
   - **Refused, with a precise message for the model:** malformed JSON, missing fields, wrong types and out-of-list values.
   - **Corrected instead of refused:** obvious slips such as `"5"` for 5, or a single string where a list is expected. Numbers are clamped to the schema's safety bounds.
 - **Loop detector:** a turn that repeats the same call (same arguments, same result) gets a runtime note on the 3rd time and is stopped on the 5th, with the reason shown. Polling whose result changes is never treated as a loop.
+- **Model failover:** `/fallback <model> …`, `[llm] fallbacks` or `run --fallback`.
+  - **When it switches:** if the active model is rate-limited, down, timing out or rejects its key, the same step continues on the next model.
+  - **Keys:** each fallback uses its own provider key and endpoint.
+  - **Cool-down:** a failed model is skipped for a minute.
+  - **When it doesn't switch:** errors caused by the request itself are not retried elsewhere.
 - **Docs:** v2 team/lab platform design: architecture, roadmap, end-to-end
   workflow, `tasks.md`, and new draw.io pages (system, 9-stage pipeline, lab login).
 

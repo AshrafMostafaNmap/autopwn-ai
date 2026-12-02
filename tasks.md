@@ -113,8 +113,17 @@ Works in today's solo mode and doesn't depend on the server.
     - polling whose result changes never counts;
     - the TUI and CLI show why the turn stopped;
     - 9 tests.
-- [ ] **T1.7 Model failover** (Should · S)
+- [x] **T1.7 Model failover** (Should · S)
   - An ordered fallback list of models (LiteLLM `fallbacks`), used on rate limits and provider errors.
+  - **Done:**
+    - built as our own `llm/failover.py` instead of LiteLLM `fallbacks`, so each model uses its own key and endpoint;
+    - `LLMError.kind` now carries the exception type, so it only switches on errors another model could avoid;
+    - a failed model cools down for 60 s;
+    - fallbacks are built lazily;
+    - set with `/fallback`, `[llm] fallbacks`, or `run --fallback` (that run only);
+    - models known not to support tools are refused;
+    - the TUI shows each switch;
+    - 13 tests.
 - [ ] **T1.8 Tool visibility fix** (Should · M)
   - A core tool set is always offered, plus `load_tools(category)`.
   - Browser exploration tools are available in detection.

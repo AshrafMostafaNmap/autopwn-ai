@@ -12,7 +12,12 @@ from .catalog import litellm_model, provider_of
 
 
 class LLMError(Exception):
-    """Base for LLM-layer failures."""
+    """Base for LLM-layer failures. `kind` is the underlying exception type
+    (e.g. RateLimitError), used to decide whether another model could help."""
+
+    def __init__(self, message: str = "", *, kind: str = ""):
+        super().__init__(message)
+        self.kind = kind or type(self).__name__
 
 
 class ModelNotToolCapable(LLMError):
@@ -239,7 +244,7 @@ class LLMProvider:
         try:
             resp = self._litellm.completion(messages=payload, **{**self._common_kwargs(tools), **extra})
         except Exception as e:
-            raise LLMError(explain_error(e, self.config.model)) from e
+            raise LLMError(explain_error(e, self.config.model), kind=type(e).__name__) from e
         return self._parse(resp)
 
     def stream(
@@ -261,7 +266,7 @@ class LLMProvider:
                 if piece:
                     yield piece
         except Exception as e:
-            raise LLMError(explain_error(e, self.config.model)) from e
+            raise LLMError(explain_error(e, self.config.model), kind=type(e).__name__) from e
 
     def _parse(self, resp: Any) -> LLMResponse:
         import json

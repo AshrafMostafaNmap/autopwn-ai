@@ -131,6 +131,33 @@ autopwnai doctor                       # is the active model ready?
 Environment variables still work (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, …) and
 are picked up automatically; a key stored in the app takes precedence.
 
+### Fallback models
+
+A turn no longer has to end because the model is busy. Give AutoPwn models to
+switch to, in order:
+
+```text
+/fallback openrouter/openrouter/free ollama/llama3.1
+/fallback            # show the list
+/fallback off        # clear it
+```
+
+**When it switches:** if the active model is rate-limited, down, timing out,
+rejects its key or is unknown, the same step is retried on the next model. The
+TUI shows "switched model: … → …".
+
+**When it doesn't:** errors caused by the request itself (it no longer fits the
+context window, or is a bad request) are not retried elsewhere.
+
+**Details:**
+- Each fallback uses its own provider's key and endpoint.
+- A model that failed is skipped for a minute, then tried again.
+- Models the catalog knows cannot call tools are refused.
+
+**Other ways to set it:**
+- `fallbacks = [...]` under `[llm]` in `config.toml`;
+- `autopwnai run … --fallback <model>` (repeatable), for that run only.
+
 ## 4. Set scope and authorization
 
 `/scope` (do this before testing):
@@ -464,7 +491,7 @@ Set `AUTOPWN_HOME` to keep everything under one directory instead.
 |---|---|
 | ○ in the header / "no API key" | `/provider`, paste the key, Save |
 | "does not support tool-calling" | `/model` and pick a listed model |
-| "rate-limited upstream" on a free model | free models are shared; retry, or pick `openrouter/openrouter/free` |
+| "rate-limited upstream" on a free model | free models are shared; retry, pick `openrouter/openrouter/free`, or set `/fallback` models |
 | "tool-calling support … unverified" | the model is not in the catalog (local/new); it is allowed — the first request confirms it |
 | Ollama / LM Studio "not running" | start the server (`ollama serve`, or LM Studio's local server) or set its endpoint in `/provider` |
 | "needs an endpoint" (Azure, OpenAI-compatible) | `/provider` → set the API base URL |

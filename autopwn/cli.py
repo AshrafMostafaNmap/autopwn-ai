@@ -279,6 +279,13 @@ def cmd_run(args: argparse.Namespace) -> int:
         session.settings.operator = args.operator
     if args.model:
         session.set_model(args.model)
+    if args.fallback:
+        try:
+            for w in session.set_fallbacks(args.fallback, persist=False):
+                console.print(f"[yellow]warning:[/] {w}")
+        except ValueError as e:
+            console.print(f"[red]{e}[/]")
+            return 2
     session.set_scope(authorized=cfg.scope.authorized_ack or args.authorize)
     if args.rate:
         session.set_rate_profile(args.rate)
@@ -394,6 +401,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("goal", help="what to assess, in plain language")
     r.add_argument("--target", "-t", action="append", help="in-scope target (repeatable)")
     r.add_argument("--model", "-m", help="override the model id (e.g. openai/gpt-5.5)")
+    r.add_argument("--fallback", action="append",
+                   help="model to switch to if the active one fails (repeatable, tried in order)")
     r.add_argument("--profile", help="override the active profile (safe/standard)")
     r.add_argument("--rate", choices=["quiet", "balanced", "aggressive"],
                    help="how hard to push targets (default: the profile's rate)")

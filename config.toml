@@ -24,6 +24,9 @@ temperature = 0.2
 max_tokens = 4096
 timeout = 120
 require_tool_calling = true              # the agent needs tool-calling; enforced at startup
+# Models to switch to, in order, when this one is rate-limited, down, or rejects
+# its key (each uses its own provider key). Also settable with /fallback.
+# fallbacks = ["openrouter/openrouter/free", "ollama/llama3.1"]
 
 [run]
 root = "runs"                            # per-run folders are created under here

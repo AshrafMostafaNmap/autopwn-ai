@@ -22,6 +22,8 @@ COMMANDS: tuple[Command, ...] = (
     Command("mcp", "open_mcp", "MCP servers: connect, add, presets", "g"),
     Command("scope", "open_scope", "targets, authorization, domain", "s"),
     Command("mode", "toggle_mode", "autonomous ⇄ human-in-the-loop", "", "[auto|hitl]"),
+    Command("fallback", "show_fallbacks", "models to switch to when the current one fails", "",
+            "[model …|off]"),
     Command("tools", "open_tools", "tools the agent can use", "t"),
     Command("context", "open_context", "context window and memory", "i"),
     Command("compact", "compact", "summarize older turns now", "c"),

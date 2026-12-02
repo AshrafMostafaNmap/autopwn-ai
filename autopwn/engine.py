@@ -14,7 +14,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +34,8 @@ from .detect import CoverageTracker, FindingsPipeline, SafeVerifier, register_de
 from .govern import Acknowledgement, AuditLog, Redactor, Vault
 from .govern.rate import RateGovernor, clean_timeouts, profile_named
 from .govern.scope import ScopeGuard, invalid_entries
-from .llm.catalog import PROVIDERS, endpoint_reachable, is_local_endpoint, provider_of, warm_live
+from .llm.catalog import PROVIDERS, endpoint_reachable, is_local_endpoint, model_info, provider_of, warm_live
+from .llm.failover import FailoverProvider
 from .llm.provider import LLMError, LLMProvider, _has_credentials
 from .llm.provider import Message as LLMMessage
 from .llm.tokens import context_window, make_counter
@@ -210,9 +211,47 @@ class EngineSession:
         return self._provider
 
     def _build_provider(self):
-        self._provider = self._provider_factory(self.config.llm)
+        primary = self._provider_factory(self.config.llm)
+        chain = [m for m in self.fallback_models if m != self.model]
+        if chain:
+            primary = FailoverProvider(
+                primary, [(m, lambda m=m: self._provider_factory(self._llm_config_for(m))) for m in chain],
+                primary_model=self.model, on_event=lambda kind, **f: self.ctx.logger.warning(kind, **f))
+        self._provider = primary
         self.agent.provider = self._provider
         return self._provider
+
+    def _llm_config_for(self, model_id: str):
+        """A copy of the session's LLM settings for another model, with that
+        model's own provider, key and endpoint."""
+        llm = replace(self.config.llm, model=model_id, fallbacks=[])
+        _align_llm_config(llm, self.settings, self.creds)
+        return llm
+
+    @property
+    def fallback_models(self) -> list[str]:
+        chosen = self.settings.fallbacks if self.settings.fallbacks is not None else self.config.llm.fallbacks
+        return list(chosen or [])
+
+    def set_fallbacks(self, models: list[str], *, persist: bool = True) -> list[str]:
+        """Set the failover order (empty list = none). Returns warnings. Raises
+        ValueError for a model the catalog knows cannot call tools. `persist`
+        saves it as the user's default (the one-shot CLI does not)."""
+        clean = list(dict.fromkeys(m.strip() for m in models if m and m.strip() and m.strip() != self.model))
+        warnings = []
+        for m in clean:
+            info = model_info(m)
+            support = None if info is None else info.get("supports_function_calling")
+            if support is False:
+                raise ValueError(f"{m} cannot call tools, so it cannot stand in for the agent's model")
+            if support is None:
+                warnings.append(f"tool support for {m} is unverified (not in the model catalog)")
+        self.settings.fallbacks = clean
+        if persist:
+            self._save_settings()
+        self._provider = None
+        self.audit.record("model.fallbacks", models=clean)
+        return warnings
 
     def ready(self) -> ReadyState:
         """Can the session talk to its model right now? Never raises."""
@@ -434,6 +473,7 @@ class EngineSession:
             "context_window": usage["window"], "tokens_est": usage["total"],
             "system_tokens": usage["system"], "history_tokens": usage["history"],
             "percent": usage["percent"], "compact_at": usage["budget"], "rate": self.rate_profile,
+            "fallbacks": self.fallback_models,
             "messages": len(conv.messages), "compactions": conv.compactions,
             "folded_messages": conv.folded_messages, "has_summary": bool(conv.summary),
             "phase": self.planner.phase.value,
@@ -760,7 +800,10 @@ def _usable_fallback(cfg: Config, creds: CredentialStore) -> str | None:
 
 def _align_llm(cfg: Config, settings: Settings, creds: CredentialStore) -> None:
     """Provider, key source, endpoint and runtime key, all derived from the model id."""
-    llm = cfg.llm
+    _align_llm_config(cfg.llm, settings, creds)
+
+
+def _align_llm_config(llm, settings: Settings, creds: CredentialStore) -> None:
     prov = provider_of(llm.model)
     info = PROVIDERS.get(prov)
     llm.provider = prov

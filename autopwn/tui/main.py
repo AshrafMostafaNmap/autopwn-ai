@@ -237,6 +237,9 @@ class MainScreen(Screen):
                           "system", f"verified {f.title}")
         elif kind == "agent.error":
             self.notice(rec.get("error", "provider error"), "error")
+        elif kind == "llm.failover":
+            self.notice(f"switched model: {rec.get('previous')} → {rec.get('model')}"
+                        + (f" ({', '.join(rec['skipped'])} failed)" if rec.get("skipped") else ""), "warning")
         if kind in ("llm.result", "tool.result", "verify"):
             self.refresh_status()
 

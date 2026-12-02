@@ -152,6 +152,7 @@ autocomplete), or press **Ctrl+P** for the command menu:
 | command | what it does |
 |---|---|
 | `/model` | pick a tool-capable model (or `/model openai/gpt-5.5`) |
+| `/fallback` | models to switch to when the current one is rate-limited or down (`/fallback off` clears) |
 | `/provider` | connect a provider — API key / endpoint, stored locally |
 | `/mcp` | MCP servers: one-key presets, or your own (stdio / HTTP / SSE) |
 | `/tools` | every tool the agent has, and which ones ask before running |

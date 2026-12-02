@@ -30,6 +30,7 @@ class LLMConfig:
     max_tokens: int = 4096
     timeout: int = 120
     retries: int = 2                       # transient-error retries (429/5xx/network)
+    fallbacks: list[str] = field(default_factory=list)   # models to try, in order, when this one fails
     # Tool-calling is mandatory for the agent; the startup gate enforces this.
     require_tool_calling: bool = True
     # A key supplied at runtime from the local credential store (the TUI's
