@@ -133,6 +133,15 @@ class Labs:
     # ── members ────────────────────────────────────────────────────────
     def add_member(self, lab_id: str, username: str, *, added_by: str = "", data: dict | None = None) -> Member:
         lab = self.require(lab_id)
+        if data:
+            from .permissions import PermissionError_, Permissions, check_slice
+            try:
+                if "permissions" in data:
+                    data = {**data, "permissions": Permissions.from_dict(data["permissions"]).to_dict()}
+                if "scope_slice" in data:
+                    data = {**data, "scope_slice": check_slice(lab, data["scope_slice"])}
+            except PermissionError_ as e:
+                raise LabError(str(e)) from e
         user = self.accounts.by_username(username)
         if user is None or user.role != "student":
             raise LabError(f"no student {username!r}")

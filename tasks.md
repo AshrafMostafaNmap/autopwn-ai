@@ -606,9 +606,10 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - Logout, and an idle timeout of 15 minutes.
   - Every request is tagged with user, lab, session and IP.
   - **Done:** `server/sessions.py` issues a 10-minute HS256 access token naming user, session, lab and role, bound to the client instance id (`X-AutoPwn-Client`, a random id made at each client launch). The refresh token is opaque, stored as SHA-256 and rotated on every use; a replayed old one revokes the session. Idle timeout 15 minutes, session life 12 hours, logout, and ending all of a user's sessions on PIN reset, disable or removal from a lab. `deps.py` puts the Principal (user, lab, session, IP) on every request and blocks everything except the PIN change until a one-time PIN is changed; roles: supervisor, or staff (supervisor + read-only viewer). Endpoints: `GET /api/labs/public` (id, name, open only), `POST /api/auth/lab|supervisor|refresh|logout|pin`, `GET /api/me`, plus supervisor endpoints for users (create with one-time PIN, CSV roster, reset PIN, enable/disable), labs (CRUD, members, unlock), alerts and sessions. 7 HTTP tests.
-- [ ] **T6.7 Per-student permissions** (Must · M)
+- [x] **T6.7 Per-student permissions** (Must · M)
   - discovery · port scan · vuln scan · validation (off / needs approval / allowed) · report export · MCP · model choice · token budget.
   - The student's scope slice ⊆ the lab's scope.
+  - **Done:** `server/permissions.py` defines `Permissions`: discovery, port_scan, vuln_scan, web, browser (on/off), validation (off/approval/allowed), report_export, mcp, models and token_budget, with strict validation. `effective()` caps a member by the lab's RoE (a forbidden technique is off for everyone, and validation needing approval wins over "allowed"). `check_slice()` keeps a student's scope slice inside the lab scope minus exclusions, and `student_scope()` = lab scope ∩ slice. API: `PUT /api/labs/{lab}/members/{user}/permissions | scope`; `/api/me` shows the student's effective permissions and scope. 4 tests.
 - [ ] **T6.8 Policy at dispatch** (Must · M)
   - Server-side check before every job or tool call: identity → permissions → time window → scope (`ScopeGuard` fed by lab scope ∩ student slice) → rate profile.
 - [ ] **T6.9 Audit v2** (Must · M)

@@ -147,6 +147,36 @@ def setup(app: FastAPI, ctx) -> None:
             ctx.sessions.end_all(u.id, lab_id=lab.id)
         return {"removed": removed}
 
+    @r.put("/labs/{lab_id}/members/{username}/permissions")
+    def set_permissions(lab_id: str, username: str, body: dict = Body(...), _: Principal = Depends(supervisor)) -> dict:
+        from ..permissions import PermissionError_, Permissions, effective
+        lab, m = member_or_404(lab_id, username)
+        try:
+            perms = Permissions.from_dict({**m.data.get("permissions", {}), **body})
+        except (PermissionError_, TypeError) as e:
+            raise bad(e) from e
+        m = ctx.labs.set_member_data(lab.id, m.user.id, permissions=perms.to_dict())
+        return {**m.public(), "effective": effective(lab, m.data).to_dict()}
+
+    @r.put("/labs/{lab_id}/members/{username}/scope")
+    def set_slice(lab_id: str, username: str, targets: list[str] = Body(..., embed=True),
+                  _: Principal = Depends(supervisor)) -> dict:
+        from ..permissions import PermissionError_, check_slice
+        lab, m = member_or_404(lab_id, username)
+        try:
+            sl = check_slice(lab, targets)
+        except PermissionError_ as e:
+            raise bad(e) from e
+        return ctx.labs.set_member_data(lab.id, m.user.id, scope_slice=sl).public()
+
+    def member_or_404(lab_id: str, username: str):
+        lab = lab_or_404(lab_id)
+        u = ctx.accounts.by_username(username)
+        m = ctx.labs.member(lab.id, u.id) if u else None
+        if m is None:
+            raise HTTPException(404, f"{username} is not a member of {lab.id}")
+        return lab, m
+
     @r.post("/labs/{lab_id}/unlock")
     def unlock(lab_id: str, username: str = Body(..., embed=True), _: Principal = Depends(supervisor)) -> dict:
         return {"unlocked": ctx.guard.unlock(username, lab_or_404(lab_id).id)}

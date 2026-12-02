@@ -110,7 +110,12 @@ def setup(app: FastAPI, ctx) -> None:
     def me(p: Principal = Depends(principal)) -> dict:
         out = {"user": p.user.public(), "session_id": p.session_id, "lab_id": p.lab_id, "ip": p.ip}
         if p.lab_id and (m := ctx.labs.member(p.lab_id, p.user.id)) is not None:
+            from ...models.serde import to_dict
+            from ..permissions import effective, student_scope
+            lab = ctx.labs.require(p.lab_id)
             out["membership"] = m.public()
+            out["permissions"] = effective(lab, m.data).to_dict()
+            out["scope"] = to_dict(student_scope(lab, m.data))
         return out
 
     app.include_router(r)
