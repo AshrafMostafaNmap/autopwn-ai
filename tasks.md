@@ -144,8 +144,16 @@ Works in today's solo mode and doesn't depend on the server.
 
 ## Phase 2 — Core data model & stage contracts
 
-- [ ] **T2.1 Domain models** (Must · M)
+- [x] **T2.1 Domain models** (Must · M)
   - Lab, ScopeSpec + RulesOfEngagement, Asset, Service (port, protocol, name, product, version, CPE, banner), RawFinding (scanner-native + source), Finding v2, Evidence, RiskAssessment, Scan, StageRun.
+  - **Done:**
+    - `autopwn/models/` holds dataclasses with one generic dict serializer (`to_dict` / `from_dict`; unknown keys are ignored);
+    - `ScopeSpec.approve()` produces the Stage 1 output (approved targets plus each rejection with its reason) using the hard scope gate;
+    - the most specific criticality entry wins;
+    - Criticality and Exposure weights follow the documented risk scales;
+    - Rules of Engagement time windows are time-zone aware;
+    - SHA-256 helpers for evidence;
+    - 15 tests.
 - [x] **T2.2 Finding status v2** (Must · S · B4)
   - Detected → Confirmed | Unconfirmed | Inconclusive.
   - Migrate the old `suspected` / `verified` values.
