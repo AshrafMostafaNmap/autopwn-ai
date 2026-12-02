@@ -148,4 +148,5 @@ def test_evidence_and_other_stage_output(db):
     st.save_output(scan, "scope", [approved])
     assert st.stage_output(scan.id, "scope") == [{"approved": ["10.0.0.0/25"],
                                                   "rejected": [{"target": "10.0.0.1",
-                                                                "reason": "explicitly OUT of scope"}]}]
+                                                                "reason": "explicitly OUT of scope"}],
+                                                  "notes": []}]
