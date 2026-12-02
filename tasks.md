@@ -618,9 +618,10 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - Hash-chained and stored centrally; exportable.
   - Repeated scope violations raise an alert.
   - **Done:** `server/audit.py` CentralAudit keeps one SHA-256 chain in `audit_events` (seq, time, actor, actor type user/rule/model/system, lab, session, IP, action, result, details). Appends are serialized by a process lock plus a PostgreSQL advisory lock: 200 concurrent appends from two "processes" on PostgreSQL 16 gave an intact chain. `verify()` finds edited or deleted rows; export is JSONL (verifiable offline with `verify_export`) or CSV. What is recorded: every state-changing request via middleware (method, route, status), sign-in outcomes (opened / denied / locked, with lab, session and IP), refresh replays, logout, PIN changes, policy refusals (actor type rule, with the step), alerts (system) and server start. Repeated scope violations raise an alert (T6.8). API: `GET /api/audit`, `/api/audit/verify`, `/api/audit/export?fmt=jsonl|csv`. 4 tests.
-- [ ] **T6.10 Live events** (Must · M)
+- [x] **T6.10 Live events** (Must · M)
   - Redis pub/sub → WebSocket.
   - Sequence numbers per lab, and resync from a given sequence number after a disconnect.
+  - **Done:** `server/events.py` EventBus stores each event first with the next gap-free sequence number for its lab (serialized, with a PostgreSQL advisory lock per lab), then publishes it on Redis `autopwn:events:<lab>` or in process. `subscribe(lab, since)` subscribes first (waits for Redis to confirm), then yields the backlog after `since`, then live events, skipping duplicates and filling any gap from the table. WebSocket `/api/events`: the first message is `{token, client, lab_id, since}` (browsers cannot set headers); then hello with last_seq, then the events in order. Students get only their own lab; staff any lab or `_server`. `GET /api/events?lab_id&since` is the polling/resync form. Every audited action becomes an `activity` event and every alert an `alert` event, which is the supervisor's live monitor. Audit writes in the middleware run off the event loop. 5 tests (the Redis one passed against Redis 7).
 - [ ] **T6.11 Approval routing** (Must · S)
   - Requests needing approval go to the supervisor's inbox; the decision records who made it.
 - [ ] **T6.12 LLM gateway** (Must · M)

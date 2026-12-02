@@ -45,6 +45,7 @@ class CentralAudit:
     def __init__(self, db: Database, *, clock=time.time):
         self.db, self.clock = db, clock
         self._lock = threading.Lock()
+        self.listeners: list = []                 # live events (T6.10)
 
     def record(self, action: str, *, actor: str, actor_type: str = "user", lab_id: str | None = None,
                session_id: str | None = None, ip: str | None = None, result: str = "ok", **data) -> dict:
@@ -63,7 +64,10 @@ class CentralAudit:
                            hash=_digest(prev, payload))
             s.add(row)
             s.flush()
-            return _entry(row)
+            entry = _entry(row)
+        for fn in self.listeners:
+            fn(entry)
+        return entry
 
     def verify(self) -> dict:
         """Recompute the whole chain: {"ok", "entries", "broken_at"}."""

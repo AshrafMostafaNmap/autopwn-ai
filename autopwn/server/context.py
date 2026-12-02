@@ -60,6 +60,11 @@ class ServerContext:
         return CentralAudit(self.db)
 
     @cached_property
+    def events(self):
+        from .events import EventBus
+        return EventBus(self.db, redis=self.redis, redis_url=self.settings.redis_url)
+
+    @cached_property
     def policy(self):
         from .policy import Policy
         return Policy(self.labs, self.alerts)

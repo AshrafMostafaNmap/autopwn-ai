@@ -1,6 +1,7 @@
 """FastAPI application factory (T6.1)."""
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -31,6 +32,11 @@ def create_app(settings: ServerSettings | None = None, *, ctx: ServerContext | N
                      schema=ctx.db.revision())
     ctx.alerts.listeners.append(lambda a: ctx.audit.record(
         f"alert.{a['kind']}", actor="server", actor_type="system", lab_id=a["lab_id"], message=a["message"]))
+    # live monitoring: every audited action and alert becomes an event for its lab (T6.10)
+    ctx.audit.listeners.append(lambda e: ctx.events.publish(
+        e["lab_id"], "activity", action=e["action"], actor=e["actor"], actor_type=e["actor_type"],
+        result=e["result"], session_id=e["session_id"], audit_seq=e["seq"]))
+    ctx.alerts.listeners.append(lambda a: ctx.events.publish(a["lab_id"], "alert", **a))
 
     @app.middleware("http")
     async def audit_changes(request: Request, call_next):
@@ -41,11 +47,11 @@ def create_app(settings: ServerSettings | None = None, *, ctx: ServerContext | N
         if request.method in ("POST", "PUT", "PATCH", "DELETE") and not path.startswith(("/api/auth/", "/api/policy/")):
             p = getattr(request.state, "principal", None)
             route = getattr(request.scope.get("route"), "path", path)
-            ctx.audit.record(f"{request.method} {route}"[:64], actor=p.user.username if p else "anonymous",
-                             lab_id=request.path_params.get("lab_id") or (p.lab_id if p else None),
-                             session_id=p.session_id if p else None,
-                             ip=request.client.host if request.client else None,
-                             result=str(response.status_code), path=path)
+            await asyncio.to_thread(
+                ctx.audit.record, f"{request.method} {route}"[:64], actor=p.user.username if p else "anonymous",
+                lab_id=request.path_params.get("lab_id") or (p.lab_id if p else None),
+                session_id=p.session_id if p else None, ip=request.client.host if request.client else None,
+                result=str(response.status_code), path=path)
         return response
 
     @app.exception_handler(PermissionError)
