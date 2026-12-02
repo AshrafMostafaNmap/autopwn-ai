@@ -188,3 +188,27 @@ def test_beacon_simulation_is_found(tmp_path):
     quiet = ThreatIntelMatcher(pages=False, certs=False, dns=False, ptr=False)
     found = quiet.match([Service(a, 80) for a in truth["listed_hosts"]], ctx)
     assert {(f.address, f.data["intel"]["category"]) for f in found} == set(truth["listed_hosts"].items())
+
+
+@pytest.mark.skipif(not os.environ.get("AUTOPWN_GMP_PASSWORD"),
+                    reason="needs Greenbone running (deploy/openvas) and AUTOPWN_GMP_SOCKET / AUTOPWN_GMP_PASSWORD")
+def test_openvas_finds_the_planted_weaknesses():
+    """T3.7 against the real Greenbone CE (about 10 minutes). The nginx CVE is
+    not expected here: Greenbone's only network check for it is a version
+    banner with QoD 30, below our min_qod 70; Stage 4c's version matcher
+    reports it instead."""
+    from autopwn.adapters.base import AdapterJob
+    from autopwn.adapters.openvas import OpenVasAdapter
+    truth = GT["hosts"]
+    hosts = sorted(truth)
+    ports = sorted({p for h in truth.values() for p in h["tcp"]})
+    res = OpenVasAdapter().run(AdapterJob(hosts, {"ports": ports}), governor=RateGovernor(PROFILES["balanced"]))
+    assert res.ok, res.error
+    found = {(f.address, f.port, f.title) for f in res.findings}
+    expected = {("172.30.66.13", 6379, "Redis Server No Password (TCP)"),
+                ("172.30.66.11", 21, "Anonymous FTP Login Reporting"),
+                ("172.30.66.12", 22, "Weak Key Exchange (KEX) Algorithm(s) Supported (SSH)"),
+                ("172.30.66.10", 80, "Source Control Management (SCM) Files/Folders Accessible (HTTP)")}
+    assert expected <= found
+    assert all(f.rule_id.startswith("1.3.6.1.4.1.25623.") and f.data.get("qod") for f in res.findings)
+    assert not any(f.address == "172.30.66.14" and f.cvss >= 4 for f in res.findings)   # the db has nothing planted

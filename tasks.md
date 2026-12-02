@@ -290,7 +290,7 @@ Works in today's solo mode and doesn't depend on the server.
     - rules turn script output into findings: Heartbleed, POODLE, Ticketbleed, Logjam, SSLv2, expired / self-signed / weak-key / weak-signature certificates, weak SSH algorithms, SMB signing not required, SMBv1, anonymous FTP, RDP without NLA, unauthenticated VNC / Redis / MongoDB / memcached, cleartext Telnet;
     - each finding carries its CVE/CWE where one applies, plus remediation;
     - hosts are batched with their open ports.
-- [~] **T3.7 Stage 4d: OpenVAS adapter** (Must · L)
+- [x] **T3.7 Stage 4d: OpenVAS adapter** (Must · L)
   - Greenbone Community Edition runs in its own containers and is driven over GMP through `gvm-cli` or our own client. No GPL import.
   - **Scans:** target = the Stage 3 hosts with their open-port list; `safe_checks=yes` is enforced; DoS and brute-force NVT families are excluded; `max_hosts` / `max_checks` follow the rate profile.
   - **Results:** the XML report is parsed and its results go through Stage 5.
@@ -300,11 +300,16 @@ Works in today's solo mode and doesn't depend on the server.
   - **Tests:** a recorded GMP fixture, so CI doesn't need Greenbone.
   - **Done (code):**
     - `adapters/openvas.py` is our own small GMP client over gvmd's Unix socket or TLS (no GPL import);
-    - flow: authenticate → refuse if feeds are syncing → **refuse unless safe_checks=yes** → target with the Stage 3 hosts and ports → Full-and-fast task with max_hosts/max_checks from the rate profile → poll → report (QoD ≥ 70, Log dropped) → clean up;
+    - flow: authenticate → refuse if feeds are syncing → **refuse unless safe_checks is on** → target with the Stage 3 hosts and ports → Full-and-fast task with max_hosts/max_checks from the rate profile → poll → report (QoD ≥ 70, Log dropped) → clean up;
     - when the time budget ends, the task is stopped and the results so far are kept;
     - on by default in Stage 4; skipped if gvmd isn't running;
     - 7 tests against a fake gvmd on a real Unix socket.
-  - **Still to do:** a first real run. `deploy/openvas/docker-compose.yml` follows Greenbone's community layout and passes Docker's syntax check, but hasn't been started here: the images and feeds are several GB.
+  - **Done (real run, 2 Dec 2026):** Greenbone CE (gvmd 26.43, about 196k NVTs) against the cyber range in 10 minutes at the balanced profile:
+    - found all four weaknesses planted for it: Redis without a password (7.5), anonymous FTP (6.4), weak SSH key exchange (5.3) and the exposed `.git` (5.0); also cleartext FTP, weak SSH ciphers and MACs, and TCP/ICMP timestamps; nothing above low on the MariaDB host;
+    - each finding keeps its NVT OID, CVSS and QoD;
+    - the nginx CVE-2021-23017 isn't reported, by design: Greenbone's only network check for it is a version banner with QoD 30, below our min QoD of 70. Stage 4c's version matcher covers it;
+    - fixed along the way: gvmd 26 reports `safe_checks` as `1`, not `yes`, so the guard refused every scan. Both now count as on; off or unset is still refused;
+    - `tests/test_lab.py::test_openvas_finds_the_planted_weaknesses` repeats the run (needs `AUTOPWN_LAB=1` and `AUTOPWN_GMP_SOCKET` / `AUTOPWN_GMP_PASSWORD`).
 - [x] **T3.8 Cyber range v0** (Must · M · B7)
   - An isolated Docker network with 3–4 intentionally vulnerable machines for development and tests.
   - **Done:**
