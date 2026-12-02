@@ -251,17 +251,28 @@ Works in today's solo mode and doesn't depend on the server.
     - Stage 3 (`pipeline/stages/enumeration.py`) re-checks scope and scans hosts in batches of 16;
     - fallback: naabu, then the Python connect scan with banners;
     - 6 tests, including real nmap fingerprinting a local service with its CPE.
-- [ ] **T3.4 Stage 4a: Signature-based detection** (Must · S · doctor priority 5)
+- [x] **T3.4 Stage 4a: Signature-based detection** (Must · S · doctor priority 5)
   - nuclei adapter run on the discovered HTTP services plus its network templates.
   - Intrusive tags stay excluded.
+  - **Done:**
+    - Stage 4 (`pipeline/stages/vulnscan.py`) gives nuclei the discovered HTTP services as URLs and the other TCP services as `host:port` for its network templates (`-pt http,network`);
+    - default tags: exposure, misconfig, panel, tech, network, cve; intrusive tags are still excluded;
+    - matchers that need no external program (the CVE matcher) plug in as ServiceMatchers;
+    - a failing source makes the stage partial.
 - [ ] **T3.5 Stage 4b: CVE matching** (Must · L)
   - Offline mirror of the NVD 2.0 data; CPE match with real version-range comparison.
   - **CISA KEV** and **EPSS** enrichment.
   - Version-only matches stay `detected`, because distributions backport fixes.
   - `autopwnai data update` refreshes the mirror.
-- [ ] **T3.6 Stage 4c: Configuration checks** (Must · M)
+- [x] **T3.6 Stage 4c: Configuration checks** (Must · M)
   - nmap NSE scripts in the `safe` category: TLS ciphers, SMB signing, SSH algorithms, HTTP headers…
   - Plus the existing TLS/header checks.
+  - **Done:**
+    - `adapters/nse.py` runs 18 curated scripts, all in nmap's `safe` category; a test checks them against nmap's own `script.db`;
+    - `ssl-enum-ciphers` and `ssh-auth-methods` are left out because nmap classes them as intrusive;
+    - rules turn script output into findings: Heartbleed, POODLE, Ticketbleed, Logjam, SSLv2, expired / self-signed / weak-key / weak-signature certificates, weak SSH algorithms, SMB signing not required, SMBv1, anonymous FTP, RDP without NLA, unauthenticated VNC / Redis / MongoDB / memcached, cleartext Telnet;
+    - each finding carries its CVE/CWE where one applies, plus remediation;
+    - hosts are batched with their open ports.
 - [ ] **T3.7 Stage 4d: OpenVAS adapter** (Must · L)
   - Greenbone Community Edition runs in its own containers and is driven over GMP through `gvm-cli` or our own client. No GPL import.
   - **Scans:** target = the Stage 3 hosts with their open-port list; `safe_checks=yes` is enforced; DoS and brute-force NVT families are excluded; `max_hosts` / `max_checks` follow the rate profile.

@@ -1,6 +1,6 @@
 """Scanner adapters: every external scanner behind one interface (rule B2).
 Importing this package registers them all."""
-from . import passive, ports, web  # noqa: F401  (registration)
+from . import nse, passive, ports, web  # noqa: F401  (registration)
 from .base import (
                    ADAPTERS,
                    AdapterJob,
