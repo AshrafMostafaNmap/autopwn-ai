@@ -199,6 +199,8 @@ class MainScreen(Screen):
                     self.app.provider_ok = False
             elif result.reason == "cancelled":
                 self.notice("interrupted", "warning")
+            elif result.reason == "loop":
+                self.notice(result.error or "stopped: the agent was repeating itself", "warning")
             elif result.final:
                 self.agent(result.final, footer)
                 self.app.provider_ok = True

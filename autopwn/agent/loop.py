@@ -14,6 +14,7 @@ from ..core.context import RunContext
 from ..llm.provider import LLMError, LLMProvider, Usage
 from .conversation import Conversation
 from .envelope import OutputStore, wrap
+from .loopguard import LoopGuard
 from .modes import ApprovalGate, Mode
 from .planner import Planner
 from .prompts import build_system_prompt
@@ -67,7 +68,7 @@ class Budget:
 @dataclass
 class AgentResult:
     final: str | None
-    # stop | finish | max_steps | max_tokens | max_seconds | cancelled | error
+    # stop | finish | max_steps | max_tokens | max_seconds | cancelled | error | loop
     reason: str
     steps: int
     tokens: int
@@ -103,6 +104,7 @@ class Agent:
         self.targets = targets or (ctx.targets if ctx else [])
         self.context = context            # extra prompt state: model, memory, mcp_servers
         self.output_store = output_store  # full copies of clipped tool output
+        self.loop_guard = LoopGuard()
         self._tool_calls = 0
         self._last_phase = self.planner.phase
         self._cancel = threading.Event()
@@ -131,6 +133,7 @@ class Agent:
         answers, calls `finish`, is cancelled, errors, or hits a per-turn guard.
         Calling `run` again continues the same conversation (multi-turn chat)."""
         self._cancel.clear()
+        self.loop_guard.reset()
         self.budget.start_turn()
         self._tool_calls = 0
         self.conversation.add_user(goal)
@@ -194,8 +197,18 @@ class Agent:
                 self._log("tool.call", tool=call.name, phase=self.planner.phase.value,
                           args=call.arguments)
                 result = self.registry.dispatch(call, self.ctx)
+                rendered = result.render()
                 # tool output is untrusted data: framed with a per-result id, clipped
-                self.conversation.add_tool_result(call, wrap(call.name, result.render(), self.output_store))
+                content = wrap(call.name, rendered, self.output_store)
+                verdict, seen = self.loop_guard.record(call.name, call.arguments, rendered)
+                if verdict != "ok":
+                    # runtime notes sit outside the frame: they come from AutoPwn, not the tool
+                    content += self.loop_guard.note(call.name, seen)
+                self.conversation.add_tool_result(call, content)
+                if verdict == "stop":
+                    self._log("agent.loop", tool=call.name, repeats=seen)
+                    self._close_pending(calls[i + 1:], "skipped: repeated call stopped")
+                    return self._finish(None, "loop", error=self.loop_guard.stop_message(call.name, seen))
 
                 if result.final:
                     # Every tool_call_id must have a response, or the provider

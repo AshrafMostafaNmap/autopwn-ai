@@ -30,6 +30,7 @@
 - **Tool-argument validation:** arguments are checked against each tool's schema before the tool runs.
   - **Refused, with a precise message for the model:** malformed JSON, missing fields, wrong types and out-of-list values.
   - **Corrected instead of refused:** obvious slips such as `"5"` for 5, or a single string where a list is expected. Numbers are clamped to the schema's safety bounds.
+- **Loop detector:** a turn that repeats the same call (same arguments, same result) gets a runtime note on the 3rd time and is stopped on the 5th, with the reason shown. Polling whose result changes is never treated as a loop.
 - **Docs:** v2 team/lab platform design: architecture, roadmap, end-to-end
   workflow, `tasks.md`, and new draw.io pages (system, 9-stage pipeline, lab login).
 

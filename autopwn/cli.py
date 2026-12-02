@@ -311,6 +311,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     console.print()
     if result.reason == "error":
         console.print(f"[red]error:[/] {result.error}")
+    elif result.reason == "loop":
+        console.print(f"[yellow]{result.error}[/]")
     console.print(result.final or "[dim](no final answer)[/]")
     console.print()
     reportable = session.pipeline.reportable()

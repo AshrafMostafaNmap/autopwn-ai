@@ -103,9 +103,16 @@ Works in today's solo mode and doesn't depend on the server.
     - the scope gate and the handler see the corrected arguments;
     - the call is shown as failed in the TUI;
     - 13 tests.
-- [ ] **T1.6 Loop detector** (Should · S)
+- [x] **T1.6 Loop detector** (Should · S)
   - Same tool + same arguments + same result N times → a corrective note is added.
   - If it continues, the turn is stopped.
+  - **Done:**
+    - `agent/loopguard.py` fingerprints tool + arguments + result per turn;
+    - the 3rd repeat gets a `[runtime note]` placed after the untrusted frame;
+    - the 5th stops the turn with reason `loop`, answering every pending call;
+    - polling whose result changes never counts;
+    - the TUI and CLI show why the turn stopped;
+    - 9 tests.
 - [ ] **T1.7 Model failover** (Should · S)
   - An ordered fallback list of models (LiteLLM `fallbacks`), used on rate limits and provider errors.
 - [ ] **T1.8 Tool visibility fix** (Should · M)

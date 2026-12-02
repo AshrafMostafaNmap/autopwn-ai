@@ -223,7 +223,7 @@ def test_budget_is_per_turn_in_a_chat():
 
 
 def test_cancel_stops_the_turn():
-    agent = _agent(ScriptedLLM([call("probe", cid=f"c{i}") for i in range(20)]))
+    agent = _agent(ScriptedLLM([call("probe", cid=f"c{i}", n=i) for i in range(20)]))   # distinct calls: no loop
     original = agent.registry.get("probe").handler
     pressed = []
 
