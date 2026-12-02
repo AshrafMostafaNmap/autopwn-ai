@@ -83,6 +83,8 @@ class NucleiAdapter(ScannerAdapter):
         o = job.options
         argv = ["-jsonl", "-silent", "-nc", "-duc", *governor.scanner_flags("nuclei"), "-timeout", "10",
                 "-pt", o.get("protocols", "http"), "-etags", NUCLEI_EXCLUDED_TAGS]
+        if o.get("ids"):                                  # re-run exactly these templates (validation)
+            return argv + ["-id", _csv(o["ids"])]
         if o.get("severity"):
             argv += ["-severity", _csv(o["severity"])]
         if o.get("tags"):

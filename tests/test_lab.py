@@ -14,13 +14,16 @@ from pathlib import Path
 
 import pytest
 
+from autopwn.core.findings import Finding, SeverityInfo, Status, Target
 from autopwn.db import Database, DbSink, Store
 from autopwn.govern.rate import PROFILES, RateGovernor
-from autopwn.models import RunStatus, Scan, ScopeSpec
+from autopwn.models import RulesOfEngagement, RunStatus, Scan, ScopeSpec
 from autopwn.pipeline import StageContext, run_stage
 from autopwn.pipeline.stages.discovery import DiscoveryStage
 from autopwn.pipeline.stages.enumeration import EnumerationOptions, EnumerationStage
+from autopwn.pipeline.stages.normalize import NormalizeStage
 from autopwn.pipeline.stages.scope import ScopeStage
+from autopwn.pipeline.stages.validate import ValidateStage
 from autopwn.pipeline.stages.vulnscan import VulnScanStage
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -104,7 +107,24 @@ def test_stages_1_to_4_find_the_planted_problems(tmp_path):
             for cve in h.get("cves", []):
                 assert (addr, cve) in rules, f"{h['name']}: {cve} not matched"
 
+    run5, s5 = run_stage(NormalizeStage(), s4.items, ctx)
+    by_title = {(f.target.host, f.title): f for f in s5.items}
+    ctx.roe = RulesOfEngagement(validation_needs_approval=False)
+    # the web host's leaked .git is found by nuclei when installed; add it by hand otherwise
+    git = Finding(id="F-LAB-GIT", title="Git config exposure", target=Target(host="172.30.66.10",
+                  url="http://172.30.66.10/.git/config"), severity=SeverityInfo(5.3), port=80,
+                  validation={"rules": ["nuclei:git-config"]})
+    run6, s6 = run_stage(ValidateStage(), [*s5.items, git], ctx)
+    assert run6.status is RunStatus.COMPLETED
+    for host, title in (("172.30.66.11", "Anonymous FTP login allowed"), ("172.30.66.13", "Redis without authentication"),
+                        ("172.30.66.12", "Weak SSH algorithms offered")):
+        f = by_title[(host, title)]
+        assert f.status is Status.CONFIRMED, (title, f.validation)
+    assert git.status is Status.CONFIRMED and "[core]" in git.evidence.response
+
     stored = store.get_scan(scan.id)                       # rule B6: every stage persisted
-    assert [s.stage for s in stored.stages] == ["scope", "discovery", "enumeration", "vulnscan"]
+    assert [s.stage for s in stored.stages] == ["scope", "discovery", "enumeration", "vulnscan", "normalize",
+                                                "validate"]
+    assert {f.status for f in store.findings()} >= {Status.CONFIRMED}
     assert {a.address for a in store.assets()} >= set(expected)
     assert len(store.raw_findings(scan.id)) == len(s4.items)

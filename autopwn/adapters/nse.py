@@ -191,7 +191,8 @@ class NseAdapter(ScannerAdapter):
     def build_argv(self, job, governor):
         ports = job.options.get("ports") or []
         spec = ["-p", ",".join(str(p) for p in sorted(set(ports)))] if ports else ["--top-ports", "100"]
-        return ["-Pn", "-sT", "-sV", "--version-light", *spec, "--script", ",".join(SCRIPTS),
+        scripts = [x for x in (job.options.get("scripts") or SCRIPTS) if x in SCRIPTS]   # only curated ones
+        return ["-Pn", "-sT", "-sV", "--version-light", *spec, "--script", ",".join(scripts),
                 "--script-timeout", "60s", *governor.scanner_flags("nmap"), "-oX", "-", *job.targets]
 
     def parse(self, res, job):

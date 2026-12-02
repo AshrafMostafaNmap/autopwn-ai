@@ -323,11 +323,22 @@ Works in today's solo mode and doesn't depend on the server.
     - KEV/EPSS go to `risk` for Stage 7;
     - `Finding.description` added;
     - 7 tests.
-- [ ] **T4.2 Stage 6: Safe validation** (Must · L · doctor priority 7)
+- [x] **T4.2 Stage 6: Safe validation** (Must · L · doctor priority 7)
   - Rule-based validators per vulnerability class: response verification, configuration verification, nuclei safe templates, custom Python checks.
   - Every result is Confirmed / Unconfirmed / Inconclusive.
   - The validation recipe is stored so it can be replayed.
   - Hook for the "needs supervisor approval" permission.
+  - **Done:**
+    - `pipeline/validators.py` holds read-only checks:
+      - response verification: anonymous FTP login, Redis PING, memcached version, HTTP GET of a leaked `.git`;
+      - configuration verification: re-reading the TLS certificate, reading the SSH key-exchange offer (no login);
+      - rule-based recheck: re-running only the original curated NSE script or nuclei template;
+      - version-only CVE matches are INCONCLUSIVE, with what a human should check;
+    - Stage 6 (`pipeline/stages/validate.py`) needs `validation` allowed by the rules of engagement and the target in scope;
+    - when the lab requires approval, each check goes through `approve(finding, recipe)` first; without approval nothing is touched;
+    - the recipe, outcome, note, approver and time are stored for retest;
+    - 9 tests against local servers;
+    - **on the cyber range, stages 1–6 confirm anonymous FTP, Redis without auth, weak SSH and the leaked .git against the real services.**
 - [x] **T4.3 Stage 7: Risk assessment** (Must · M · doctor priority 8)
   - CVSS v3.1 base score (v4.0 optional).
   - Risk = CVSS × criticality × exposure, normalized to 0–10, with documented scales.
