@@ -144,8 +144,12 @@ Works in today's solo mode and doesn't depend on the server.
     - results go back in call order, and nothing runs ahead of an earlier call, so a lookup after `verify_findings` sees its results;
     - tools that need approval (and everything in human-in-the-loop mode) stay one at a time;
     - 4 tests.
-- [ ] **T1.10 One result shape** (Could · S)
+- [x] **T1.10 One result shape** (Could · S)
   - Every tool returns: summary, data, evidence references, suggested next steps.
+  - **Done:**
+    - `ToolResult` gains `evidence` and `next`; `render()` gives one shape: `error` or `summary`, the data, then `evidence` / `next` when present (existing keys unchanged);
+    - `next` is filled on the methodology tools: detect_* → verify_findings; verify_findings → report, or what to check by hand; nuclei; start_scan → explain in risk order / report / name any stage that didn't finish cleanly, plus its evidence ids;
+    - 2 tests.
 
 ## Phase 2 — Core data model & stage contracts
 

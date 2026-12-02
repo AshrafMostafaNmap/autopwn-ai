@@ -66,7 +66,15 @@ def register_pipeline_tools(registry: ToolRegistry, *, session) -> None:
         session.pipeline.adopt(found)
         data = summary(scan)
         head = f"scan {scan.id}: {scan.status.value}; " + ", ".join(f"{n} {k}" for k, n in data["findings"].items() if n)
-        return ToolResult(content=head if found else f"scan {scan.id}: {scan.status.value}; no findings", data=data)
+        steps = ["explain the confirmed findings in risk order", "generate_report"] if data["confirmed"] else []
+        if data["findings"].get("inconclusive"):
+            steps.append("say what a human should check for the inconclusive findings")
+        failed = [s for s, v in data["stages"].items() if v["status"] in ("failed", "partial")]
+        if failed:
+            steps.append(f"tell the operator which stage(s) did not finish cleanly: {', '.join(failed)}")
+        evidence = sorted({e for f in found for e in f.evidence_ids})[:20]
+        return ToolResult(content=head if found else f"scan {scan.id}: {scan.status.value}; no findings", data=data,
+                          next=steps, evidence=evidence)
 
     registry.add(
         "start_scan",

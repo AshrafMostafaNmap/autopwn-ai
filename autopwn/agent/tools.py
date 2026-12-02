@@ -30,6 +30,9 @@ class ToolResult:
     error: str = ""
     final: bool = False                  # True = this tool ends the agent loop
     artifacts: list[str] = field(default_factory=list)   # run-dir relative paths
+    # one shape for every tool (T1.10): what proves it, and what to do next
+    evidence: list[str] = field(default_factory=list)    # evidence ids / artifact refs
+    next: list[str] = field(default_factory=list)        # suggested next steps for the model
 
     @classmethod
     def fail(cls, error: str, **data: Any) -> ToolResult:
@@ -41,13 +44,16 @@ class ToolResult:
         return cls(ok=True, content=content, data=data, final=True)
 
     def render(self) -> str:
-        """Serialize for the `tool` message fed back to the model."""
+        """Serialize for the `tool` message fed back to the model. Every
+        result has the same shape: `error` or `summary`, the tool's data,
+        then `evidence` and `next` when the tool gives them."""
+        extra = {k: v for k, v in (("evidence", self.evidence), ("next", self.next)) if v}
         if not self.ok:
-            return json.dumps({"error": self.error, **self.data}, ensure_ascii=False, default=str)
+            return json.dumps({"error": self.error, **self.data, **extra}, ensure_ascii=False, default=str)
         if self.data and not self.content:
-            return json.dumps(self.data, ensure_ascii=False, default=str)
-        if self.data:
-            return json.dumps({"summary": self.content, **self.data}, ensure_ascii=False, default=str)
+            return json.dumps({**self.data, **extra}, ensure_ascii=False, default=str)
+        if self.data or extra:
+            return json.dumps({"summary": self.content, **self.data, **extra}, ensure_ascii=False, default=str)
         return self.content or "(ok)"
 
 

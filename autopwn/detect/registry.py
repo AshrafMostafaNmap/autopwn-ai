@@ -68,7 +68,8 @@ def register_detection_tools(
         from urllib.parse import urlparse
         host = cands[0].host if cands else (urlparse(url if '://' in url else 'https://' + url).hostname or url)
         coverage.mark_checked_many(host, "web")
-        return ToolResult(content=f"web detection: {len(findings)} detected on {host}",
+        return ToolResult(next=["verify_findings to validate them safely"] if findings else [],
+                          content=f"web detection: {len(findings)} detected on {host}",
                           data=_summarize(findings, redactor))
 
     registry.add("detect_web",
@@ -97,7 +98,8 @@ def register_detection_tools(
             return err
         findings = pipeline.add_all(_from("detect_network", dnet.detect_from_surface(surface)))
         coverage.mark_checked_many(host, "network")
-        return ToolResult(content=f"network detection: {len(findings)} detected on {host}",
+        return ToolResult(next=["verify_findings to validate them safely"] if findings else [],
+                          content=f"network detection: {len(findings)} detected on {host}",
                           data=_summarize(findings, redactor))
 
     registry.add("detect_network",
@@ -116,7 +118,8 @@ def register_detection_tools(
             return err
         findings = pipeline.add_all(_from("detect_server", dsrv.detect_from_surface(surface)))
         coverage.mark_checked_many(host, "server")
-        return ToolResult(content=f"server detection: {len(findings)} detected on {host}",
+        return ToolResult(next=["verify_findings to validate them safely"] if findings else [],
+                          content=f"server detection: {len(findings)} detected on {host}",
                           data=_summarize(findings, redactor))
 
     registry.add("detect_server",
@@ -135,7 +138,8 @@ def register_detection_tools(
         host = _surface.host
         findings = pipeline.add_all(_from("detect_mobile", dmob.detect_from_inventory(raw, host)))
         coverage.mark_checked_many(host, "mobile")
-        return ToolResult(content=f"mobile detection: {len(findings)} detected in {host}",
+        return ToolResult(next=["verify_findings to validate them safely"] if findings else [],
+                          content=f"mobile detection: {len(findings)} detected in {host}",
                           data=_summarize(findings, redactor))
 
     registry.add("detect_mobile",
@@ -150,7 +154,12 @@ def register_detection_tools(
         coverage.record_round(len(confirmed))
         unconfirmed = pipeline.by_status(Status.UNCONFIRMED)
         inconclusive = pipeline.by_status(Status.INCONCLUSIVE)
+        steps = ["generate_report from the confirmed findings"] if pipeline.reportable() else \
+            ["no confirmed findings: keep detecting, or report what is inconclusive and why"]
+        if inconclusive:
+            steps.append("tell the operator what to check by hand for each inconclusive finding")
         return ToolResult(
+            next=steps,
             content=f"confirmed {len(confirmed)} finding(s) non-destructively; "
                     f"{len(unconfirmed)} unconfirmed, {len(inconclusive)} inconclusive",
             data={"confirmed": _summarize(confirmed, redactor),

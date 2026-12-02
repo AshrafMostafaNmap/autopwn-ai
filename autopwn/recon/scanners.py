@@ -262,7 +262,8 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
         summary = ", ".join(f"{n} {s}" for s, n in sorted(by_sev.items(), key=lambda x: -NUCLEI_CVSS.get(x[0], 0)))
         tail = (f"; {added} added to findings as detected — run verify_findings next" if added
                 else "; nothing above informational")
-        return ToolResult(content=f"nuclei: {len(findings)} result(s)" + (f" — {summary}" if summary else "") + tail,
+        return ToolResult(next=["verify_findings"] if added else [],
+                          content=f"nuclei: {len(findings)} result(s)" + (f" — {summary}" if summary else "") + tail,
                           data={"matches": findings})
 
     registry.add("template_scan",
