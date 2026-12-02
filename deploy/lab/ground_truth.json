@@ -8,5 +8,11 @@
     "172.30.66.13": {"name": "redis", "tcp": [6379], "nse": ["Redis without authentication"]},
     "172.30.66.14": {"name": "db",    "tcp": [3306], "nse": []}
   },
+  "intel": {
+    "feed": "deploy/lab/intel/lab-feed.csv",
+    "listed_hosts": {"172.30.66.66": "c2"},
+    "beacons": [{"src": "172.30.66.20", "indicator": "172.30.66.66", "domain": "c2.lab.invalid",
+                 "category": "c2", "log": "c2:/var/log/c2/flows.csv"}]
+  },
   "notes": "nuclei and CVE expectations are checked only when nuclei templates / the NVD 2021 feed are installed."
 }

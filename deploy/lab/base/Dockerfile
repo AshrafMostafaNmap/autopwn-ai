@@ -10,5 +10,7 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY html/ /srv/www/
 COPY vsftpd.conf /etc/vsftpd/vsftpd.conf
 COPY sshd_config /etc/ssh/sshd_config
-COPY db-start.sh /usr/local/bin/db-start.sh
-RUN echo "public lab file" > /var/ftp/pub/readme.txt && chmod +x /usr/local/bin/db-start.sh
+COPY db-start.sh c2-start.sh beacon.sh /usr/local/bin/
+COPY c2-nginx.conf /etc/nginx/c2.conf
+RUN echo "public lab file" > /var/ftp/pub/readme.txt \
+ && chmod +x /usr/local/bin/db-start.sh /usr/local/bin/c2-start.sh /usr/local/bin/beacon.sh

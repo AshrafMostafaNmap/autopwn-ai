@@ -150,3 +150,41 @@ def test_orchestrator_runs_the_whole_pipeline_on_the_range(tmp_path):
                                             "Weak SSH algorithms offered"}
     assert all(f.risk.get("band") for f in confirmed) and all(f.evidence_ids for f in confirmed)
     assert store.evidence(scan_id=scan.id)
+
+
+def test_beacon_simulation_is_found(tmp_path):
+    """TI.9: workstation .20 beacons to the fake C2 .66; the lab feed lists it.
+    Traffic analysis (TI.5) and Stage 4e (TI.4) must both find it."""
+    import subprocess
+    import time
+
+    from autopwn.intel import IntelStore, Matcher
+    from autopwn.intel.comms import ingest
+    from autopwn.intel.custom import import_file
+    from autopwn.intel.pipeline import ThreatIntelMatcher
+    from autopwn.models import Service
+
+    truth = GT["intel"]
+    store = IntelStore(tmp_path / "intel.sqlite")
+    import_file(store, ROOT / truth["feed"], lab="LAB-RANGE")
+    intel = Matcher(store, lab="LAB-RANGE")
+
+    log = tmp_path / "flows.csv"
+    for _ in range(12):                                   # beacons every 5 s
+        out = subprocess.run(["docker", "compose", "-f", str(ROOT / "deploy" / "lab" / "docker-compose.yml"),
+                              "exec", "-T", "c2", "cat", "/var/log/c2/flows.csv"], capture_output=True, text=True)
+        if out.stdout.count("\n") >= 3:
+            break
+        time.sleep(5)
+    log.write_text(out.stdout)
+    res = ingest([log], intel, [GT["subnet"]])
+    contacts = {(c.src, c.indicator): c for c in res["contacts"]}
+    for b in truth["beacons"]:
+        c = contacts.get((b["src"], b["indicator"]))
+        assert c is not None and c.category == b["category"] and c.count >= 2, res
+        assert "dns" in contacts[(b["src"], b["domain"])].kinds          # the name it called, too
+
+    ctx = StageContext(scan=Scan([GT["subnet"]]), scope=ScopeSpec([GT["subnet"]]), intel=intel)
+    quiet = ThreatIntelMatcher(pages=False, certs=False, dns=False, ptr=False)
+    found = quiet.match([Service(a, 80) for a in truth["listed_hosts"]], ctx)
+    assert {(f.address, f.data["intel"]["category"]) for f in found} == set(truth["listed_hosts"].items())

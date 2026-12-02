@@ -513,9 +513,15 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
     - `autopwnai intel import FILE --lab … --category …`;
     - `deploy/lab/intel/lab-feed.csv` holds the cyber range's simulated C2;
     - 3 tests.
-- [ ] **TI.9 Cyber-range beacon simulation** (Must · S · B7)
+- [x] **TI.9 Cyber-range beacon simulation** (Must · S · B7)
   - A lab host runs a harmless script that beacons to a fake C2 domain inside the lab, and a local feed lists that domain.
   - This is the ground truth for TI.4 / TI.5 and for the demo. No real malware.
+  - **Done:**
+    - range services `c2` (172.30.66.66, an nginx that answers "ok" and logs `ts,src_ip,dst_ip,dst_port,host`) and `workstation` (172.30.66.20, `beacon.sh`: a plain `wget` to `c2.lab.invalid` every 5 s);
+    - the network is internal, with no route out;
+    - `lab-feed.csv` lists the C2, and `ground_truth.json` → `intel` holds the beacons and listed hosts;
+    - the lab test ingests the C2 log (TI.5) and finds 172.30.66.20 → 172.30.66.66 (IP + name), and Stage 4e flags .66 as C2;
+    - the CSV reader also takes a host/query column as a DNS name.
 - [ ] **TI.10 ML classifier for unknown domains** (Could · M)
   - An explainable model (e.g. gradient boosting on domain features: length, entropy, n-grams, TLD).
   - Trained on Tranco (benign) vs URLhaus / OpenPhish (malicious); evaluated on ISCX-URL2016.

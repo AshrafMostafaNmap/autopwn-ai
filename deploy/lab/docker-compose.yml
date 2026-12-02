@@ -1,4 +1,5 @@
 # AutoPwn cyber range v0 (doctor's rule B7: test only on an isolated range).
+# Includes a harmless C2 beacon simulation (TI.9): workstation .20 → fake C2 .66.
 #
 #   docker compose -f deploy/lab/docker-compose.yml up -d --build
 #   AUTOPWN_LAB=1 pytest tests/test_lab.py        # stages 1-4 against it
@@ -40,6 +41,19 @@ services:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
       interval: 5s
       retries: 30
+  # TI.9: a workstation that "beacons" to a fake C2 inside the lab. Harmless
+  # (plain HTTP GETs); deploy/lab/intel/lab-feed.csv lists the C2.
+  c2:
+    <<: *machine
+    command: ["/usr/local/bin/c2-start.sh"]
+    networks: {lab: {ipv4_address: 172.30.66.66}}
+  workstation:
+    <<: *machine
+    command: ["/usr/local/bin/beacon.sh"]
+    environment: {BEACON_INTERVAL: "5"}
+    extra_hosts: ["c2.lab.invalid:172.30.66.66"]
+    networks: {lab: {ipv4_address: 172.30.66.20}}
+    depends_on: [c2]
 
 networks:
   lab:

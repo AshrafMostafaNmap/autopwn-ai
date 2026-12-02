@@ -164,8 +164,14 @@ def _csv_events(text: str) -> list[Event]:
         return []
     ts = next((cols[c] for c in ("ts", "time", "timestamp", "date") if c in cols), None)
     port = next((cols[c] for c in ("dst_port", "dport", "dest_port", "port") if c in cols), None)
-    return [Event(_ts(r.get(ts)) if ts else 0.0, r[src], r[dst], "dst_ip", _int(r.get(port)) if port else None,
-                  ",".join(r.values())) for r in reader]
+    name = next((cols[c] for c in ("host", "query", "domain", "server_name", "sni") if c in cols), None)
+    out = []
+    for r in reader:
+        t, line = (_ts(r.get(ts)) if ts else 0.0), ",".join(str(v) for v in r.values())
+        out.append(Event(t, r[src], r[dst], "dst_ip", _int(r.get(port)) if port else None, line))
+        if name and r.get(name) and r[name] not in ("-", r[dst]):
+            out.append(Event(t, r[src], r[name], "dns", line=line))
+    return out
 
 
 def read_pcap(path: Path) -> list[Event]:
