@@ -18,11 +18,40 @@ def _intel(session):
     return getattr(session, "intel", None)
 
 
+def _policy(session):
+    from .external import ExternalPolicy
+    cfg = getattr(getattr(session, "config", None), "intel", None)
+    if cfg is None:
+        return ExternalPolicy()
+    return ExternalPolicy(enabled=bool(cfg.external_lookups), providers=list(cfg.providers))
+
+
+def _in_scope(session):
+    from .comms import scope_filter
+    targets = [t.lower().rstrip(".") for t in getattr(session, "targets", None) or []]
+    ip_ok = scope_filter(targets)
+    return lambda v: ip_ok(v) or any(v == t or v.endswith("." + t) for t in targets)
+
+
 def register_intel_tools(registry: ToolRegistry, *, session) -> None:
+    def external(value: str) -> dict:
+        from .external import lookup
+
+        def record(**f):
+            if (audit := getattr(session, "audit", None)) is not None:
+                audit.record("intel.external_lookup", **f)
+        return lookup(value, _policy(session), in_scope=_in_scope(session), record=record)
+
     def intel_lookup(args: dict[str, Any], _ctx) -> ToolResult:
         value = str(args.get("value") or "").strip()
         if not value:
             return ToolResult.fail("'value' is required (IP, CIDR, domain, URL, JA3 or certificate SHA-1)")
+        if args.get("external"):
+            ext = external(value)
+            if not ext["sent"]:
+                return ToolResult(content=f"{value}: not looked up externally — {ext['reason']}", data=ext)
+            verdicts = ", ".join(f"{p} {r['verdict']}" for p, r in ext["results"].items())
+            return ToolResult(content=f"{ext['value']}: {verdicts}", data=ext)
         intel = _intel(session)
         if intel is None:
             return ToolResult.fail("no threat-intel data on this server yet — run: autopwnai intel update")
@@ -54,7 +83,11 @@ def register_intel_tools(registry: ToolRegistry, *, session) -> None:
         "feeds (local data; nothing is sent anywhere, the indicator is never contacted). Listed values come with "
         "defender actions: firewall rules, a DNS sinkhole entry and a Suricata rule.",
         intel_lookup,
-        parameters={"type": "object", "properties": {"value": {"type": "string"}}, "required": ["value"]})
+        parameters={"type": "object", "properties": {
+            "value": {"type": "string"},
+            "external": {"type": "boolean", "description": "ask VirusTotal / AbuseIPDB / OTX instead (only if the "
+                         "supervisor enabled external lookups; public indicators only)"}},
+            "required": ["value"]})
 
     def intel_matches(args: dict[str, Any], _ctx) -> ToolResult:
         asset = str(args.get("asset") or "").strip()

@@ -505,6 +505,15 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - A "Threat intel" panel: matches per host, category, source, first/last seen; a feed health page.
   - **External lookups** (VirusTotal / AbuseIPDB / OTX) are **off by default**, because they would send lab data outside.
     - The supervisor can enable them per lab, for public indicators only, never private IPs.
+  - **Lookup policy done** (box stays open for the dashboard panel, Phase 8):
+    - `intel/external.py` adds VirusTotal / AbuseIPDB / OTX lookups behind `refusal()`;
+    - they are off by default (`[intel] external_lookups = false`);
+    - private/reserved IPs, ranges, reserved names (.lab, .local, .internal, .invalid, .corp…) and anything in the lab's scope are never sent;
+    - URLs are reduced to their host;
+    - every provider call is audited (`intel.external_lookup`);
+    - `intel_lookup(value, external=true)`;
+    - 16 tests;
+    - the per-lab switch comes with the lab model in Phase 6/8.
 - [x] **TI.8 Custom feeds** (Should · S)
   - The supervisor uploads indicators (CSV / STIX 2.1 / MISP) for exercises; they are scoped to one lab.
   - **Done:**

@@ -99,12 +99,22 @@ class DatabaseConfig:
 
 
 @dataclass
+class IntelConfig:
+    # External reputation lookups (VirusTotal / AbuseIPDB / OTX) send the value
+    # outside the server: off unless the supervisor enables them. Only public
+    # indicators are ever sent (never private IPs, ranges or lab names).
+    external_lookups: bool = False
+    providers: list[str] = field(default_factory=lambda: ["virustotal", "abuseipdb", "otx"])
+
+
+@dataclass
 class Config:
     llm: LLMConfig = field(default_factory=LLMConfig)
     run: RunConfig = field(default_factory=RunConfig)
     scope: ScopeConfig = field(default_factory=ScopeConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     database: DatabaseConfig = field(default_factory=DatabaseConfig)
+    intel: IntelConfig = field(default_factory=IntelConfig)
     profiles: dict[str, ProfileConfig] = field(default_factory=dict)
     # MCP servers declared in config.toml as [[mcp.servers]] tables
     # (name, command, args, env, trusted, enabled). Merged with the app's own list.
@@ -176,6 +186,7 @@ def load_config(explicit: str | os.PathLike | None = None) -> Config:
         scope=_coerce(ScopeConfig, raw.get("scope", {}), _where="scope"),
         logging=_coerce(LoggingConfig, raw.get("logging", {}), _where="logging"),
         database=_coerce(DatabaseConfig, raw.get("database", {}), _where="database"),
+        intel=_coerce(IntelConfig, raw.get("intel", {}), _where="intel"),
         profiles={},
         source=path,
     )
