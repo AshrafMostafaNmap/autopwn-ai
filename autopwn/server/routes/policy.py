@@ -26,6 +26,10 @@ def setup(app: FastAPI, ctx) -> None:
     def check(body: Check, p: Principal = Depends(principal)) -> dict:
         technique = body.technique or (technique_for_tool(body.tool, body.category) if body.tool else None)
         d = ctx.policy.check(p, lab_id=body.lab_id, technique=technique, targets=body.targets, model=body.model)
+        if not d.allowed:
+            ctx.audit.record("policy.denied", actor=p.user.username, actor_type="rule",
+                             lab_id=body.lab_id or p.lab_id, session_id=p.session_id, ip=p.ip, result=d.step,
+                             technique=technique, tool=body.tool, reason=d.reason, rejected=d.rejected[:20])
         return {**d.public(), "technique": technique}
 
     app.include_router(r)

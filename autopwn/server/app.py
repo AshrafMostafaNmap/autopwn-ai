@@ -27,6 +27,26 @@ def create_app(settings: ServerSettings | None = None, *, ctx: ServerContext | N
                   description="Labs, accounts, policy, audit and live events for AutoPwn v2. "
                               "Scanners run on the workers only.")
     app.state.ctx = ctx
+    ctx.audit.record("server.start", actor="server", actor_type="system", version=__version__,
+                     schema=ctx.db.revision())
+    ctx.alerts.listeners.append(lambda a: ctx.audit.record(
+        f"alert.{a['kind']}", actor="server", actor_type="system", lab_id=a["lab_id"], message=a["message"]))
+
+    @app.middleware("http")
+    async def audit_changes(request: Request, call_next):
+        """Every state-changing request is audited with who, where and the
+        result. Sign-in endpoints audit themselves (they know the username)."""
+        response = await call_next(request)
+        path = request.url.path
+        if request.method in ("POST", "PUT", "PATCH", "DELETE") and not path.startswith(("/api/auth/", "/api/policy/")):
+            p = getattr(request.state, "principal", None)
+            route = getattr(request.scope.get("route"), "path", path)
+            ctx.audit.record(f"{request.method} {route}"[:64], actor=p.user.username if p else "anonymous",
+                             lab_id=request.path_params.get("lab_id") or (p.lab_id if p else None),
+                             session_id=p.session_id if p else None,
+                             ip=request.client.host if request.client else None,
+                             result=str(response.status_code), path=path)
+        return response
 
     @app.exception_handler(PermissionError)
     async def _forbidden(_req: Request, exc: PermissionError):

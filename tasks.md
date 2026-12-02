@@ -613,10 +613,11 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
 - [x] **T6.8 Policy at dispatch** (Must · M)
   - Server-side check before every job or tool call: identity → permissions → time window → scope (`ScopeGuard` fed by lab scope ∩ student slice) → rate profile.
   - **Done:** `server/policy.py` `Policy.check(principal, lab, technique, targets, model)` runs identity (active; viewers run nothing; students only in the lab they opened, as members) → lab open → permission (effective, plus allowed models) → time window (names the window) → scope (lab ∩ slice through `ScopeGuard`, listing each rejected target) → rate profile; it also reports `needs_approval` for validation. The first failing step is named. 3 scope violations in 10 minutes raise one `scope.violations` alert. Tool → technique mapping from the agent's toolset categories (intel/core always allowed, unknown tools treated as vuln_scan, `mcp__*` as mcp). `POST /api/policy/check`. 5 tests.
-- [ ] **T6.9 Audit v2** (Must · M)
+- [x] **T6.9 Audit v2** (Must · M)
   - Actor (user / rule / model / system), lab, session, IP, action, result.
   - Hash-chained and stored centrally; exportable.
   - Repeated scope violations raise an alert.
+  - **Done:** `server/audit.py` CentralAudit keeps one SHA-256 chain in `audit_events` (seq, time, actor, actor type user/rule/model/system, lab, session, IP, action, result, details). Appends are serialized by a process lock plus a PostgreSQL advisory lock: 200 concurrent appends from two "processes" on PostgreSQL 16 gave an intact chain. `verify()` finds edited or deleted rows; export is JSONL (verifiable offline with `verify_export`) or CSV. What is recorded: every state-changing request via middleware (method, route, status), sign-in outcomes (opened / denied / locked, with lab, session and IP), refresh replays, logout, PIN changes, policy refusals (actor type rule, with the step), alerts (system) and server start. Repeated scope violations raise an alert (T6.8). API: `GET /api/audit`, `/api/audit/verify`, `/api/audit/export?fmt=jsonl|csv`. 4 tests.
 - [ ] **T6.10 Live events** (Must · M)
   - Redis pub/sub → WebSocket.
   - Sequence numbers per lab, and resync from a given sequence number after a disconnect.

@@ -65,12 +65,16 @@ def setup(app: FastAPI, ctx) -> None:
             lab, user = ctx.labs.authenticate(body.lab_id, body.username, body.pin)
         except LabAuthError as e:
             left = ctx.guard.failure(body.username, body.lab_id, ip=ip)
+            ctx.audit.record("auth.lab_open", actor=body.username.lower()[:64], lab_id=body.lab_id.upper()[:32],
+                             ip=ip, result="locked" if left == 0 else "denied", reason=str(e))
             if left == 0:
                 raise HTTPException(423, "too many wrong attempts: locked for 15 minutes; the supervisor "
                                          "has been told") from e
             raise HTTPException(401, f"{e} ({left} attempt(s) left)") from e
         ctx.guard.success(body.username, body.lab_id)
         tokens = ctx.sessions.start(user, lab_id=lab.id, client=cid, ip=ip)
+        ctx.audit.record("auth.lab_open", actor=user.username, lab_id=lab.id, session_id=tokens.session_id, ip=ip,
+                         one_time_pin=user.must_change)
         return {**tokens.public(), "user": user.public(), "must_change_pin": user.must_change, "lab": lab_detail(lab)}
 
     @r.post("/auth/supervisor")
@@ -80,20 +84,28 @@ def setup(app: FastAPI, ctx) -> None:
         user = ctx.accounts.check(body.username, body.password, kind="password")
         if user is None or user.role not in ("supervisor", "viewer"):
             left = ctx.guard.failure(body.username, "", ip=ip)
+            ctx.audit.record("auth.sign_in", actor=body.username.lower()[:64], ip=ip,
+                             result="locked" if left == 0 else "denied")
             raise HTTPException(401, f"wrong username or password ({left} attempt(s) left)")
         ctx.guard.success(body.username, "")
-        return {**ctx.sessions.start(user, lab_id=None, client=cid, ip=ip).public(), "user": user.public()}
+        tokens = ctx.sessions.start(user, lab_id=None, client=cid, ip=ip)
+        ctx.audit.record("auth.sign_in", actor=user.username, session_id=tokens.session_id, ip=ip, role=user.role)
+        return {**tokens.public(), "user": user.public()}
 
     @r.post("/auth/refresh")
     def refresh(body: Refresh, request: Request) -> dict:
         try:
             return ctx.sessions.refresh(body.refresh_token, client=client(request)).public()
         except AuthError as e:
+            ctx.audit.record("auth.refresh", actor="unknown", actor_type="rule", ip=client_ip(request),
+                             session_id=body.refresh_token.partition(".")[0][:64] or None, result="denied",
+                             reason=str(e))
             raise HTTPException(401, str(e)) from e
 
     @r.post("/auth/logout")
     def logout(p: Principal = Depends(principal)) -> dict:
         ctx.sessions.end(p.session_id)
+        ctx.audit.record("auth.logout", **p.tags())
         return {"ok": True}
 
     @r.post("/auth/pin")
@@ -103,7 +115,9 @@ def setup(app: FastAPI, ctx) -> None:
         try:
             ctx.accounts.set_pin(p.user.id, body.new_pin, old_pin=body.old_pin)
         except AccountError as e:
+            ctx.audit.record("auth.pin_change", **p.tags(), result="refused", reason=str(e))
             raise HTTPException(400, str(e)) from e
+        ctx.audit.record("auth.pin_change", **p.tags())
         return {"ok": True}
 
     @r.get("/me")
