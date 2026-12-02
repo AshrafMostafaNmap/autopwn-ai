@@ -44,15 +44,21 @@ console = true                           # also mirror to the terminal
 # ── safety / behavior profiles ───────────────────────────────────────────────
 # destructive is always false in v1 — non-destruction is guaranteed by the
 # curated toolset, not just by this flag.
+# rate = how hard targets are pushed (per host):
+#   quiet       2 req/s, burst 4,  1 in flight,  50 port probes/s, nmap -T2
+#   balanced    5 req/s, burst 10, 2 in flight, 200 port probes/s, nmap -T3
+#   aggressive 20 req/s, burst 40, 4 in flight, 1000 port probes/s, nmap -T4
+# A 429/503 from a target pauses that host (Retry-After honoured).
+# rate_limit_rps = N overrides the profile's requests/s.
 [profiles.safe]
 destructive = false
 max_steps = 40
-rate_limit_rps = 5
+rate = "balanced"
 
 [profiles.standard]
 destructive = false
 max_steps = 80
-rate_limit_rps = 10
+rate = "aggressive"
 
 # ── MCP servers (optional) ───────────────────────────────────────────────────
 # Tool servers available to every session in this project. Untrusted servers'

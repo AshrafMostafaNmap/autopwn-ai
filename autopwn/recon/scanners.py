@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 from ..agent.tools import ToolRegistry, ToolResult
 from ..detect.model import Candidate
+from ..govern.rate import RateGovernor
 from ..govern.scope import host_of
 from .runner import available, run
 from .target_model import Service, Surface
@@ -22,7 +23,6 @@ from .target_model import Service, Surface
 NUCLEI_EXCLUDED_TAGS = "dos,intrusive,fuzz,fuzzing,bruteforce,brute-force,rce,lfi,file-upload,takeover,headless"
 NUCLEI_DEFAULT_TAGS = "exposure,misconfig,panel,tech"
 NUCLEI_CVSS = {"critical": 9.5, "high": 7.5, "medium": 5.3, "low": 3.1, "info": 0.0, "unknown": 0.0}
-RATE = "20"
 MAX_ITEMS = 200
 
 
@@ -76,8 +76,14 @@ def wordlist_path() -> str:
     return str(resources.files("autopwn.recon").joinpath("wordlists/common.txt"))
 
 
+def _pace(governor, tool: str) -> list[str]:
+    """Rate/concurrency flags for `tool` under the active rate profile."""
+    gov = governor if governor is not None else RateGovernor()
+    return gov.scanner_flags(tool)
+
+
 def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, redactor=None,
-                           target_model=None, pipeline=None) -> None:
+                           target_model=None, pipeline=None, governor=None) -> None:
     guard = lambda: registry.guard  # noqa: E731 — read at call time (set after registration)
 
     def store(name: str, payload: Any) -> str | None:
@@ -101,7 +107,7 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
         if not available("httpx"):
             return _missing("httpx")
         res = run("httpx", ["-silent", "-json", "-title", "-tech-detect", "-status-code", "-web-server",
-                            "-ip", "-cdn", "-follow-redirects", "-rate-limit", RATE, "-timeout", "10",
+                            "-ip", "-cdn", "-follow-redirects", *_pace(governor, "httpx"), "-timeout", "10",
                             "-no-color", "-disable-update-check"],
                   input_text="\n".join(targets) + "\n", timeout=300, vault=vault)
         rows = _jsonl(res.stdout)
@@ -212,7 +218,7 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
         if not available("katana"):
             return _missing("katana")
         depth = str(max(1, min(int(args.get("depth") or 2), 3)))
-        res = run("katana", ["-u", url, "-d", depth, "-jsonl", "-silent", "-nc", "-rl", RATE, "-c", "5",
+        res = run("katana", ["-u", url, "-d", depth, "-jsonl", "-silent", "-nc", *_pace(governor, "katana"),
                              "-timeout", "10", "-ct", "120", "-fs", "fqdn", "-disable-update-check"],
                   timeout=200, vault=vault)
         rows = _jsonl(res.stdout)
@@ -243,7 +249,7 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
         if not available("ffuf"):
             return _missing("ffuf")
         res = run("ffuf", ["-u", f"{url}/FUZZ", "-w", wordlist_path(), "-mc", "200,204,301,302,307,401,403",
-                           "-rate", RATE, "-t", "10", "-maxtime", "120", "-timeout", "10", "-s", "-json",
+                           *_pace(governor, "ffuf"), "-maxtime", "120", "-timeout", "10", "-s", "-json",
                            "-noninteractive"], timeout=180, vault=vault)
         rows = _jsonl(res.stdout)
         if not rows and not res.ok and res.returncode not in (0, None):
@@ -270,7 +276,7 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
         from .installer import template_count
         if template_count() == 0:
             return ToolResult.fail("nuclei has no templates yet — run: autopwnai tools update nuclei")
-        argv = ["-jsonl", "-silent", "-nc", "-duc", "-rl", RATE, "-c", "10", "-timeout", "10",
+        argv = ["-jsonl", "-silent", "-nc", "-duc", *_pace(governor, "nuclei"), "-timeout", "10",
                 "-pt", "http", "-etags", NUCLEI_EXCLUDED_TAGS]
         severity = args.get("severity")
         if severity:
@@ -352,11 +358,11 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
                          passive=("subdomain_discovery", "dns_records", "known_urls"))
 
 
-def port_discovery_naabu(host: str, *, ports: str = "100", vault=None) -> list[Service] | None:
+def port_discovery_naabu(host: str, *, ports: str = "100", vault=None, governor=None) -> list[Service] | None:
     """Fast connect-scan port discovery (no root) when nmap is missing."""
     if not available("naabu"):
         return None
-    res = run("naabu", ["-host", host, "-top-ports", ports, "-scan-type", "c", "-rate", "200", "-json",
+    res = run("naabu", ["-host", host, "-top-ports", ports, "-scan-type", "c", *_pace(governor, "naabu"), "-json",
                         "-silent", "-disable-update-check"], timeout=180, vault=vault)
     rows = _jsonl(res.stdout)
     if not rows and not res.ok:

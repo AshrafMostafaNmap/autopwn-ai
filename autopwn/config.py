@@ -63,7 +63,8 @@ class ProfileConfig:
     name: str = "safe"
     destructive: bool = False
     max_steps: int = 40
-    rate_limit_rps: float = 5.0
+    rate: str = "balanced"                 # noise profile: quiet | balanced | aggressive
+    rate_limit_rps: float = 0.0            # >0 overrides the noise profile's requests/s per host
 
 
 @dataclass
@@ -111,8 +112,8 @@ class Config:
 
 def _default_profiles() -> dict[str, ProfileConfig]:
     return {
-        "safe": ProfileConfig("safe", destructive=False, max_steps=40, rate_limit_rps=5.0),
-        "standard": ProfileConfig("standard", destructive=False, max_steps=80, rate_limit_rps=10.0),
+        "safe": ProfileConfig("safe", destructive=False, max_steps=40, rate="balanced"),
+        "standard": ProfileConfig("standard", destructive=False, max_steps=80, rate="aggressive"),
     }
 
 

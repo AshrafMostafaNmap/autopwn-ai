@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from urllib.parse import parse_qs, urljoin, urlparse
 
+from ..govern.rate import governed_client
 from ..recon.web import SECURITY_HEADERS, _normalize_url
 from .model import Candidate
 from .signatures import ADMIN_PANELS, SENSITIVE_FILES, SQL_ERRORS
@@ -10,23 +11,22 @@ from .signatures import ADMIN_PANELS, SENSITIVE_FILES, SQL_ERRORS
 _MARKER = "apxr3fl"
 
 
-def _client(timeout: float = 15.0):
-    import httpx
-    return httpx.Client(follow_redirects=True, timeout=timeout, verify=False,
-                        headers={"User-Agent": "AutoPwn-Detect/0.1 (+purple-team)"})
+def _client(timeout: float = 15.0, governor=None):
+    return governed_client(governor, follow_redirects=True, timeout=timeout, verify=False,
+                           headers={"User-Agent": "AutoPwn-Detect/0.1 (+purple-team)"})
 
 
 def _params_of(url: str) -> list[str]:
     return list(parse_qs(urlparse(url).query).keys())
 
 
-def detect_all(url: str, *, params: list[str] | None = None) -> list[Candidate]:
+def detect_all(url: str, *, params: list[str] | None = None, governor=None) -> list[Candidate]:
     """Run every web detector against a URL. Returns suspected candidates."""
     url = _normalize_url(url)
     host = urlparse(url).hostname or url
     params = params or _params_of(url)
     out: list[Candidate] = []
-    with _client() as client:
+    with _client(governor=governor) as client:
         try:
             base = client.get(url)
         except Exception:

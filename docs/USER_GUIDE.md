@@ -192,7 +192,28 @@ falls back to built-in Python checks when they are not:
 | `template_scan` | nuclei | known CVEs, exposures, misconfigurations → findings |
 | `network_scan` | nmap → naabu → Python | open ports and service versions |
 
-Everything runs rate-limited and time-boxed. nuclei runs in safe mode: DoS,
+Everything runs rate-limited and time-boxed. The **rate profile** sets how hard
+targets are pushed, per host. Pick it in `/scope`, with `--rate`, or with
+`rate = …` in a `[profiles.*]` block of `config.toml`:
+
+| rate | HTTP per host | in flight | port probes/s | nmap |
+|---|---|---|---|---|
+| `quiet` | 2 req/s (burst 4) | 1 | 50 | `-T2` |
+| `balanced` (default) | 5 req/s (burst 10) | 2 | 200 | `-T3` |
+| `aggressive` | 20 req/s (burst 40) | 4 | 1000 | `-T4` |
+
+- **What it covers:**
+  - AutoPwn's own HTTP requests (recon, detection, verification);
+  - the browser's page navigations;
+  - the Python connect scan.
+- **External scanners** get the same limits as their own flags: nuclei, katana, ffuf, httpx, naabu, nmap.
+- **429 / 503:** a "Too Many Requests" or "Service Unavailable" answer pauses that
+  host. The pause follows `Retry-After` when the server sends it (capped at
+  5 minutes), or else 2, 4, 8 … 60 seconds. The pause is logged as `rate.backoff`.
+- **No confirmations while throttled:** verification is never confirmed from a
+  throttled response.
+
+nuclei runs in safe mode: DoS,
 fuzzing, brute-force, RCE, LFI, upload and takeover templates are excluded. By
 default it runs the exposure, misconfiguration, admin-panel and technology checks
 (a few minutes per target); ask for a CVE sweep (`tags: cve`) or everything
@@ -382,7 +403,7 @@ autopwnai run "assess example.lab for misconfiguration and report" \
     -t example.lab --domain web --authorize
 ```
 
-Options: `--model`, `--profile`, `--hitl`, `--operator`, `--no-llm` (assemble the
+Options: `--model`, `--profile`, `--rate quiet|balanced|aggressive`, `--hitl`, `--operator`, `--no-llm` (assemble the
 engine without calling the model). Uses the same provider/key/model as the app.
 
 ## 10. Container (zero host dependencies)

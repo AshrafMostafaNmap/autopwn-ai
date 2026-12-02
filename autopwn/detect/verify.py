@@ -3,32 +3,40 @@
 Methods: direct (the artifact is the proof), reflection (marker reflected
 unencoded), boolean (true/false differential), time (one bounded delay),
 protocol (read-only unauthenticated hello), manual (left suspected).
+
+A target that answers 429/503 during a check is rate-limiting us, not
+revealing a flaw: the check stops and nothing is confirmed (a throttled
+"false" response would otherwise look like a boolean differential).
 """
 from __future__ import annotations
 
 import difflib
 import socket
-import time
 import uuid
 from urllib.parse import parse_qs, urlencode, urlparse
 
+from ..govern.rate import BACKOFF_STATUSES, governed_client
 from .model import Candidate, VerifyResult
+
+
+class RateLimited(Exception):
+    """The target throttled a verification request (HTTP 429/503)."""
 
 
 class SafeVerifier:
     """Runs non-destructive confirmations. Holds one HTTP client for the run."""
 
-    def __init__(self, *, timeout: float = 15.0, time_threshold: float = 3.0):
+    def __init__(self, *, timeout: float = 15.0, time_threshold: float = 3.0, governor=None):
         self.timeout = timeout
         self.time_threshold = time_threshold
+        self.governor = governor
         self._client = None
 
     def _http(self):
         if self._client is None:
-            import httpx
-            self._client = httpx.Client(follow_redirects=False, timeout=self.timeout,
-                                        verify=False,
-                                        headers={"User-Agent": "AutoPwn-Verify/0.1 (+purple-team)"})
+            self._client = governed_client(self.governor, follow_redirects=False, timeout=self.timeout,
+                                           verify=False,
+                                           headers={"User-Agent": "AutoPwn-Verify/0.1 (+purple-team)"})
         return self._client
 
     def _get(self, url: str, param: str | None = None, value: str | None = None):
@@ -38,7 +46,10 @@ class SafeVerifier:
             qs = {k: v[0] for k, v in parse_qs(parsed.query).items()}
             qs[param] = value
             url = parsed._replace(query=urlencode(qs)).geturl()
-        return self._http().get(url)
+        resp = self._http().get(url)
+        if resp.status_code in BACKOFF_STATUSES:
+            raise RateLimited(f"HTTP {resp.status_code}")
+        return resp
 
     def verify(self, c: Candidate) -> VerifyResult:
         try:
@@ -46,6 +57,8 @@ class SafeVerifier:
             if fn is None:
                 return VerifyResult(False, c.method, note=f"no verifier for '{c.method}'")
             return fn(c)
+        except RateLimited as e:
+            return VerifyResult(False, c.method, note=f"target is rate-limiting ({e}); not confirmed — retry later")
         except Exception as e:
             return VerifyResult(False, c.method, note=f"verify error: {type(e).__name__}: {e}")
 
@@ -100,8 +113,10 @@ class SafeVerifier:
         delay = max(2, int(c.vdata.get("delay", self.time_threshold)))
         # a single, short, bounded delay — conservative blind check
         payload = f"{base}' AND (SELECT 1 FROM (SELECT SLEEP({delay}))x)-- -"
-        baseline_t = _elapsed(lambda: self._get(c.url, c.param, base))
-        delayed_t = _elapsed(lambda: self._get(c.url, c.param, payload))
+        # response.elapsed covers only the exchange with the target, never the
+        # rate governor's wait before sending
+        baseline_t = _elapsed(self._get(c.url, c.param, base))
+        delayed_t = _elapsed(self._get(c.url, c.param, payload))
         if delayed_t - baseline_t >= delay * 0.7:
             return VerifyResult(True, "time",
                                 note=f"response delayed ~{delayed_t-baseline_t:.1f}s with SLEEP({delay})",
@@ -142,10 +157,8 @@ class SafeVerifier:
 def _ratio(a: str, b: str) -> float:
     return difflib.SequenceMatcher(None, a or "", b or "").ratio()
 
-def _elapsed(fn) -> float:
-    t0 = time.time()
-    fn()
-    return time.time() - t0
+def _elapsed(resp) -> float:
+    return resp.elapsed.total_seconds()
 
 def _snippet(body: str, needle: str, width: int = 160) -> str:
     i = body.find(needle)

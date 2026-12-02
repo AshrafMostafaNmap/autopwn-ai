@@ -12,6 +12,14 @@
 
   Scope entries are validated in the scope dialog and in `run` / `mcp-serve`. An
   invalid saved scope resumes with nothing in scope.
+- **Rate governor:** `quiet` / `balanced` / `aggressive` rate profiles.
+  - **Pacing:** a token bucket per host with jitter.
+  - **Back-off on 429/503:** follows `Retry-After` (capped), or else exponential.
+  - **Scanner flags:** nuclei, katana, ffuf, httpx, naabu and nmap get their rate and concurrency from the profile.
+  - **Browser:** navigations are paced.
+  - **Choosing it:** `--rate` on `run` / `mcp-serve`, the `/scope` dialog, or `rate = …` in a config profile. `rate_limit_rps` now works as an override.
+  - **Verification:** never confirms from a throttled response, and time-based checks are timed with `response.elapsed`, so pacing can't fake a delay.
+  - **nmap** honours an explicit port list.
 - **Docs:** v2 team/lab platform design: architecture, roadmap, end-to-end
   workflow, `tasks.md`, and new draw.io pages (system, 9-stage pipeline, lab login).
 

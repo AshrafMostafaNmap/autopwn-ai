@@ -54,12 +54,22 @@ Works in today's solo mode and doesn't depend on the server.
   - **Where entries are validated:** `set_scope`, the TUI scope dialog, and the `run` / `mcp-serve` CLI commands.
   - **Resume:** an invalid saved scope starts the session with nothing in scope.
   - **Status:** done (branch `fix/scope-cidr-ranges`, 30 tests).
-- [ ] **T1.2 Rate governor** (Must · M · B1)
+- [x] **T1.2 Rate governor** (Must · M · B1)
   - Profiles `quiet` (2 req/s), `balanced` (5), `aggressive` (20), as a per-host token bucket with jitter.
   - Back off on 429/503, honouring `Retry-After`.
   - Applied to every httpx client (`detect/web.py`, `detect/verify.py`, `recon/web.py`) and the browser route handler.
   - Passed to the scanners: nuclei `-rl`, katana `-rl`, ffuf `-rate`, naabu `-rate`, nmap `--max-rate`.
   - `rate_limit_rps` is finally enforced.
+  - **Done:**
+    - `govern/rate.py`, one governor per session;
+    - browser: navigations and side requests paced, every response feeds back-off;
+    - Python connect scan paced by the port rate;
+    - the verifier never confirms a finding from a throttled (429/503) response;
+    - time-based checks use `response.elapsed`, so governor waits can't cause false positives;
+    - `--rate` on `run` / `mcp-serve`, and a rate selector in `/scope`;
+    - the rate is saved with the session and audited;
+    - nmap now honours an explicit port list (part of T3.3);
+    - 23 tests.
 - [ ] **T1.3 Timeouts everywhere** (Must · S · B1)
   - Per-stage and per-adapter timeouts set by the profile.
   - A test checks that every adapter declares one.

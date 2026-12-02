@@ -452,6 +452,11 @@ class ScopeDialog(Dialog):
             yield Label("domain", classes="field")
             yield Select([(d, d) for d in ("web", "network", "server", "mobile")],
                          value=s.planner.domain or "web", allow_blank=False, id="sc-domain")
+            yield Label("rate — how hard targets are pushed (per host)", classes="field")
+            yield Select([("quiet — 2 req/s, 1 in flight", "quiet"),
+                          ("balanced — 5 req/s, 2 in flight", "balanced"),
+                          ("aggressive — 20 req/s, 4 in flight", "aggressive")],
+                         value=s.rate_profile, allow_blank=False, id="sc-rate")
             yield Checkbox("I am authorized to assess the in-scope targets", value=s.authorized, id="sc-auth")
             yield Static(Text("Recorded in the run's tamper-evident audit log.", style=FAINT))
             yield Static("", id="sc-err")
@@ -471,6 +476,9 @@ class ScopeDialog(Dialog):
                                    out_of_scope=split(self.query_one("#sc-out", Input).value),
                                    authorized=self.query_one("#sc-auth", Checkbox).value,
                                    domain=str(self.query_one("#sc-domain", Select).value))
+            rate = str(self.query_one("#sc-rate", Select).value)
+            if rate != self.session.rate_profile:
+                self.session.set_rate_profile(rate)
         except ValueError as e:
             self.query_one("#sc-err", Static).update(Text(str(e), style=ORANGE))
             return

@@ -42,11 +42,14 @@ def _grab_banner(sock: socket.socket) -> str:
 
 
 def tcp_connect_scan(host: str, ports: list[int] | None = None,
-                     timeout: float = 1.0) -> list[Service]:
-    """Non-destructive connect scan. Returns open services with any banner."""
+                     timeout: float = 1.0, governor=None) -> list[Service]:
+    """Non-destructive connect scan, paced by the governor's port rate.
+    Returns open services with any banner."""
     ports = ports or TOP_PORTS
     services: list[Service] = []
     for port in ports:
+        if governor is not None:
+            governor.wait(host, kind="port")
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         s.settimeout(timeout)
         try:
@@ -64,9 +67,13 @@ def tcp_connect_scan(host: str, ports: list[int] | None = None,
 _NMAP_LINE = re.compile(r"^(\d+)/(tcp|udp)\s+(\w+)\s+(\S+)(?:\s+(.*))?$", re.M)
 
 
-def nmap_scan(host: str, *, top: int = 50, vault=None, timeout: float = 240.0):
-    """Version-detection scan with safe flags. Returns (services, raw_stdout)."""
-    args = ["-sV", "-Pn", "-T3", "--top-ports", str(top), host]
+def nmap_scan(host: str, *, top: int = 50, ports: list[int] | None = None, vault=None,
+              timeout: float = 240.0, governor=None):
+    """Version-detection scan with safe flags. Timing and --max-rate come from
+    the rate profile. Returns (services, raw_stdout)."""
+    pace = governor.scanner_flags("nmap") if governor is not None else ["-T3"]
+    target_ports = ["-p", ",".join(str(p) for p in ports)] if ports else ["--top-ports", str(top)]
+    args = ["-sV", "-Pn", *pace, *target_ports, host]
     res = run("nmap", args, timeout=timeout, vault=vault)
     if not res.ok:
         return None, res
@@ -80,13 +87,13 @@ def nmap_scan(host: str, *, top: int = 50, vault=None, timeout: float = 240.0):
 
 
 def scan_host(host: str, *, ports: list[int] | None = None, vault=None,
-              prefer_nmap: bool = True) -> tuple[Surface, dict]:
+              prefer_nmap: bool = True, governor=None) -> tuple[Surface, dict]:
     """Discover services on one host, nmap-first with a connect-scan fallback."""
     surface = Surface(host=host, domain="network")
     raw: dict = {"host": host}
 
     if prefer_nmap and available("nmap"):
-        services, res = nmap_scan(host, vault=vault)
+        services, res = nmap_scan(host, ports=ports, vault=vault, governor=governor)
         if services is not None:
             surface.services = services
             raw["tool"] = "nmap"
@@ -96,14 +103,14 @@ def scan_host(host: str, *, ports: list[int] | None = None, vault=None,
 
     if not ports:
         from .scanners import port_discovery_naabu
-        found = port_discovery_naabu(host, vault=vault)
+        found = port_discovery_naabu(host, vault=vault, governor=governor)
         if found:
             surface.services = [Service(port=s.port, name=_PORT_NAMES.get(s.port, "")) for s in found]
             raw["tool"] = "naabu"
             surface.notes.append(f"naabu: {len(found)} open port(s)")
             return surface, raw
 
-    services = tcp_connect_scan(host, ports)
+    services = tcp_connect_scan(host, ports, governor=governor)
     surface.services = services
     raw["tool"] = "tcp-connect"
     surface.notes.append(f"connect-scan: {len(services)} open port(s)")

@@ -34,6 +34,7 @@ def register_detection_tools(
     coverage,
     target_model,
     redactor=None,
+    governor=None,
 ) -> None:
 
     def get_playbook(args: dict[str, Any], _ctx) -> ToolResult:
@@ -55,7 +56,7 @@ def register_detection_tools(
         url = args.get("url")
         if not url:
             return ToolResult.fail("'url' is required")
-        cands = dweb.detect_all(url, params=args.get("params"))
+        cands = dweb.detect_all(url, params=args.get("params"), governor=governor)
         findings = pipeline.add_all([c for c in cands if c.class_id in VULN_CLASSES])
         from urllib.parse import urlparse
         host = cands[0].host if cands else (urlparse(url if '://' in url else 'https://' + url).hostname or url)

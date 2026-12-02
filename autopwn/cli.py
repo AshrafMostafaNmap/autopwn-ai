@@ -98,6 +98,8 @@ def cmd_mcp_serve(args: argparse.Namespace) -> int:
         return 2
     session = EngineSession.create(config=cfg, goal="mcp server", targets=targets, domain=args.domain)
     session.set_scope(out_of_scope=list(args.exclude or []), authorized=bool(args.authorize))
+    if args.rate:
+        session.set_rate_profile(args.rate)
     if not args.authorize:
         print("note: not authorized — only passive tools will run (add --authorize)", file=sys.stderr)
     try:
@@ -278,6 +280,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     if args.model:
         session.set_model(args.model)
     session.set_scope(authorized=cfg.scope.authorized_ack or args.authorize)
+    if args.rate:
+        session.set_rate_profile(args.rate)
     console.print(f"[dim]run[/] [bold]{session.ctx.run_id}[/]  → {session.ctx.run_dir}")
 
     if args.no_llm:
@@ -389,6 +393,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--target", "-t", action="append", help="in-scope target (repeatable)")
     r.add_argument("--model", "-m", help="override the model id (e.g. openai/gpt-5.5)")
     r.add_argument("--profile", help="override the active profile (safe/standard)")
+    r.add_argument("--rate", choices=["quiet", "balanced", "aggressive"],
+                   help="how hard to push targets (default: the profile's rate)")
     r.add_argument("--domain", choices=["web", "network", "server", "mobile"],
                    help="target domain (selects methodology)")
     r.add_argument("--hitl", action="store_true", help="human-in-the-loop: approve every tool call")
@@ -419,6 +425,8 @@ def build_parser() -> argparse.ArgumentParser:
     ms.add_argument("--target", "-t", action="append", help="in-scope target (repeatable; wildcards and CIDR ok)")
     ms.add_argument("--exclude", "-x", action="append", help="out-of-scope target (repeatable)")
     ms.add_argument("--domain", choices=["web", "network", "server", "mobile"], default="web")
+    ms.add_argument("--rate", choices=["quiet", "balanced", "aggressive"],
+                    help="how hard to push targets (default: the profile's rate)")
     ms.add_argument("--toolset", choices=["all", "web", "browser"], default="all",
                     help="all tools, the web set (browser + scanners + detection + reports) or only the browser")
     ms.add_argument("--authorize", action="store_true",

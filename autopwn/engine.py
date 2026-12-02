@@ -31,6 +31,7 @@ from .core.context import RunContext
 from .core.findings import Finding
 from .detect import CoverageTracker, FindingsPipeline, SafeVerifier, register_detection_tools
 from .govern import Acknowledgement, AuditLog, Redactor, Vault
+from .govern.rate import RateGovernor, profile_named
 from .govern.scope import ScopeGuard, invalid_entries
 from .llm.catalog import PROVIDERS, endpoint_reachable, is_local_endpoint, provider_of, warm_live
 from .llm.provider import LLMError, LLMProvider, _has_credentials
@@ -130,9 +131,13 @@ class EngineSession:
         self.audit = AuditLog.open(ctx.run_dir / "audit.jsonl")
         self.transcript = Transcript(ctx.run_dir / TRANSCRIPT_FILE)
 
+        prof = cfg.active_profile()
+        self.governor = RateGovernor(profile_named(prof.rate, rps_override=prof.rate_limit_rps),
+                                     on_event=lambda kind, **f: ctx.logger.warning(kind, **f))
+
         self.target_model = TargetModel(ctx)
         self.pipeline = FindingsPipeline(ctx)
-        self.verifier = SafeVerifier()
+        self.verifier = SafeVerifier(governor=self.governor)
         self.coverage = CoverageTracker()
         self.memory = TargetMemory.open(memory_path)
         self.kb = KnowledgeBase()
@@ -141,15 +146,17 @@ class EngineSession:
         self.registry = ToolRegistry()
         register_builtins(self.registry, self.planner)
         register_recon_tools(self.registry, ctx=ctx, vault=self.vault, redactor=self.redactor,
-                             target_model=self.target_model)
+                             target_model=self.target_model, governor=self.governor)
         register_scanner_tools(self.registry, ctx=ctx, vault=self.vault, redactor=self.redactor,
-                               target_model=self.target_model, pipeline=self.pipeline)
+                               target_model=self.target_model, pipeline=self.pipeline,
+                               governor=self.governor)
         self._browser: BrowserEngine | None = None
         register_browser_tools(self.registry, engine=self.browser, ctx=ctx, pipeline=self.pipeline,
                                target_model=self.target_model, redactor=self.redactor)
         register_detection_tools(self.registry, ctx=ctx, pipeline=self.pipeline,
                                  verifier=self.verifier, coverage=self.coverage,
-                                 target_model=self.target_model, redactor=self.redactor)
+                                 target_model=self.target_model, redactor=self.redactor,
+                                 governor=self.governor)
         register_report_tools(self.registry, ctx=ctx, pipeline=self.pipeline)
         register_memory_tools(self.registry, ctx=ctx, memory=self.memory, kb=self.kb)
         self.mcp = MCPManager(self.registry, log_dir=ctx.run_dir)
@@ -175,7 +182,8 @@ class EngineSession:
             operator=settings.operator or "operator", in_scope=list(ctx.targets),
             out_of_scope=list(cfg.scope.out_of_scope), authorized=cfg.scope.authorized_ack,
             profile=cfg.run.profile))
-        self.audit.record("session.start", model=cfg.llm.model, mode=mode.value)
+        self.audit.record("session.start", model=cfg.llm.model, mode=mode.value,
+                          rate=self.governor.profile.name)
         ctx.logger.add_sink(self._record_event)
 
     def subscribe(self, sink: Callable[[dict], None]) -> None:
@@ -387,6 +395,17 @@ class EngineSession:
             profile=self.config.run.profile))
 
     @property
+    def rate_profile(self) -> str:
+        return self.governor.profile.name
+
+    def set_rate_profile(self, name: str) -> None:
+        """Switch the noise profile (quiet | balanced | aggressive). Raises
+        ValueError for an unknown name; recorded in the audit log."""
+        override = self.config.active_profile().rate_limit_rps
+        self.governor.set_profile(profile_named(name, rps_override=override))
+        self.audit.record("rate.profile", **self.governor.describe())
+
+    @property
     def targets(self) -> list[str]:
         return list(self.ctx.targets)
 
@@ -407,7 +426,7 @@ class EngineSession:
             "model": self.model, "provider": self.provider_id,
             "context_window": usage["window"], "tokens_est": usage["total"],
             "system_tokens": usage["system"], "history_tokens": usage["history"],
-            "percent": usage["percent"], "compact_at": usage["budget"],
+            "percent": usage["percent"], "compact_at": usage["budget"], "rate": self.rate_profile,
             "messages": len(conv.messages), "compactions": conv.compactions,
             "folded_messages": conv.folded_messages, "has_summary": bool(conv.summary),
             "phase": self.planner.phase.value,
@@ -425,7 +444,7 @@ class EngineSession:
         """The session's browser, started on first use."""
         if self._browser is None:
             session_file = self.ctx.run_dir / "browser" / "session.json"
-            self._browser = BrowserEngine(guard=self.registry.guard, vault=self.vault,
+            self._browser = BrowserEngine(guard=self.registry.guard, vault=self.vault, governor=self.governor,
                                           artifacts_dir=self.ctx.run_dir / "artifacts",
                                           storage_state=str(session_file) if session_file.is_file() else None)
         return self._browser
@@ -556,7 +575,7 @@ class EngineSession:
                  "model": self.model, "mode": self.mode, "turns": self.turns,
                  "targets": self.targets, "out_of_scope": self.config.scope.out_of_scope,
                  "authorized": self.authorized, "domain": self.planner.domain,
-                 "phase_history": [p.value for p in self.planner.history],
+                 "rate": self.rate_profile, "phase_history": [p.value for p in self.planner.history],
                  "last_answer": self.last_answer[:2000],
                  "verified": len(self.pipeline.reportable())}
         convo = {"summary": conv.summary, "compactions": conv.compactions,
@@ -579,6 +598,11 @@ class EngineSession:
         except ValueError as e:             # saved by an older version: fail closed, keep nothing
             self.ctx.logger.warning("scope.invalid", reason=str(e))
             self.set_scope(targets=[], out_of_scope=[], authorized=False, domain=state.get("domain"))
+        if state.get("rate"):
+            try:
+                self.set_rate_profile(state["rate"])
+            except ValueError:
+                pass                          # an unknown saved name keeps the config's profile
         history = [Phase(p) for p in state.get("phase_history") or [] if p in Phase._value2member_map_]
         if history:
             self.planner.history = history
