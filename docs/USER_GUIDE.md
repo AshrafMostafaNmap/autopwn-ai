@@ -533,6 +533,68 @@ comes with defender actions: firewall rules, a DNS sinkhole entry and a Suricata
 **The cyber range** includes a harmless beacon: `workstation` (.20) calls a fake C2 (.66) every 5 s, and
 `deploy/lab/intel/lab-feed.csv` lists it.
 
+## 9d. Team server (v2)
+
+One machine on the lab network runs the server. Students connect with the
+client; supervisors use the web dashboard (Phase 8). Scanners, the browser,
+vulnerability data and model keys live only on the server and its workers.
+
+```bash
+uv tool install ".[server]"                 # FastAPI, Celery, Redis client, argon2, PostgreSQL driver
+export AUTOPWN_SERVER_DB=postgresql+psycopg://autopwn:…@db/autopwn   # default: SQLite in the server directory
+export AUTOPWN_SERVER_REDIS=redis://redis:6379/0                      # optional: workers, live events across processes
+autopwnai server init                       # database + the first supervisor (password prompted)
+autopwnai server roster --file class.csv    # students: username[,full name]; prints one-time PINs
+autopwnai server run                        # HTTPS on :8443, announced on the LAN as _autopwn._tcp
+autopwnai server worker                     # one or more: these run the scans (needs Redis)
+```
+
+**What `server run` prints:** the certificate's SHA-256 fingerprint. Students compare it with what their client shows
+the first time it connects; after that the client refuses a server whose certificate changed.
+- To use your own certificate, set `AUTOPWN_SERVER_TLS_CERT` and `AUTOPWN_SERVER_TLS_KEY`.
+- To stop the LAN announcement, set `AUTOPWN_SERVER_ANNOUNCE=0`; students then type the address.
+
+**Without Redis**, the API server runs scans itself on two threads. That is fine for one class on one machine.
+
+**Labs** (supervisor API, later the dashboard): scope, rules of engagement (time windows, allowed techniques, rate
+profile, whether validation needs approval), members, and for each member permissions and a scope slice.
+
+**Students** open a lab with their **username + PIN** at every launch.
+- The one-time PIN from the roster must be changed at first login.
+- 5 wrong PINs lock that username in that lab for 15 minutes and alert the supervisor.
+
+**Before anything runs**, the policy checks, in order, and the first failure refuses with its reason:
+1. who you are;
+2. the lab is open;
+3. the permission;
+4. the time window;
+5. every target is inside lab scope ∩ your slice.
+
+Three out-of-scope attempts in 10 minutes raise an alert.
+
+**Validation** that needs approval lands in the supervisor's inbox; the decision records who made it.
+
+**Models** go through the server's gateway. List them in `<server dir>/llm.json` (mode 600):
+
+```json
+{"models": {"anthropic/claude-sonnet-5-5": {"api_key_env": "ANTHROPIC_API_KEY"},
+            "ollama/llama3.1": {"api_base": "http://ollama:11434"}},
+ "student_budget": 200000, "lab_budget": 0}
+```
+
+- Keys come from the server's environment (or a `"keys"` object in that file) and never reach a client.
+- Each student has a token budget (their `token_budget` permission, else `student_budget`); each lab can have a total
+  (`PUT /api/llm/budget/{lab}`).
+- Usage and cost are recorded per call.
+
+**Audit and live view:**
+- Every change, sign-in, refusal, approval, model call and scan step goes into one hash-chained audit trail.
+  `GET /api/audit/verify` recomputes it; `/api/audit/export?fmt=jsonl` exports it so it can be checked offline.
+- The same events stream live over the WebSocket `/api/events`, which is the supervisor's view of every student.
+  Clients resume from the last sequence number they saw.
+
+The API is documented at `https://<server>:8443/api/docs`.
+
 ## 10. Container (zero host dependencies)
 
 ```bash

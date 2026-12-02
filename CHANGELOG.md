@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Team server (Phase 6):** `autopwnai server init|run|worker|roster|users|reset-pin`.
+  - **Accounts and labs:** supervisors, students and viewers; argon2id passwords and PINs; roster import with one-time PINs; labs with scope, rules of engagement, members, per-student permissions and scope slices.
+  - **Sign-in:** students open a lab with username + PIN at every launch; lockout after 5 failures with a supervisor alert; short access tokens bound to the client, rotating refresh tokens, idle timeout.
+  - **Policy at dispatch:** identity → lab open → permission → time window → scope (lab ∩ slice) → rate, before every scan, tool call and model call.
+  - **Workers:** scans run on Celery workers (or a thread pool without Redis), re-checked on the worker.
+  - **Approvals** go to the supervisor's inbox, recording who decided.
+  - **Audit and events:** one hash-chained audit trail (verify, export); live events per lab over WebSocket with resync, through Redis.
+  - **LLM gateway:** provider keys stay on the server; per-student and per-lab token budgets; usage and cost per call.
+  - **TLS and discovery:** the server makes its own certificate and prints its fingerprint for pinning; it announces itself as `_autopwn._tcp` over its own mDNS responder.
 - **Threat intelligence (Phase TI):** a local database of known-bad infrastructure, matched passively.
   - **Feeds:** Feodo, SSLBL (certificates, JA3), OpenPhish, Spamhaus DROP, FireHOL level1, ET compromised and Tor exits; URLhaus and ThreatFox with a free abuse.ch key; Tranco as the allowlist; custom CSV / STIX 2.1 / MISP feeds per lab. Commands: `autopwnai intel update|status|lookup|import`.
   - **Scans:** Stage 4 checks hosts, reverse DNS, certificates, DNS records, page links and browser requests. Matches become `ioc_match` findings, confirmed passively; contact with a known C2 is critical.

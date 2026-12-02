@@ -196,7 +196,7 @@ The v1 agent (think → act → observe, with a methodology planner) stays. In v
 
 ---
 
-## 6. Identity, labs & access control (v2, planned)
+## 6. Identity, labs & access control (v2, built: Phase 6)
 
 ### Roles
 | Role | Signs in with | Can |
@@ -246,6 +246,21 @@ Checked in this order before every job or tool call; the first failure refuses i
 3. lab open and inside the Rules of Engagement time window
 4. **scope:** every target inside (lab scope ∩ student slice); ranges fully covered and not overlapping exclusions; at most 65,536 addresses per target
 5. rate profile and budget
+
+### Server internals (Phase 6)
+| Piece | Module | Notes |
+|---|---|---|
+| App, settings, context | `server/app.py`, `settings.py`, `context.py` | FastAPI factory; `AUTOPWN_SERVER_*`; services created lazily |
+| Accounts, PINs, lockout | `accounts.py`, `security.py`, `lockout.py` | argon2id; lockout per username per lab; rate limit per IP (Redis or memory) |
+| Sessions | `sessions.py`, `deps.py` | JWT access token bound to the client id; rotating refresh tokens (a replay revokes the session); idle timeout |
+| Labs, permissions | `labs.py`, `permissions.py` | scope, RoE, members; effective permissions never wider than the lab's rules |
+| Policy | `policy.py` | identity → lab → permission → window → scope → rate |
+| Jobs | `jobs.py`, `worker.py` | Celery on the `scans` queue (or a thread pool without Redis); workers re-check the lab before running |
+| Audit | `audit.py` | one SHA-256 chain in `audit_events`; advisory lock on PostgreSQL; JSONL/CSV export |
+| Live events | `events.py` | per-lab gap-free sequence numbers in `events`; Redis pub/sub; WebSocket with resync |
+| Approvals | `approvals.py` | supervisor inbox; who decided and when; expiry |
+| LLM gateway | `llm.py` | server-held keys; per-student and per-lab budgets with reservation; cost per call |
+| TLS, discovery | `tls.py`, `mdns.py` | self-made ECDSA certificate + fingerprint; our own mDNS responder (no LGPL zeroconf) |
 
 ---
 
