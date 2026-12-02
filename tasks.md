@@ -622,8 +622,9 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - Redis pub/sub → WebSocket.
   - Sequence numbers per lab, and resync from a given sequence number after a disconnect.
   - **Done:** `server/events.py` EventBus stores each event first with the next gap-free sequence number for its lab (serialized, with a PostgreSQL advisory lock per lab), then publishes it on Redis `autopwn:events:<lab>` or in process. `subscribe(lab, since)` subscribes first (waits for Redis to confirm), then yields the backlog after `since`, then live events, skipping duplicates and filling any gap from the table. WebSocket `/api/events`: the first message is `{token, client, lab_id, since}` (browsers cannot set headers); then hello with last_seq, then the events in order. Students get only their own lab; staff any lab or `_server`. `GET /api/events?lab_id&since` is the polling/resync form. Every audited action becomes an `activity` event and every alert an `alert` event, which is the supervisor's live monitor. Audit writes in the middleware run off the event loop. 5 tests (the Redis one passed against Redis 7).
-- [ ] **T6.11 Approval routing** (Must · S)
+- [x] **T6.11 Approval routing** (Must · S)
   - Requests needing approval go to the supervisor's inbox; the decision records who made it.
+  - **Done:** `server/approvals.py` stores requests (validation / tool / scan / export) as pending in the lab's inbox, with what, why and details. A supervisor decides with a note; the record keeps who and when; a second decision is refused (409, naming who decided). Requests expire after 30 minutes. `wait()` lets workers block on a decision. Each request and decision is audited and published as `approval.requested` / `approval.decided` events. API: `POST /api/approvals` (student lab session), `GET /api/approvals` (students see only their own; staff by lab), `GET /api/approvals/{id}`, `POST /api/approvals/{id}/decide` (supervisor). 3 tests.
 - [ ] **T6.12 LLM gateway** (Must · M)
   - Provider keys live on the server only.
   - Per-student and per-lab token budgets; cost accounting.

@@ -65,6 +65,11 @@ class ServerContext:
         return EventBus(self.db, redis=self.redis, redis_url=self.settings.redis_url)
 
     @cached_property
+    def approvals(self):
+        from .approvals import Approvals
+        return Approvals(self.db, events=self.events, audit=self.audit)
+
+    @cached_property
     def policy(self):
         from .policy import Policy
         return Policy(self.labs, self.alerts)
