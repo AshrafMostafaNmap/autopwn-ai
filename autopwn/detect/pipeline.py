@@ -169,6 +169,24 @@ class FindingsPipeline:
                              method="manual", note=f.safe_poc)
             self._items[cand.dedup_key()] = _Item(f, cand)
 
+    def adopt(self, findings: list[Finding]) -> int:
+        """Take in findings produced elsewhere (the 9-stage pipeline) so the
+        session's /findings and reports include them. Returns how many were new;
+        known ids are updated in place."""
+        new = 0
+        for f in findings:
+            key = ("pipeline", f.id)
+            item = self._items.get(key)
+            if item is None:
+                self._items[key] = _Item(f, Candidate("template_finding", host=f.target.host,
+                                                      url=f.target.url or "", method="manual", key=f.id))
+                new += 1
+            else:
+                item.finding = f
+            if self.ctx is not None:
+                self.ctx.store.save_finding(self.ctx.run_id, f)
+        return new
+
     def _persist(self, finding: Finding) -> None:
         if self.ctx is not None:
             self.ctx.store.save_finding(self.ctx.run_id, finding)

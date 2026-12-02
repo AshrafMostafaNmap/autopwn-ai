@@ -24,6 +24,7 @@ from .agent.conversation import Conversation
 from .agent.envelope import OutputStore, register_output_tools
 from .agent.loop import AgentResult
 from .agent.planner import Phase, methodology_for
+from .agent.tools import Tool
 from .agent.toolsets import apply_toolsets, register_toolset_tools
 from .browser.engine import BrowserEngine
 from .browser.tools import register_browser_tools
@@ -38,12 +39,14 @@ from .govern.rate import RateGovernor, clean_timeouts, profile_named
 from .govern.scope import ScopeGuard, invalid_entries
 from .llm.catalog import PROVIDERS, endpoint_reachable, is_local_endpoint, model_info, provider_of, warm_live
 from .llm.failover import FailoverProvider
-from .llm.provider import LLMError, LLMProvider, _has_credentials
+from .llm.provider import LLMError, LLMProvider, ToolCall, _has_credentials
 from .llm.provider import Message as LLMMessage
 from .llm.tokens import context_window, make_counter
 from .mcp import PRESETS, MCPManager, MCPServerConfig
 from .memory import KnowledgeBase, MemoryCompactor, TargetMemory, register_memory_tools
 from .memory.brief import long_term_brief
+from .pipeline.evidence import EvidenceStore
+from .pipeline.tools import register_pipeline_tools
 from .recon import TargetModel, register_recon_tools
 from .recon.scanners import register_scanner_tools
 from .report import ReportBuilder, ReportMeta, register_report_tools
@@ -173,6 +176,8 @@ class EngineSession:
         register_output_tools(self.registry, self.outputs)
         self.mcp = MCPManager(self.registry, log_dir=ctx.run_dir)
         register_workflows(self.registry, ctx=ctx)
+        self.evidence = EvidenceStore(data_dir() / "evidence", audit=self.audit)
+        register_pipeline_tools(self.registry, session=self)
         register_toolset_tools(self.registry, current_phase=lambda: self.planner.phase.value)
         if unclassified := apply_toolsets(self.registry):
             ctx.logger.warning("tools.unclassified", tools=unclassified)
@@ -411,6 +416,18 @@ class EngineSession:
         approved = bool(self._approver(call, tool))
         self.audit.record("approval", tool=tool.name, approved=approved)
         return ApprovalDecision(approved, "operator" if approved else "declined by operator")
+
+    def approve_validation(self, finding, recipe: dict):
+        """Stage 6 asks before each check when the session is human-in-the-loop:
+        the same approval gate as any tool call. Returns who approved, or False."""
+        call = ToolCall(id=f"validate-{finding.id}", name="validate",
+                        arguments={"finding": finding.id, "title": finding.title, "host": finding.target.host,
+                                   "check": recipe.get("validator", ""), **recipe.get("params", {})})
+        tool = Tool(name="validate", description="safe, read-only validation of a finding", requires_approval=True)
+        decision = self._decide(call, tool)
+        self.audit.record("validation.approval", finding=finding.id, check=recipe.get("validator", ""),
+                          approved=decision.approved)
+        return "operator" if decision.approved else False
 
     @property
     def mode(self) -> str:

@@ -69,6 +69,11 @@ TOOLS = """\
   `read_output` instead of re-running the tool.
 - Record durable discoveries with `record_observation` / `remember` so they
   survive compaction and future sessions.
+- Networks, servers and IP ranges: start with `start_scan`. It runs the whole
+  pipeline (discovery → services → vulnerability scanning → normalization →
+  safe validation → risk → evidence) and returns confirmed findings with risk.
+  Use `scan_status` for details, `list_assets` for hosts and services, and
+  `retest_findings` after the operator says something was fixed.
 - Web targets: start with `web_deep_scan` — it crawls every page in a real
   browser and runs the audit, DOM-XSS, nuclei and server-side checks in order.
   Then go deeper by hand like a tester with DevTools: `browser_open` /

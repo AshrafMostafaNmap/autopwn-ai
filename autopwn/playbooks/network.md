@@ -1,5 +1,19 @@
 # Network Playbook — PTES (safe, non-destructive)
 
+## Start with the pipeline
+`start_scan(targets=[...])` runs the supervisor's nine stages in order:
+1. scope check;
+2. host discovery (nmap -sn, ICMP/ARP/TCP);
+3. port and service enumeration (versions, CPEs);
+4. vulnerability scanning (nuclei, safe nmap scripts, OpenVAS, CVE matching);
+5. normalization and deduplication;
+6. safe validation;
+7. risk = CVSS × criticality × exposure;
+8. evidence.
+
+Read its summary, explain the confirmed findings in risk order, and use the
+classes below to reason about anything it leaves DETECTED or INCONCLUSIVE.
+
 Discover hosts/services, then flag weak exposure. No exploitation, no brute-force,
 no destructive checks. "Default creds" means a *safe* single documented-default
 probe only where protocol allows an unauthenticated banner — never a credential

@@ -482,11 +482,18 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
 - [ ] **T5.2 Service boundary** (Must · M)
   - The engine sits behind a command/event API, and the TUI uses only that API.
   - Solo mode runs an embedded local server, so the same code path runs everywhere.
-- [ ] **T5.3 Pipeline tools for the agent** (Must · M)
+- [x] **T5.3 Pipeline tools for the agent** (Must · M)
   - `start_scan`, `scan_status`, `list_assets`, `list_findings` (with filters), `propose_validation`, `run_validation`, `risk_summary`.
   - All of them go through the same permission and scope checks as a human click.
-- [ ] **T5.4 Network methodology** (Must · S)
+  - **Done:**
+    - `pipeline/tools.py` adds `start_scan` (the orchestrator on in-scope targets; optional ports, scanners and stop_after), `scan_status`, `list_assets`, `retest_findings`;
+    - `start_scan` is an active, scoped tool, so the scope gate and authorization apply;
+    - in human-in-the-loop mode each Stage 6 check goes through the session's approval gate (`approve_validation`, audited);
+    - scan findings join the session (`FindingsPipeline.adopt`), so `/findings` and reports include them;
+    - classified in the visibility table; 5 tests, including the agent driving a scan from a plain-language request.
+- [x] **T5.4 Network methodology** (Must · S)
   - A planner methodology + playbook that follows stages 1–9.
+  - **Done:** the network playbook and the tool prompt start network, server and range work with `start_scan` (stages 1–8), then explain confirmed findings in risk order and reason about DETECTED/INCONCLUSIVE ones.
 - [ ] **T5.5 AI-assisted validation and narrative** (Should · M)
   - The agent proposes which detected findings to validate and how, then writes the executive summary.
 

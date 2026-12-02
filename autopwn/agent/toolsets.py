@@ -25,7 +25,9 @@ ALL_PHASES = ("recon", "planning", "detection", "verify", "report")
 TOOLSETS: dict[str, tuple[tuple[str, ...] | None, tuple[str, ...]]] = {
     "core": (None, ("advance_phase", "record_observation", "finish", "read_output", "load_tools",
                     "remember", "recall_target", "lookup_technique", "get_playbook",
-                    "list_findings", "coverage_status")),
+                    "list_findings", "coverage_status", "scan_status", "list_assets")),
+    "pipeline": (("recon", "planning", "detection", "verify"), ("start_scan",)),
+    "retest": (("verify", "report"), ("retest_findings",)),
     "recon": (("recon",), ("web_recon", "dns_lookup", "network_scan", "tls_inspect", "apk_inventory")),
     "scanners": (("recon",), ("http_probe", "subdomain_discovery", "dns_records", "known_urls", "crawl",
                               "content_discovery")),
