@@ -362,9 +362,17 @@ Works in today's solo mode and doesn't depend on the server.
     - Stage 8 (`pipeline/stages/evidence.py`) stores each finding's proof, links every record, and notes findings without evidence;
     - `autopwnai evidence verify` recomputes every hash and exits 1 if a file changed;
     - 7 tests, including tamper detection.
-- [ ] **T4.5 Retest** (Should · M)
+- [x] **T4.5 Retest** (Should · M)
   - Replays the stored validation recipe → Still vulnerable / Fixed / Cannot confirm.
   - Updates the remediation status.
+  - **Done:**
+    - `pipeline/retest.py` replays each finding's stored recipe:
+      - still vulnerable → CONFIRMED, and REOPENED if it had been marked fixed;
+      - fixed → UNCONFIRMED, remediation FIXED;
+      - cannot confirm → INCONCLUSIVE;
+    - same scope, rules-of-engagement, testing-window and approval rules as Stage 6;
+    - each finding keeps its retest history (last 20) and the result is saved through the sink;
+    - 2 tests (fixed, then reopened, against a real local FTP server). Agent tool and `/retest` come with T5.3.
 - [ ] **T4.6 Reports v2** (Must · M · Stage 9)
   - Detected and validated findings shown separately; risk ranking; evidence index with hashes; scanner sources; per-asset view.
   - Technical + executive styles; PDF / HTML / JSON / MD / SARIF.
