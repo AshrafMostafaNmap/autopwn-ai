@@ -127,7 +127,7 @@ def test_stage4_runs_nuclei_and_nse_on_the_services(sim):
 
         def match(self, services, ctx):
             return [RawFinding("cve-matcher", "CVE-2020-1", "x", address=services[0].address)]
-    run, out = run_stage(VulnScanStage(matchers=[Matcher()]), SERVICES, _ctx())
+    run, out = run_stage(VulnScanStage(adapters=("nuclei", "nse"), matchers=[Matcher()]), SERVICES, _ctx())
     assert run.status is RunStatus.COMPLETED and run.adapters == {"nuclei": "completed", "nse": "completed",
                                                                    "cve-matcher": "completed"}
     nuclei = next(c for c in sim if c[0] == "nuclei")

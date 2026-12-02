@@ -43,9 +43,10 @@ MAX_BACKOFF = 60.0               # cap for the doubling back-off without a heade
 DEFAULT_TIMEOUTS: dict[str, float] = {
     "http": 15.0, "socket": 8.0, "port_connect": 1.0, "browser_nav": 20.0,
     "httpx": 300.0, "subfinder": 240.0, "dnsx": 120.0, "gau": 240.0, "katana": 200.0,
-    "ffuf": 180.0, "nuclei": 900.0, "naabu": 180.0, "nmap": 240.0,
+    "ffuf": 180.0, "nuclei": 900.0, "naabu": 180.0, "nmap": 240.0, "openvas": 7200.0,
 }
-SCANNER_TIMEOUTS = frozenset({"httpx", "subfinder", "dnsx", "gau", "katana", "ffuf", "nuclei", "naabu", "nmap"})
+SCANNER_TIMEOUTS = frozenset({"httpx", "subfinder", "dnsx", "gau", "katana", "ffuf", "nuclei", "naabu", "nmap",
+                              "openvas"})
 MAX_TIMEOUT = 6 * 3600.0
 
 

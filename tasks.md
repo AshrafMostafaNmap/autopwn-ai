@@ -281,7 +281,7 @@ Works in today's solo mode and doesn't depend on the server.
     - rules turn script output into findings: Heartbleed, POODLE, Ticketbleed, Logjam, SSLv2, expired / self-signed / weak-key / weak-signature certificates, weak SSH algorithms, SMB signing not required, SMBv1, anonymous FTP, RDP without NLA, unauthenticated VNC / Redis / MongoDB / memcached, cleartext Telnet;
     - each finding carries its CVE/CWE where one applies, plus remediation;
     - hosts are batched with their open ports.
-- [ ] **T3.7 Stage 4d: OpenVAS adapter** (Must · L)
+- [~] **T3.7 Stage 4d: OpenVAS adapter** (Must · L)
   - Greenbone Community Edition runs in its own containers and is driven over GMP through `gvm-cli` or our own client. No GPL import.
   - **Scans:** target = the Stage 3 hosts with their open-port list; `safe_checks=yes` is enforced; DoS and brute-force NVT families are excluded; `max_hosts` / `max_checks` follow the rate profile.
   - **Results:** the XML report is parsed and its results go through Stage 5.
@@ -289,6 +289,13 @@ Works in today's solo mode and doesn't depend on the server.
   - **Feeds:** a feed-sync status check; scans are refused until the feed is ready, with a clear message.
   - **Health:** if OpenVAS is down, the stage is marked `partial` and the other adapters still count (B6).
   - **Tests:** a recorded GMP fixture, so CI doesn't need Greenbone.
+  - **Done (code):**
+    - `adapters/openvas.py` is our own small GMP client over gvmd's Unix socket or TLS (no GPL import);
+    - flow: authenticate → refuse if feeds are syncing → **refuse unless safe_checks=yes** → target with the Stage 3 hosts and ports → Full-and-fast task with max_hosts/max_checks from the rate profile → poll → report (QoD ≥ 70, Log dropped) → clean up;
+    - when the time budget ends, the task is stopped and the results so far are kept;
+    - on by default in Stage 4; skipped if gvmd isn't running;
+    - 7 tests against a fake gvmd on a real Unix socket.
+  - **Still to do:** a first real run. `deploy/openvas/docker-compose.yml` follows Greenbone's community layout and passes Docker's syntax check, but hasn't been started here: the images and feeds are several GB.
 - [ ] **T3.8 Cyber range v0** (Must · M · B7)
   - An isolated Docker network with 3–4 intentionally vulnerable machines for development and tests.
 

@@ -52,7 +52,7 @@ class VulnScanStage(Stage):
     name = "vulnscan"
     technique = "vuln_scan"
 
-    def __init__(self, *, adapters: tuple[str, ...] = ("nuclei", "nse"), matchers: list | None = None,
+    def __init__(self, *, adapters: tuple[str, ...] = ("nuclei", "nse", "openvas"), matchers: list | None = None,
                  nuclei_tags: str = NUCLEI_TAGS, full: bool = False):
         self.adapters = adapters
         if matchers is None:

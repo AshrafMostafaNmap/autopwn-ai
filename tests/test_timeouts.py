@@ -51,7 +51,7 @@ def test_config_table_reaches_the_governor(tmp_path):
 
 
 def test_every_scanner_timeout_is_a_known_binary():
-    assert SCANNER_TIMEOUTS <= ALLOWED_BINARIES
+    assert SCANNER_TIMEOUTS - {"openvas"} <= ALLOWED_BINARIES          # openvas speaks GMP, no binary
     assert SCANNER_TIMEOUTS <= set(DEFAULT_TIMEOUTS)
 
 
@@ -60,7 +60,7 @@ def test_every_adapter_declares_a_timeout():
     assert len(ADAPTERS) >= 9
     for name, adapter in ADAPTERS.items():
         assert adapter.timeout_key in DEFAULT_TIMEOUTS, name
-        assert adapter.binary in ALLOWED_BINARIES, name
+        assert adapter.binary in ALLOWED_BINARIES or (adapter.binary == "" and name == "openvas"), name
 
 
 def test_only_adapters_start_scanners():
