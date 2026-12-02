@@ -408,7 +408,7 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - TI.7 needs the Phase 8 dashboard.
   - TI.5 can start with local log files, then gain server upload in Phase 6.
 
-- [ ] **TI.1 Indicator model & store** (Must · M)
+- [x] **TI.1 Indicator model & store** (Must · M)
   - **Indicator types:** IPv4/IPv6, CIDR, domain, URL, SHA-256, JA3, TLS certificate SHA-1.
   - **Fields on each indicator:**
     - category: c2, malware distribution, phishing, botnet, scanner/attacker, spam, Tor exit, sinkhole;
@@ -418,6 +418,12 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - **Cleaning:** private and reserved addresses in feeds are dropped; duplicates merged, keeping every source.
   - **Allowlist:** Tranco top sites, CDN and cloud ranges, supervisor additions.
   - **Expiry:** per feed, roughly 30–90 days.
+  - **Done:**
+    - `intel/indicators.py`: kinds, categories, and normalization (refanging `hxxp` / `[.]`, lowercase, punycode, URL→canonical, /32→IP, hash kinds by length);
+    - `intel/store.py` keeps `data/intel.sqlite`, one row per kind/value/source/lab, so every source is named;
+    - public feeds drop private/reserved IPs, and lab feeds may keep them;
+    - expiry per category (phishing 30 days, Tor 7 days, others 90) counted from `last_seen`;
+    - allowlist; the SHA-256, record count and license of each feed snapshot are recorded.
 - [ ] **TI.2 Feed connectors & updates** (Must · M)
   - **Feeds:**
     - abuse.ch: URLhaus, ThreatFox, Feodo Tracker, SSLBL;
@@ -428,13 +434,18 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - **Feed health:** age, entry count, last error.
   - **Offline import** for servers without internet access.
   - **Licenses:** each feed's license and terms are recorded, and the source is shown on every match.
-- [ ] **TI.3 Matcher** (Must · M)
+- [x] **TI.3 Matcher** (Must · M)
   - Exact domain + parent-domain match.
   - IP/CIDR prefix tree.
   - URL match, plus certificate and JA3 hash match.
   - In memory on the workers; reloaded after each feed update.
   - Allowlist applied last.
   - Target speed: about 100k lookups/second.
+  - **Done:**
+    - `intel/matcher.py`: exact and parent-domain matching, an IP set plus sorted CIDR intervals (bisect with a running maximum), URL plus URL-host matching, and hash sets;
+    - expired indicators are skipped, and the allowlist (including allowlisted parents) is applied last;
+    - reloads automatically when the store changes;
+    - 18 tests, including a speed check of more than 20k lookups per second over 25k indicators.
 - [ ] **TI.4 Pipeline integration** (Must · M)
   - **Stage 1:** warns the supervisor if an in-scope target is itself listed.
   - **Stages 2–3:** check discovered IPs, reverse DNS and TLS certificates.
