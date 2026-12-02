@@ -84,9 +84,12 @@ class StageOutput:
     items: list[Any] = field(default_factory=list)
     adapters: dict[str, str] = field(default_factory=dict)     # adapter → completed | failed: … | skipped: …
     note: str = ""
+    error: str = ""                                            # the stage refuses to go on (FAILED)
 
     @property
     def status(self) -> RunStatus:
+        if self.error:
+            return RunStatus.FAILED
         failed = [a for a, s in self.adapters.items() if s.startswith("failed")]
         worked = [a for a, s in self.adapters.items() if s == "completed"]
         if failed and not worked and not self.items:
@@ -172,5 +175,6 @@ def run_stage(stage: Stage, inputs: list[Any], ctx: StageContext) -> tuple[Stage
     ctx.sink.save(ctx.scan, stage.name, out.items)              # before anything else can fail (rule B6)
     error = ""
     if out.status is RunStatus.FAILED:
-        error = out.note or "; ".join(f"{a} {s}" for a, s in out.adapters.items() if s.startswith("failed"))
+        error = out.error or out.note or "; ".join(f"{a} {s}" for a, s in out.adapters.items()
+                                                   if s.startswith("failed"))
     return finish(out.status, out, error)

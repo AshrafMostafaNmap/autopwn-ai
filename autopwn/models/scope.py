@@ -83,6 +83,7 @@ class ApprovedTargets:
     """Stage 1 output."""
     approved: list[str] = field(default_factory=list)
     rejected: list[Rejection] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)         # e.g. a range split around exclusions
 
 
 @dataclass
@@ -103,7 +104,10 @@ class ScopeSpec:
         return ScopeGuard(lambda: list(self.in_scope), lambda: list(self.out_of_scope), lambda: authorized)
 
     def approve(self, targets: list[str]) -> ApprovedTargets:
-        """Check each requested target against the scope (Stage 1)."""
+        """Check each requested target against the scope (Stage 1). A range
+        that is in scope except for excluded hosts/ranges inside it is split
+        into the sub-ranges around them, so "the lab minus the router" works;
+        the exclusions never reach a scanner."""
         guard, out, seen = self.guard(), ApprovedTargets(), set()
         for t in (x.strip() for x in targets):
             if not t or t in seen:
@@ -112,9 +116,35 @@ class ScopeSpec:
             decision = guard.check_host(t)
             if decision.allowed:
                 out.approved.append(t)
+                continue
+            pieces, removed = self._split_around_exclusions(t)
+            if pieces and all(guard.check_host(str(p)).allowed for p in pieces):
+                out.approved += [str(p) for p in pieces if str(p) not in seen]
+                seen.update(str(p) for p in pieces)
+                out.notes.append(f"{t} split around excluded {', '.join(removed)} into {len(pieces)} range(s)")
             else:
                 out.rejected.append(Rejection(t, decision.reason))
         return out
+
+    def _split_around_exclusions(self, target: str) -> tuple[list, list[str]]:
+        net = as_network(target)
+        if net is None:
+            return [], []
+        hits = [(e, n) for e in self.out_of_scope
+                if (n := _entry_network(e)) is not None and n.version == net.version and n.overlaps(net)]
+        if not hits:
+            return [], []
+        pieces = [net]
+        for _, ex in hits:
+            nxt = []
+            for p in pieces:
+                if not p.overlaps(ex):
+                    nxt.append(p)
+                elif ex.subnet_of(p) and ex != p:
+                    nxt.extend(p.address_exclude(ex))
+                # else: p lies inside the exclusion and is dropped
+            pieces = nxt
+        return sorted(ipaddress.collapse_addresses(pieces)), [e for e, _ in hits]
 
     def criticality_of(self, target: str) -> Criticality:
         """The most specific matching entry wins: exact host/IP, then the

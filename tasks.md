@@ -216,9 +216,17 @@ Works in today's solo mode and doesn't depend on the server.
 
 ## Phase 3 — Pipeline stages 1–4 (collection)
 
-- [ ] **T3.1 Stage 1: Authorization & scope** (Must · M)
+- [x] **T3.1 Stage 1: Authorization & scope** (Must · M)
   - **Input:** targets, ranges, domains, Rules of Engagement: time window, schedule, allowed techniques, rate profile, asset criticality, and the SHA-256 of the authorization document.
   - **Output:** the approved target list (exclusions removed) + the scan configuration.
+  - **Done:**
+    - `pipeline/stages/scope.py` checks the lab's scope itself, then every requested target;
+    - **ranges are split around excluded hosts** (`10.10.0.0/24` minus the router becomes 8 sub-ranges), so excluded addresses never reach a scanner;
+    - each rejection is saved and emitted with its reason;
+    - the rules-of-engagement rate is applied to the scan;
+    - a missing authorization document is noted;
+    - `StageOutput.error` lets a stage refuse to go on;
+    - 6 tests.
 - [ ] **T3.2 Stage 2: Asset discovery** (Must · M · doctor priority 2)
   - `nmap -sn`: ICMP echo/timestamp, TCP SYN/ACK probes, ARP on the local network.
   - Pure-Python fallback: walk the CIDR with `ipaddress`, TCP connect probes, ICMP through `ping`.

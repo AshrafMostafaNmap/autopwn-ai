@@ -70,9 +70,13 @@ def test_stage1_approval_uses_the_scope_gate():
     spec = ScopeSpec(["10.10.0.0/24", "*.lab.local"], ["10.10.0.1"])
     out = spec.approve(["10.10.0.0/25", "10.10.0.128/26", "db.lab.local", "10.10.0.1", "10.0.0.0/8",
                         "evil.example", "10.10.0.5", "10.10.0.5", "", "10.10.0.1-9"])
-    assert out.approved == ["10.10.0.128/26", "db.lab.local", "10.10.0.5"]
+    # the /25 holds the excluded router: approved as the 7 ranges around it
+    assert out.approved[:7] == ["10.10.0.0/32", "10.10.0.2/31", "10.10.0.4/30", "10.10.0.8/29", "10.10.0.16/28",
+                                "10.10.0.32/27", "10.10.0.64/26"]
+    assert out.approved[7:] == ["10.10.0.128/26", "db.lab.local", "10.10.0.5"]
+    assert out.notes == ["10.10.0.0/25 split around excluded 10.10.0.1 into 7 range(s)"]
     reasons = {r.target: r.reason for r in out.rejected}
-    assert "overlaps out-of-scope" in reasons["10.10.0.0/25"]
+    assert "10.10.0.0/25" not in reasons
     assert "OUT of scope" in reasons["10.10.0.1"]
     assert "addresses" in reasons["10.0.0.0/8"] and "not in scope" in reasons["evil.example"]
     assert "as CIDR" in reasons["10.10.0.1-9"]
@@ -115,3 +119,15 @@ def test_hashing_helpers(tmp_path):
     f = tmp_path / "out.xml"
     f.write_bytes(b"<nmaprun/>")
     assert sha256_file(f) == sha256_bytes(b"<nmaprun/>") and len(sha256_bytes(b"")) == 64
+
+
+def test_split_never_includes_an_excluded_address():
+    import ipaddress
+    spec = ScopeSpec(["10.20.0.0/24"], ["10.20.0.1", "10.20.0.128/26", "10.20.0.200"])
+    out = spec.approve(["10.20.0.0/24", "10.20.0.128/27"])
+    covered = {ip for r in out.approved for ip in ipaddress.ip_network(r)}
+    banned = {ipaddress.ip_address("10.20.0.1"), ipaddress.ip_address("10.20.0.200"),
+              *ipaddress.ip_network("10.20.0.128/26")}
+    assert covered == set(ipaddress.ip_network("10.20.0.0/24")) - banned
+    assert [r.target for r in out.rejected] == ["10.20.0.128/27"]          # entirely excluded
+    assert spec.guard().check({"targets": out.approved}, active=True).allowed
