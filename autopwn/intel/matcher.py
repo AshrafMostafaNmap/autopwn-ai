@@ -47,6 +47,11 @@ class Matcher:
                 nets.append((n.version, int(n.network_address), int(n.broadcast_address), ind))
             else:
                 self.exact.setdefault((ind.kind.value, ind.value), []).append(ind)
+                if ind.kind is Kind.URL:                 # a whole-site URL (no path) lists its host too
+                    u = urlsplit(ind.value)
+                    host = normalize(u.hostname or "")
+                    if host and u.path in ("", "/") and not u.query:
+                        self.exact.setdefault((host[0].value, host[1]), []).append(ind)
         nets.sort(key=lambda t: (t[0], t[1]))
         self._nets, self._starts = nets, [(t[0], t[1]) for t in nets]
         # running maximum of range ends (per IP version): a backwards walk can

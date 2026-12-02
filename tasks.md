@@ -424,7 +424,7 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
     - public feeds drop private/reserved IPs, and lab feeds may keep them;
     - expiry per category (phishing 30 days, Tor 7 days, others 90) counted from `last_seen`;
     - allowlist; the SHA-256, record count and license of each feed snapshot are recorded.
-- [ ] **TI.2 Feed connectors & updates** (Must · M)
+- [x] **TI.2 Feed connectors & updates** (Must · M)
   - **Feeds:**
     - abuse.ch: URLhaus, ThreatFox, Feodo Tracker, SSLBL;
     - OpenPhish community; PhishTank (account needed);
@@ -434,6 +434,14 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - **Feed health:** age, entry count, last error.
   - **Offline import** for servers without internet access.
   - **Licenses:** each feed's license and terms are recorded, and the source is shown on every match.
+  - **Done:**
+    - `intel/feeds.py` adds Feodo (C2), SSLBL certificates and JA3, OpenPhish, Spamhaus DROP (JSON), FireHOL level1, ET compromised, Tor exits, and Tranco (allowlist), parsed against samples of the real feeds;
+    - **since 21 Oct 2026 abuse.ch's URLhaus/ThreatFox exports need a free Auth-Key**: they run via their APIs when `AUTOPWN_ABUSECH_KEY` is set and are skipped with that reason otherwise;
+    - a failure is recorded per feed and doesn't stop the others;
+    - offline import with `--from DIR`;
+    - `autopwnai intel update|status|lookup`;
+    - whole-site URLs (e.g. OpenPhish's `http://host/`) also match their host;
+    - 7 tests.
 - [x] **TI.3 Matcher** (Must · M)
   - Exact domain + parent-domain match.
   - IP/CIDR prefix tree.

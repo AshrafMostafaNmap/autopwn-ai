@@ -140,6 +140,44 @@ def cmd_data(args: argparse.Namespace) -> int:
         db.close()
 
 
+def cmd_intel(args: argparse.Namespace) -> int:
+    """`autopwnai intel`: threat-intelligence feeds and lookups."""
+    from .intel import IntelStore, Matcher
+    from .intel.feeds import update
+    from .settings import data_dir
+
+    store = IntelStore(args.db or data_dir() / "intel.sqlite")
+    try:
+        if args.action == "update":
+            console.print("[bold]updating threat-intel feeds[/] — "
+                          + (f"from {args.source}" if args.source else "downloading public lists"))
+            done = update(store, args.feeds or None, source_dir=args.source,
+                          progress=lambda n: console.print(f"  [dim]›[/] {n}"))
+            for name, res in done.items():
+                style = "green" if isinstance(res, int) else "yellow"
+                console.print(f"  [{style}]{name}[/]: {res}")
+        elif args.action == "lookup":
+            hits = Matcher(store).match(args.value or "")
+            if not hits:
+                console.print(f"{args.value}: [green]not listed[/]")
+            for h in hits:
+                i = h.indicator
+                console.print(f"{args.value}: [red]{i.category.value}[/] via {h.via} — {i.source}"
+                              f"{(' · ' + i.family) if i.family else ''} · confidence {i.confidence}")
+            return 1 if hits else 0
+        st = store.status()
+        console.print(f"[bold]threat intel[/]  {st['path']}")
+        console.print("  " + (" · ".join(f"{k} {v:,}" for k, v in st["indicators"].items()) or "no indicators")
+                      + f" · allowlisted {st['allowlisted']:,}")
+        for name, f in sorted(st["feeds"].items()):
+            console.print(f"  [dim]{name}[/] {f['records'] or 0:,} record(s)"
+                          + (f" · [yellow]{f['error']}[/]" if f.get("error") else "")
+                          + (f" · {f['license']}" if f.get("license") else ""))
+        return 0
+    finally:
+        store.close()
+
+
 def cmd_evidence(args: argparse.Namespace) -> int:
     """`autopwnai evidence verify`: recompute every evidence file's SHA-256."""
     from pathlib import Path
@@ -507,6 +545,14 @@ def build_parser() -> argparse.ArgumentParser:
     dt.add_argument("--from", dest="source", help="import the feed files from this folder instead of downloading")
     dt.add_argument("--db", help=argparse.SUPPRESS)
     dt.set_defaults(func=cmd_data)
+
+    it = sub.add_parser("intel", help="threat-intelligence feeds: update, status, look up an IP/domain/URL")
+    it.add_argument("action", nargs="?", choices=["status", "update", "lookup"], default="status")
+    it.add_argument("value", nargs="?", help="what to look up")
+    it.add_argument("--feeds", nargs="*", help="only these feeds (default: all free ones)")
+    it.add_argument("--from", dest="source", help="import feed files from this folder (named after each feed)")
+    it.add_argument("--db", help=argparse.SUPPRESS)
+    it.set_defaults(func=cmd_intel)
 
     ev = sub.add_parser("evidence", help="check the evidence store: every file still matches its SHA-256")
     ev.add_argument("action", nargs="?", choices=["verify"], default="verify")
