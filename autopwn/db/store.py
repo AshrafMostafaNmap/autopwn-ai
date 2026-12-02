@@ -163,6 +163,22 @@ class Store:
                 row.up, row.criticality, row.last_seen = merged.up, merged.criticality.value, merged.last_seen
                 row.first_seen, row.last_scan_id, row.data = merged.first_seen, scan_id, to_dict(merged)
 
+    def assets_of_scan(self, scan_id: str) -> list[Asset]:
+        with self.db.session() as s:
+            rows = s.scalars(select(AssetRow).where(AssetRow.last_scan_id == scan_id).order_by(AssetRow.id)).all()
+            return [from_dict(Asset, r.data) for r in rows]
+
+    def services_of_scan(self, scan_id: str) -> list[Service]:
+        with self.db.session() as s:
+            rows = s.scalars(select(ServiceRow).where(ServiceRow.last_scan_id == scan_id)
+                             .order_by(ServiceRow.address, ServiceRow.port)).all()
+            return [from_dict(Service, r.data) for r in rows]
+
+    def findings_of_scan(self, scan_id: str) -> list[Finding]:
+        with self.db.session() as s:
+            rows = s.scalars(select(FindingRow).where(FindingRow.scan_id == scan_id).order_by(FindingRow.id)).all()
+            return [Finding.from_dict(r.data) for r in rows]
+
     def assets(self, scope_key: str = LOCAL) -> list[Asset]:
         with self.db.session() as s:
             rows = s.scalars(select(AssetRow).where(AssetRow.scope_key == scope_key).order_by(AssetRow.id)).all()

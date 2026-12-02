@@ -467,10 +467,18 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
 
 ## Phase 5 — Orchestrator, service boundary & AI agent
 
-- [ ] **T5.1 Orchestrator** (Must · M · B6)
+- [x] **T5.1 Orchestrator** (Must · M · B6)
   - Runs the stages in order as jobs (in-process executor in solo mode), with status per stage.
   - Resumes from the last unfinished stage.
   - A failing adapter is retried with backoff and then marked `partial`; the results of other adapters are kept.
+  - **Done:**
+    - `pipeline/orchestrator.py` runs scope → discovery → enumeration → vulnscan → normalize → validate → risk → evidence through `run_stage`;
+    - a FAILED stage stops the scan with its reason; a stage that finds nothing ends it cleanly; `stop_after` and cancellation are supported;
+    - **resume** reloads every finished stage's output from the database and continues from the first unfinished stage;
+    - a failing adapter is retried with backoff (2 s, 4 s, …) before being marked failed (stage PARTIAL); a missing adapter isn't retried;
+    - 6 tests;
+    - **on the cyber range the full pipeline (stages 1–8) confirms the planted issues with risk and evidence in one call.**
+
 - [ ] **T5.2 Service boundary** (Must · M)
   - The engine sits behind a command/event API, and the TUI uses only that API.
   - Solo mode runs an embedded local server, so the same code path runs everywhere.

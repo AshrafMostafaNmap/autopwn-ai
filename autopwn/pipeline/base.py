@@ -66,6 +66,9 @@ class StageContext:
     clock: Callable[[], float] = time.time
     evidence: Any = None                      # EvidenceStore: scanner output kept as it is collected (B5)
     stage: str = ""                           # the stage running now (set by run_stage)
+    retries: int = 1                          # extra tries for a failing adapter (missing ones are not retried)
+    backoff: float = 2.0                      # seconds before the first retry; doubles each time
+    sleep: Callable[[float], None] = time.sleep
     collected: list = field(default_factory=list)   # evidence records collected by the running stage
 
     def emit(self, kind: str, **fields) -> None:
@@ -116,10 +119,19 @@ class Stage(ABC):
             if ctx.cancelled():
                 statuses[adapter.name] = "skipped: cancelled"
                 continue
-            try:
-                res = adapter.run(job, governor=ctx.governor, vault=ctx.vault)
-            except Exception as e:                       # an adapter bug must not stop the scan
-                statuses[adapter.name] = f"failed: {type(e).__name__}: {e}"[:300]
+            res, crash = None, ""
+            for attempt in range(ctx.retries + 1):
+                if attempt:
+                    ctx.sleep(ctx.backoff * 2 ** (attempt - 1))
+                    ctx.emit("adapter.retry", stage=ctx.stage, adapter=adapter.name, attempt=attempt)
+                try:
+                    res, crash = adapter.run(job, governor=ctx.governor, vault=ctx.vault), ""
+                except Exception as e:                   # an adapter bug must not stop the scan
+                    res, crash = None, f"{type(e).__name__}: {e}"
+                if res is not None and (res.ok or res.missing):
+                    break
+            if res is None:
+                statuses[adapter.name] = f"failed: {crash}"[:300]
                 continue
             if res.missing:
                 statuses[adapter.name] = "skipped: not installed"

@@ -128,3 +128,25 @@ def test_stages_1_to_4_find_the_planted_problems(tmp_path):
     assert {f.status for f in store.findings()} >= {Status.CONFIRMED}
     assert {a.address for a in store.assets()} >= set(expected)
     assert len(store.raw_findings(scan.id)) == len(s4.items)
+
+
+def test_orchestrator_runs_the_whole_pipeline_on_the_range(tmp_path):
+    from autopwn.pipeline.evidence import EvidenceStore
+    from autopwn.pipeline.orchestrator import Orchestrator, PipelineOptions
+    _wait_for_services()
+    store = Store(Database.open(tmp_path / "full.db"))
+    adapters, matchers = _extras()
+    ctx = StageContext(scan=Scan([GT["subnet"]]), scope=ScopeSpec([GT["subnet"]]),
+                       roe=RulesOfEngagement(validation_needs_approval=False),
+                       governor=RateGovernor(PROFILES["aggressive"]), evidence=EvidenceStore(tmp_path / "evidence"))
+    ports = sorted({p for h in GT["hosts"].values() for p in h["tcp"]})
+    opts = PipelineOptions(enumeration=EnumerationOptions(ports=ports, scan_type="connect"), scanners=adapters,
+                           matchers=matchers)
+    scan = Orchestrator(ctx, store=store, options=opts).run()
+    assert scan.status in (RunStatus.COMPLETED, RunStatus.PARTIAL), [(s.stage, s.status, s.error) for s in scan.stages]
+    assert [s.stage for s in scan.stages][-1] == "evidence"
+    confirmed = [f for f in store.findings_of_scan(scan.id) if f.status is Status.CONFIRMED]
+    assert {f.title for f in confirmed} >= {"Anonymous FTP login allowed", "Redis without authentication",
+                                            "Weak SSH algorithms offered"}
+    assert all(f.risk.get("band") for f in confirmed) and all(f.evidence_ids for f in confirmed)
+    assert store.evidence(scan_id=scan.id)
