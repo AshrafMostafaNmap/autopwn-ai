@@ -40,6 +40,11 @@
   - **Fixes:** `web_deep_scan` was hidden in recon, browser exploration was hidden during detection, and memory tools were recon-only.
   - **Always offered:** memory, findings and control tools.
   - **New `load_tools(category)`:** brings another category into the current phase, e.g. testing a URL the operator asks about during recon.
+- **Finding statuses:** a finding is now *detected*, then *confirmed*, *unconfirmed* (checked, not reproduced) or *inconclusive* (couldn't be checked safely).
+  - **What it fixes:** "not reproduced" and "couldn't check" used to look the same.
+  - **Rechecking:** inconclusive findings are checked again on the next verification.
+  - **Compatibility:** v1 sessions and runs load unchanged.
+  - **Report:** still built from confirmed findings only.
 - **Docs:** v2 team/lab platform design: architecture, roadmap, end-to-end
   workflow, `tasks.md`, and new draw.io pages (system, 9-stage pipeline, lab login).
 

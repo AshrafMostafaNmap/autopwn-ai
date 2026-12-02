@@ -80,7 +80,7 @@ def test_crawl_audit_and_dom_xss_find_everything(session, lab):
     _call(session, "verify_findings")
     from autopwn.detect.signatures import VULN_CLASSES
     by_title = {vc.title: cid for cid, vc in VULN_CLASSES.items()}
-    verified = {by_title.get(f.title) for f in session.findings() if f.status.value == "verified"}
+    verified = {by_title.get(f.title) for f in session.findings() if f.status.value == "confirmed"}
     assert GROUND_TRUTH <= verified, GROUND_TRUTH - verified
 
 

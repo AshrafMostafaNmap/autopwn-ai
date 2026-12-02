@@ -209,7 +209,7 @@ def session_items(session) -> list[PickItem]:
         when = datetime.fromtimestamp(s["updated"]).strftime("%b %d %H:%M")
         scope = ", ".join(s["targets"][:2])
         detail = f"{when} · {s['turns']} turns" + (f" · {scope}" if scope else "")
-        tag = f"{s['verified']} verified" if s["verified"] else ""
+        tag = f"{s['verified']} confirmed" if s["verified"] else ""
         items.append(PickItem(s["path"], s["title"], detail, tag))
     return items
 
@@ -491,7 +491,7 @@ class ReportDialog(Dialog):
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
             yield self.header()
-            yield Static(Text("Built from verified findings only.", style=GRAY))
+            yield Static(Text("Built from confirmed findings only.", style=GRAY))
             with Horizontal(classes="checks"):
                 yield Checkbox("PDF", value=True, id="r-pdf")
                 yield Checkbox("HTML", value=True, id="r-html")
@@ -576,18 +576,21 @@ class DetailListDialog(Dialog):
 
 class FindingsDialog(DetailListDialog):
     TITLE = "Findings"
-    empty = "No findings yet. Only safely verified findings reach the report."
+    empty = "No findings yet. Only safely confirmed findings reach the report."
+    # status → (mark, colour, sort order)
+    MARKS = {"confirmed": ("✓ ", GREEN, 0), "detected": ("• ", ORANGE, 1),
+             "inconclusive": ("? ", ORANGE, 2), "unconfirmed": ("✗ ", FAINT, 3)}
 
     def rows(self):
         self._by_id = {}
         out = []
         for f in sorted(self.session.findings(),
-                        key=lambda f: (f.status.value != "verified", -f.severity.cvss_score)):
+                        key=lambda f: (self.MARKS[f.status.value][2], -f.severity.cvss_score)):
             self._by_id[f.id] = f
             sev = f.severity.rating.value
             t = Text()
-            t.append("✓ " if f.status.value == "verified" else "? ",
-                     style=GREEN if f.status.value == "verified" else ORANGE)
+            mark, colour, _ = self.MARKS[f.status.value]
+            t.append(mark, style=colour)
             t.append(f"{sev:<9}", style=f"bold {SEV_COLOR.get(sev, GRAY)}")
             t.append(f"{f.severity.cvss_score:<5}", style=GRAY)
             t.append(f.title, style=WHITE)

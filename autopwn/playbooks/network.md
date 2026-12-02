@@ -15,9 +15,9 @@ spray.
 - **Anonymous FTP** — connect, try the documented `anonymous` login, list nothing;
   the accepted anonymous banner is the proof. No file retrieval.
 - **Known-vulnerable version** — map service banner/version → known CVE class
-  (heuristic, advisory). Mark SUSPECTED unless a safe behavioural check confirms.
+  (heuristic, advisory). Mark DETECTED unless a safe behavioural check confirms.
 
 ## Safe-verification rules
 - Connect + read-only protocol query only. If confirming needs a write, an auth
   attempt beyond a documented default, or any payload — do NOT do it; leave it
-  SUSPECTED and note what a human should check.
+  INCONCLUSIVE and note what a human should check.

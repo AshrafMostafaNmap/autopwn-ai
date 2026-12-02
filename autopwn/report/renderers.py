@@ -47,12 +47,12 @@ def to_markdown(data: ReportData) -> str:
     L.append("## Summary")
     L.append("")
     c = data.counts
-    L.append(f"**{data.total} verified finding(s)** — "
+    L.append(f"**{data.total} confirmed finding(s)** — "
              f"{c['critical']} critical · {c['high']} high · {c['medium']} medium · "
              f"{c['low']} low · {c['info']} info.")
     if data.suspected_count:
-        L.append(f"_({data.suspected_count} suspected item(s) could not be safely "
-                 f"verified and are intentionally excluded — the false-positive filter.)_")
+        L.append(f"_({data.suspected_count} detected item(s) were not confirmed — not reproduced, or "
+                 f"not checkable safely — and are intentionally excluded: the false-positive filter.)_")
     L.append("")
     L.append("| # | Priority | Severity | CVSS | Finding | Location |")
     L.append("|---|---|---|---|---|---|")

@@ -57,7 +57,7 @@ def test_template_scan_is_safe_and_feeds_findings(make_session, fake_bins):
     assert "-rl" in argv
     f = s.findings()[0]
     assert f.title == "Git Config Exposure" and f.cwe == "CWE-200" and f.severity.rating.value == "medium"
-    assert f.remediation == "block /.git" and f.status.value == "suspected"
+    assert f.remediation == "block /.git" and f.status.value == "detected"
 
 
 def test_scanners_respect_scope(make_session, fake_bins):

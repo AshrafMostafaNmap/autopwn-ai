@@ -30,7 +30,7 @@ from .browser.tools import register_browser_tools
 from .browser.workflow import register_workflows
 from .config import Config, apply_env_overrides, load_config
 from .core.context import RunContext
-from .core.findings import Finding
+from .core.findings import Finding, Status
 from .detect import CoverageTracker, FindingsPipeline, SafeVerifier, register_detection_tools
 from .govern import Acknowledgement, AuditLog, Redactor, Vault
 from .govern.rate import RateGovernor, clean_timeouts, profile_named
@@ -488,6 +488,8 @@ class EngineSession:
             "session_cost": round(budget.total_cost, 6), "max_steps": budget.max_steps,
             "secrets_vaulted": len(self.vault), "tools": len(self.registry),
             "verified": len(self.pipeline.reportable()), "suspected": len(self.pipeline.suspected()),
+            "by_status": {st.value: len(self.pipeline.by_status(st)) for st in
+                          (Status.DETECTED, Status.CONFIRMED, Status.UNCONFIRMED, Status.INCONCLUSIVE)},
             "targets": self.targets, "authorized": self.authorized, "mode": self.mode,
             "turns": self.turns, "run_dir": str(self.ctx.run_dir.resolve()),
         }

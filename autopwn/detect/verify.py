@@ -4,6 +4,10 @@ Methods: direct (the artifact is the proof), reflection (marker reflected
 unencoded), boolean (true/false differential), time (one bounded delay),
 protocol (read-only unauthenticated hello), manual (left suspected).
 
+A negative result is UNCONFIRMED only when the check actually ran to a
+verdict (`conclusive=True`); a check that could not run — manual proof, no
+signature, unreachable target, error — leaves the finding INCONCLUSIVE.
+
 A target that answers 429/503 during a check is rate-limiting us, not
 revealing a flaw: the check stops and nothing is confirmed (a throttled
 "false" response would otherwise look like a boolean differential).
@@ -86,7 +90,7 @@ class SafeVerifier:
                                 steps=["inject unique marker with tag-breakout",
                                        "marker reflected verbatim (not entity-encoded)"])
         return VerifyResult(False, "reflection",
-                            note="marker not reflected unencoded (encoded or absent)")
+                            note="marker not reflected unencoded (encoded or absent)", conclusive=True)
 
     def _verify_boolean(self, c: Candidate) -> VerifyResult:
         base = c.vdata.get("base_value", "1")
@@ -109,7 +113,7 @@ class SafeVerifier:
                                     response=_diff_snippet(t, f),
                                     steps=["send AND 1=1 (true) and AND 1=2 (false)",
                                            "true response matches baseline; false diverges"])
-        return VerifyResult(False, "boolean", note="no stable boolean differential")
+        return VerifyResult(False, "boolean", note="no stable boolean differential", conclusive=True)
 
     def _verify_time(self, c: Candidate) -> VerifyResult:
         base = c.vdata.get("base_value", "1")
@@ -124,7 +128,7 @@ class SafeVerifier:
             return VerifyResult(True, "time",
                                 note=f"response delayed ~{delayed_t-baseline_t:.1f}s with SLEEP({delay})",
                                 steps=[f"baseline {baseline_t:.1f}s vs delayed {delayed_t:.1f}s"])
-        return VerifyResult(False, "time", note="no measurable time delay")
+        return VerifyResult(False, "time", note="no measurable time delay", conclusive=True)
 
     def _verify_manual(self, c: Candidate) -> VerifyResult:
         # Cannot be confirmed safely/automatically — stays SUSPECTED by design.
@@ -149,7 +153,7 @@ class SafeVerifier:
             return VerifyResult(True, "protocol",
                                 note=f"unauthenticated {c.vdata.get('service','service')} responded",
                                 response=_snippet(data, expect), steps=["read-only protocol hello, no auth"])
-        return VerifyResult(False, "protocol", note="no unauthenticated response")
+        return VerifyResult(False, "protocol", note="no unauthenticated response", conclusive=True)
 
     def close(self) -> None:
         if self._client is not None:

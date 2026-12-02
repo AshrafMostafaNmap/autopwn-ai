@@ -189,9 +189,18 @@ Talk to it normally, for example:
 - *verify what you found, then write the executive report*
 
 The agent follows recon → planning → detection → verification → report. It is
-not time-boxed. Only findings it can **safely verify** count; everything else
-stays "suspected" and never reaches the report — that is the false-positive
-filter.
+not time-boxed. Every finding starts **detected**, and verification ends it in one
+of three states:
+
+| status | meaning | in the report? |
+|---|---|---|
+| **confirmed** | a safe, non-destructive check reproduced it | yes |
+| **unconfirmed** | the check ran and did not reproduce it | no |
+| **inconclusive** | it could not be checked safely or automatically (manual proof needed, target unreachable or throttling) — the agent says what a human should check | no |
+
+Only confirmed findings reach the report — that is the false-positive filter.
+Inconclusive findings are checked again the next time the agent verifies.
+`/findings` shows ✓ confirmed, • detected, ? inconclusive, ✗ unconfirmed.
 
 **Approvals.** In human-in-the-loop mode, and for tools that always ask (browser
 recon, untrusted MCP servers), a dialog shows the exact tool and arguments:
@@ -265,7 +274,7 @@ default it runs the exposure, misconfiguration, admin-panel and technology check
 (a few minutes per target); ask for a CVE sweep (`tags: cve`) or everything
 (`full`) when you want it. Results for the same template and URL are merged
 (e.g. one "missing security headers" result listing each header); low and above
-become *suspected* findings that still go through verification, informational ones
+become *detected* findings that still go through verification, informational ones
 stay in the tool output.
 
 ```bash

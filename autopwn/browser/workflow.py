@@ -75,7 +75,7 @@ def register_workflows(registry: ToolRegistry, *, ctx=None) -> None:
         for t in _param_endpoints(pages, api):
             step(f"server-side checks · {t}", "detect_web", url=t)
         step("verify findings", "verify_findings")
-        findings = run("list_findings", status="verified")
+        findings = run("list_findings", status="confirmed")
         done = sum(1 for s in steps if s["ok"])
         summary = (f"deep scan of {url}: {len(pages)} page(s), {len(api)} API endpoint(s), {done}/{len(steps)} "
                    f"step(s) ran; {findings.content if findings.ok else 'no findings list'}")

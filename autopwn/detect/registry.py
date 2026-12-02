@@ -5,6 +5,7 @@ from typing import Any
 
 from .. import playbooks
 from ..agent.tools import ToolRegistry, ToolResult
+from ..core.findings import Status
 from . import mobile as dmob
 from . import network as dnet
 from . import server as dsrv
@@ -61,7 +62,7 @@ def register_detection_tools(
         from urllib.parse import urlparse
         host = cands[0].host if cands else (urlparse(url if '://' in url else 'https://' + url).hostname or url)
         coverage.mark_checked_many(host, "web")
-        return ToolResult(content=f"web detection: {len(findings)} suspected on {host}",
+        return ToolResult(content=f"web detection: {len(findings)} detected on {host}",
                           data=_summarize(findings, redactor))
 
     registry.add("detect_web",
@@ -90,12 +91,12 @@ def register_detection_tools(
             return err
         findings = pipeline.add_all(dnet.detect_from_surface(surface))
         coverage.mark_checked_many(host, "network")
-        return ToolResult(content=f"network detection: {len(findings)} suspected on {host}",
+        return ToolResult(content=f"network detection: {len(findings)} detected on {host}",
                           data=_summarize(findings, redactor))
 
     registry.add("detect_network",
                  "Flag weak/exposed services from a host's recon surface "
-                 "(cleartext services, unauthenticated datastores). SUSPECTED until verified.",
+                 "(cleartext services, unauthenticated datastores). DETECTED until confirmed by verify_findings.",
                  detect_network, phase="detection",
                  parameters={"type": "object", "properties": {"host": {"type": "string"}},
                              "required": ["host"]})
@@ -109,12 +110,12 @@ def register_detection_tools(
             return err
         findings = pipeline.add_all(dsrv.detect_from_surface(surface))
         coverage.mark_checked_many(host, "server")
-        return ToolResult(content=f"server detection: {len(findings)} suspected on {host}",
+        return ToolResult(content=f"server detection: {len(findings)} detected on {host}",
                           data=_summarize(findings, redactor))
 
     registry.add("detect_server",
                  "Flag server/infra issues from recon (weak/expired TLS, outdated "
-                 "software banner). SUSPECTED until verified.",
+                 "software banner). DETECTED until confirmed by verify_findings.",
                  detect_server, phase="detection",
                  parameters={"type": "object", "properties": {"host": {"type": "string"}},
                              "required": ["host"]})
@@ -128,49 +129,56 @@ def register_detection_tools(
         host = _surface.host
         findings = pipeline.add_all(dmob.detect_from_inventory(raw, host))
         coverage.mark_checked_many(host, "mobile")
-        return ToolResult(content=f"mobile detection: {len(findings)} suspected in {host}",
+        return ToolResult(content=f"mobile detection: {len(findings)} detected in {host}",
                           data=_summarize(findings, redactor))
 
     registry.add("detect_mobile",
                  "Static Android detection from an APK (hardcoded secrets, cleartext "
-                 "traffic, debuggable, exported components). SUSPECTED until verified.",
+                 "traffic, debuggable, exported components). DETECTED until confirmed by verify_findings.",
                  detect_mobile, phase="detection",
                  parameters={"type": "object", "properties": {"path": {"type": "string"}},
                              "required": ["path"]})
 
     def verify_findings(args: dict[str, Any], _ctx) -> ToolResult:
-        promoted = pipeline.verify_all(verifier)
-        coverage.record_round(len(promoted))
+        confirmed = pipeline.verify_all(verifier)
+        coverage.record_round(len(confirmed))
+        unconfirmed = pipeline.by_status(Status.UNCONFIRMED)
+        inconclusive = pipeline.by_status(Status.INCONCLUSIVE)
         return ToolResult(
-            content=f"verified {len(promoted)} finding(s) non-destructively; "
-                    f"{len(pipeline.suspected())} remain suspected",
-            data={"verified": _summarize(promoted, redactor),
-                  "still_suspected": len(pipeline.suspected()),
+            content=f"confirmed {len(confirmed)} finding(s) non-destructively; "
+                    f"{len(unconfirmed)} unconfirmed, {len(inconclusive)} inconclusive",
+            data={"confirmed": _summarize(confirmed, redactor),
+                  "unconfirmed": len(unconfirmed), "inconclusive": len(inconclusive),
+                  "inconclusive_why": {f.id: f.validation.get("note", "") for f in inconclusive},
                   "coverage": coverage.status()})
 
     registry.add("verify_findings",
-                 "Safely (non-destructively) verify all suspected findings. "
-                 "Promotes confirmed ones to VERIFIED — the false-positive filter. "
-                 "Only verified findings are reportable.",
+                 "Safely (non-destructively) validate every detected finding. Each becomes CONFIRMED "
+                 "(reproduced — reportable), UNCONFIRMED (checked, not reproduced) or INCONCLUSIVE "
+                 "(could not be checked safely; say what a human should check). The false-positive filter.",
                  verify_findings, phase="verify",
                  parameters={"type": "object", "properties": {}})
 
     def list_findings(args: dict[str, Any], _ctx) -> ToolResult:
-        status = args.get("status")
-        if status == "verified":
+        status = (args.get("status") or "all").lower()
+        if status in ("confirmed", "verified"):
             fs = pipeline.reportable()
         elif status == "suspected":
-            fs = pipeline.suspected()
-        else:
+            fs = pipeline.not_confirmed()
+        elif status == "all":
             fs = pipeline.all()
+        else:
+            fs = pipeline.by_status(Status(status))
         return ToolResult(content=f"{len(fs)} finding(s)", data=_summarize(fs, redactor))
 
     registry.add("list_findings",
-                 "List findings, optionally filtered by status (verified/suspected).",
+                 "List findings, optionally filtered by status: detected (not validated yet), confirmed, "
+                 "unconfirmed, inconclusive, or all.",
                  list_findings, phase="verify",
                  parameters={"type": "object",
                              "properties": {"status": {"type": "string",
-                                            "enum": ["verified", "suspected", "all"]}}})
+                                            "enum": ["detected", "confirmed", "unconfirmed", "inconclusive",
+                                                     "all", "verified", "suspected"]}}})
 
     def coverage_status(args: dict[str, Any], _ctx) -> ToolResult:
         return ToolResult(content="coverage " + ("COMPLETE" if coverage.is_complete() else "in progress"),

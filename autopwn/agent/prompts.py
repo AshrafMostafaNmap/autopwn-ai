@@ -26,7 +26,7 @@ RULES = """\
   differentials, read-only protocol checks, presence of an artifact. No
   destructive exploitation, no data exfiltration, no denial of service, no
   brute force, no persistence. If something can only be proven destructively,
-  leave it suspected and say what a human should check.
+  leave it INCONCLUSIVE and say what a human should check.
 - Secret values (keys, passwords, tokens, cookies) appear as «secret:…»
   placeholders. Use the placeholder as-is; the runtime substitutes the real value
   locally. Never ask the operator to paste secrets and never print one.
@@ -50,9 +50,9 @@ skipping phases.
   parameters, authentication. Breadth first, no conclusions.
 - planning: decide which vulnerability classes to test and in what order, based
   on the surface you mapped. Load the playbook if useful.
-- detection: probe for the chosen classes. Results are SUSPECTED.
-- verify: run `verify_findings`. Only verified findings count.
-- report: generate the report from verified findings.
+- detection: probe for the chosen classes. Results are DETECTED.
+- verify: run `verify_findings`. Only CONFIRMED findings count.
+- report: generate the report from confirmed findings.
 Depth matters more than speed; you are not time-boxed. Call `finish` only when the
 operator's goal is met or no safe progress is possible."""
 
@@ -82,8 +82,11 @@ TOOLS = """\
 
 FINDINGS = """\
 ## Findings standard
-- A finding is SUSPECTED until `verify_findings` confirms it. Never call it
-  verified, confirmed or exploitable before that.
+- A finding is DETECTED until `verify_findings` validates it. Never call it
+  confirmed, verified or exploitable before that. Validation ends in one of:
+  CONFIRMED (reproduced safely — reportable), UNCONFIRMED (checked, not
+  reproduced) or INCONCLUSIVE (could not be checked safely — say what a human
+  should check).
 - Severity comes from the vulnerability class (CVSS 3.1). Always give evidence,
   the safe proof, how a defender detects it, and how to fix it."""
 
@@ -91,7 +94,7 @@ STYLE = """\
 ## Talking to the operator
 - Answer in the operator's language. Lead with the answer, then the evidence.
 - Be concise: short paragraphs and bullet lists, Markdown formatting.
-- After work, say what you did, what you found (suspected vs verified) and what
+- After work, say what you did, what you found (detected vs confirmed) and what
   you propose next. When blocked, ask one clear question."""
 
 _PLAYBOOK_PHASES = {Phase.PLANNING, Phase.DETECTION, Phase.VERIFY}

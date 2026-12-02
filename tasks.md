@@ -146,10 +146,19 @@ Works in today's solo mode and doesn't depend on the server.
 
 - [ ] **T2.1 Domain models** (Must · M)
   - Lab, ScopeSpec + RulesOfEngagement, Asset, Service (port, protocol, name, product, version, CPE, banner), RawFinding (scanner-native + source), Finding v2, Evidence, RiskAssessment, Scan, StageRun.
-- [ ] **T2.2 Finding status v2** (Must · S · B4)
+- [x] **T2.2 Finding status v2** (Must · S · B4)
   - Detected → Confirmed | Unconfirmed | Inconclusive.
   - Migrate the old `suspected` / `verified` values.
   - Reports always show detected and validated findings separately.
+  - **Done:**
+    - `Status` is DETECTED / CONFIRMED / UNCONFIRMED / INCONCLUSIVE;
+    - v1 names are kept as aliases, and v1 values (`suspected` / `verified`) load as their v2 equivalents in saved sessions and in store rows;
+    - each `VerifyResult` says whether its check reached a verdict (`conclusive`), so a check that ran gives UNCONFIRMED and one that couldn't run (manual, throttled, unreachable) gives INCONCLUSIVE;
+    - INCONCLUSIVE findings are rechecked on the next round; UNCONFIRMED ones wait for a retest;
+    - Finding v2 fields: fingerprint, sources, cve, cpe, port, validation, risk, evidence ids, remediation status;
+    - tools, prompt, playbooks, TUI and reports now use the new words;
+    - 8 tests.
+    - Separate detected/validated sections in reports are part of T4.6.
 - [ ] **T2.3 Stage interface** (Must · M · B6)
   - `Stage.run(input, ctx) -> output`, with typed input/output exactly as in the doctor's §3, plus a stage registry.
   - Each stage saves its output as soon as it finishes.

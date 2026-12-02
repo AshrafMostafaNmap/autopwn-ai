@@ -56,7 +56,7 @@
   </div>
 
   <h2>Executive Summary</h2>
-  <p><b>{{ data.total }}</b> verified finding(s). Highest severity:
+  <p><b>{{ data.total }}</b> confirmed finding(s). Highest severity:
      <span class="badge sev-{{ data.top_severity }}">{{ data.top_severity }}</span></p>
   <div class="cards">
     {% for sev in ['critical','high','medium','low','info'] %}
@@ -64,7 +64,7 @@
     {% endfor %}
   </div>
   {% if data.suspected_count %}
-  <p class="note">{{ data.suspected_count }} suspected item(s) could not be safely verified and are
+  <p class="note">{{ data.suspected_count }} detected item(s) were not confirmed (not reproduced, or not checkable safely) and are
      excluded from this report — the false-positive filter. Nothing was exploited destructively.</p>
   {% endif %}
 
