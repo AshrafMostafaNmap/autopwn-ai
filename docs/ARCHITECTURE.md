@@ -308,18 +308,18 @@ As the doctor's specification notes, this is a project-specific prioritization m
 
 ---
 
-## 9a. Threat intelligence (v2, planned)
+## 9a. Threat intelligence (v2, built: Phase TI)
 
 The doctor's dataset of IPs and domains linked to malicious websites and communications.
 
 ```
-feeds (abuse.ch URLhaus · ThreatFox · Feodo · SSLBL, OpenPhish, PhishTank, Spamhaus DROP,
-       FireHOL level1, ET compromised, Tor exits) + supervisor custom feeds (CSV · STIX 2.1 · MISP)
+feeds (abuse.ch Feodo · SSLBL certs + JA3, URLhaus · ThreatFox [free Auth-Key], OpenPhish,
+       Spamhaus DROP, FireHOL level1, ET compromised, Tor exits) + supervisor custom feeds (CSV · STIX 2.1 · MISP)
    │  scheduled download (or offline import) · SHA-256 of every snapshot kept
    ▼
 normalize (lowercase · punycode · un-defang hxxp/[.] · drop private/reserved · merge sources)
    ▼
-indicator store (PostgreSQL) ──▶ matcher on workers (domain + parents · IP/CIDR prefix tree · URL · cert/JA3)
+indicator store (data/intel.sqlite) ──▶ in-memory matcher (domain + parents · IP set + CIDR intervals · URL · cert/JA3)
                                      ▲ allowlist last (Tranco · CDN/cloud ranges · supervisor)
    matched against:  Stage 1 targets · Stage 2–3 IPs, reverse DNS, certificates ·
                      Stage 4 DNS records, links, browser network capture (scripts, iframes, XHR, WebSocket) ·
@@ -349,8 +349,22 @@ finding class `ioc_match` → passive confirmation → risk rules → evidence (
 - explains each match and writes defender actions: block rules, a DNS sinkhole entry, a suggested Suricata rule.
 
 **Research extra (optional):** an explainable classifier for domains never seen before.
-- Trained on Tranco vs URLhaus / OpenPhish; evaluated on ISCX-URL2016.
+- Logistic regression over 15 domain features; each score explained as weight × feature.
+- Shipped model: 40k Tranco vs 40k Phishing.Database + OpenPhish; holdout F1 0.82; alert threshold set for ≤1% false positives on unseen top sites. `--eval` takes ISCX-URL2016.
 - Its results are always Inconclusive until something else confirms them.
+
+**Where it lives:**
+
+| File | What |
+|---|---|
+| `intel/indicators.py`, `store.py`, `matcher.py` | indicator model and normalization, the store, the matcher |
+| `intel/feeds.py`, `custom.py` | public feeds, custom CSV / STIX / MISP feeds |
+| `intel/pipeline.py` | Stage 4e `ThreatIntelMatcher`, `ioc_match` raw findings |
+| `intel/comms.py` | traffic ingest (Zeek, Suricata, firewall, CSV, pcap) |
+| `intel/tools.py`, `defend.py` | agent tools, defender actions |
+| `intel/external.py` | VirusTotal / AbuseIPDB / OTX behind the off-by-default policy |
+| `intel/classifier.py` | the domain classifier |
+| `deploy/lab` `c2` + `workstation` | harmless beacon simulation, the ground truth |
 
 ---
 

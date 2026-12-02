@@ -497,6 +497,42 @@ docker compose -f deploy/lab/docker-compose.yml down
 - **Connecting AutoPwn:** set `AUTOPWN_GMP_SOCKET` and `AUTOPWN_GMP_PASSWORD`; Stage 4 then includes it.
 - **Safety:** scans are refused unless the scan configuration keeps `safe_checks=yes`.
 
+## 9c. Threat intelligence
+
+AutoPwn keeps a local database of known-bad IPs, domains, URLs, TLS
+certificates and JA3 fingerprints, built from public feeds. Scans match against it
+passively: **listed infrastructure is never contacted.**
+
+```bash
+autopwnai intel update                    # download the free feeds
+autopwnai intel update --from ./feeds     # offline: files named after each feed
+autopwnai intel status                    # what is loaded, how fresh, each feed's terms
+autopwnai intel lookup 50.16.16.211       # is it listed? (exit code 1 = listed)
+autopwnai intel import exercise.csv --lab LAB-1 --category c2   # your own CSV / STIX / MISP feed
+autopwnai intel ingest conn.log eve.json --scope 172.30.66.0/24 # lab traffic vs. the feeds
+autopwnai intel classify login-paypal-verify.xyz                # the domain model's hint
+```
+
+**What the feeds give you:**
+- URLhaus and ThreatFox need a free abuse.ch Auth-Key (`AUTOPWN_ABUSECH_KEY`); without one they are skipped.
+- The feeds' terms differ: several are free for non-commercial or research use only (`intel status` shows them).
+
+**In a scan (Stage 4):** each host, its reverse DNS name and TLS certificate,
+DNS records of domain targets, the links and scripts on its pages and what the
+browser loaded are checked.
+- Matches become `ioc_match` findings, confirmed passively.
+- A lab host talking to a known C2 is **critical**.
+
+**The agent** gets `intel_lookup`, `intel_matches` and `intel_feed_status`. A listed value
+comes with defender actions: firewall rules, a DNS sinkhole entry and a Suricata rule.
+
+**Outside lookups** (VirusTotal, AbuseIPDB, OTX) are **off**: they would send lab data outside the server.
+- To enable them, set `[intel] external_lookups = true` and the API keys (`VT_API_KEY`, `ABUSEIPDB_API_KEY`, `OTX_API_KEY`).
+- Even then, private addresses, internal names and anything in scope are never sent.
+
+**The cyber range** includes a harmless beacon: `workstation` (.20) calls a fake C2 (.66) every 5 s, and
+`deploy/lab/intel/lab-feed.csv` lists it.
+
 ## 10. Container (zero host dependencies)
 
 ```bash

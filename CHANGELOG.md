@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Threat intelligence (Phase TI):** a local database of known-bad infrastructure, matched passively.
+  - **Feeds:** Feodo, SSLBL (certificates, JA3), OpenPhish, Spamhaus DROP, FireHOL level1, ET compromised and Tor exits; URLhaus and ThreatFox with a free abuse.ch key; Tranco as the allowlist; custom CSV / STIX 2.1 / MISP feeds per lab. Commands: `autopwnai intel update|status|lookup|import`.
+  - **Scans:** Stage 4 checks hosts, reverse DNS, certificates, DNS records, page links and browser requests. Matches become `ioc_match` findings, confirmed passively; contact with a known C2 is critical.
+  - **Traffic:** `autopwnai intel ingest` reads Zeek, Suricata eve.json, firewall logs, CSV and pcap, and reports "host X contacted indicator Y N times between t1 and t2".
+  - **Agent:** `intel_lookup`, `intel_matches`, `intel_feed_status`, with firewall, DNS sinkhole and Suricata rules for defenders.
+  - **Outside lookups** (VirusTotal, AbuseIPDB, OTX) are off by default and never get private or in-scope values.
+  - **Domain classifier:** an explainable model for unlisted domains (`autopwnai intel train|classify`); its hints are always inconclusive.
+  - **Cyber range:** a harmless C2 beacon simulation is the ground truth.
 - **Security:** fixed a scope-gate bypass where a wider CIDR target (e.g.
   `10.0.0.0/8` against a `/24` scope) was checked as its network address only.
   The rules now are:
