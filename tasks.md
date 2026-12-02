@@ -491,10 +491,16 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
     - `autopwnai intel ingest FILE… --scope CIDR [--json]`;
     - 9 tests;
     - upload from the client and a lab tap come with Phase 6.
-- [ ] **TI.6 Agent tools & playbook** (Must · S)
+- [x] **TI.6 Agent tools & playbook** (Must · S)
   - Tools: `intel_lookup(value)`, `intel_matches(asset)`, `intel_feed_status`.
   - Feed text reaches the model through the untrusted-output envelope (T1.4).
   - **The agent writes defender actions:** firewall block rules, a DNS sinkhole entry, a suggested Suricata rule.
+  - **Done:**
+    - `intel/tools.py` adds `intel_lookup` (matches, sources, families, last seen, plus defender actions), `intel_matches` (ioc_match findings, per asset, with evidence ids) and `intel_feed_status` (counts, feed age, flags feeds older than 48 h);
+    - they form the new `intel` toolset (recon/detection/verify/report), are parallel-safe, and their output reaches the model through the untrusted envelope like all tool output;
+    - `intel/defend.py` produces iptables/ip6tables/nftables rules, an Unbound `always_nxdomain` entry plus BIND RPZ records, and Suricata rules (ip, dns.query, tls.sni, http.host+uri, ja3.hash, tls.cert_fingerprint) with escaped messages and local SIDs from 9.1M;
+    - `playbooks/intel.md`;
+    - 5 tests.
 - [ ] **TI.7 Dashboard & lookup policy** (Must · M)
   - A "Threat intel" panel: matches per host, category, source, first/last seen; a feed health page.
   - **External lookups** (VirusTotal / AbuseIPDB / OTX) are **off by default**, because they would send lab data outside.

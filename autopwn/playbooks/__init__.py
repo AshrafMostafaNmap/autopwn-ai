@@ -12,6 +12,7 @@ _FILES = {
     "network": "network.md",
     "server": "server.md",
     "mobile": "mobile.md",
+    "intel": "intel.md",
 }
 
 

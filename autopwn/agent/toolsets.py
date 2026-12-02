@@ -28,6 +28,7 @@ TOOLSETS: dict[str, tuple[tuple[str, ...] | None, tuple[str, ...]]] = {
                     "list_findings", "coverage_status", "scan_status", "list_assets")),
     "pipeline": (("recon", "planning", "detection", "verify"), ("start_scan",)),
     "retest": (("verify", "report"), ("retest_findings",)),
+    "intel": (("recon", "detection", "verify", "report"), ("intel_lookup", "intel_matches", "intel_feed_status")),
     "recon": (("recon",), ("web_recon", "dns_lookup", "network_scan", "tls_inspect", "apk_inventory")),
     "scanners": (("recon",), ("http_probe", "subdomain_discovery", "dns_records", "known_urls", "crawl",
                               "content_discovery")),
@@ -48,7 +49,7 @@ LOADABLE = tuple(c for c in TOOLSETS if c != "core")
 # findings or phase changes): several in one step may run at the same time.
 PARALLEL_SAFE = frozenset({
     "recall_target", "lookup_technique", "get_playbook", "list_findings", "coverage_status", "scan_status",
-    "list_assets", "read_output", "dns_lookup", "dns_records", "tls_inspect", "subdomain_discovery", "known_urls",
+    "list_assets", "read_output", "intel_lookup", "intel_matches", "intel_feed_status", "dns_lookup", "dns_records", "tls_inspect", "subdomain_discovery", "known_urls",
 })
 
 

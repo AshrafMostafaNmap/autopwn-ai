@@ -37,6 +37,7 @@ from .detect import CoverageTracker, FindingsPipeline, SafeVerifier, register_de
 from .govern import Acknowledgement, AuditLog, Redactor, Vault
 from .govern.rate import RateGovernor, clean_timeouts, profile_named
 from .govern.scope import ScopeGuard, invalid_entries
+from .intel.tools import register_intel_tools
 from .llm.catalog import PROVIDERS, endpoint_reachable, is_local_endpoint, model_info, provider_of, warm_live
 from .llm.failover import FailoverProvider
 from .llm.provider import LLMError, LLMProvider, ToolCall, _has_credentials
@@ -179,6 +180,7 @@ class EngineSession:
         self.evidence = EvidenceStore(data_dir() / "evidence", audit=self.audit)
         self.intel = _open_intel(ctx)
         register_pipeline_tools(self.registry, session=self)
+        register_intel_tools(self.registry, session=self)
         register_toolset_tools(self.registry, current_phase=lambda: self.planner.phase.value)
         if unclassified := apply_toolsets(self.registry):
             ctx.logger.warning("tools.unclassified", tools=unclassified)
