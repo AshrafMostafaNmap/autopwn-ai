@@ -239,11 +239,18 @@ Works in today's solo mode and doesn't depend on the server.
     - if nmap is missing or fails, a Python sweep walks each range with TCP connect probes (an answer or a refusal means the host is up), threaded and paced by the port rate;
     - each asset records how it was found (arp/icmp/tcp), its MAC address and the names it was given, and is weighted with the lab's criticality and exposure;
     - 8 tests, including real nmap and a real socket on localhost.
-- [ ] **T3.3 Stage 3: Port & service enumeration** (Must · M · doctor priorities 3–4)
+- [x] **T3.3 Stage 3: Port & service enumeration** (Must · M · doctor priorities 3–4)
   - Parse nmap XML (`-oX -`) instead of text output.
   - Connect or SYN scan (SYN when raw sockets are permitted).
   - Honour the port list / top-N (fixes `ports` being ignored when nmap is installed).
   - Service fingerprint, banner and **CPE**; batches of hosts; optional UDP top ports.
+  - **Done:**
+    - the nmap adapter now reads XML (product, version, extra info, TLS tunnel, CPEs);
+    - SYN scans as root, or with raw-socket capability plus `--privileged` (worker image, `AUTOPWN_NMAP_PRIVILEGED=1`); connect scans otherwise;
+    - explicit ports, or a top-N set by the profile (quiet 100, others 1000); optional UDP top ports when privileged;
+    - Stage 3 (`pipeline/stages/enumeration.py`) re-checks scope and scans hosts in batches of 16;
+    - fallback: naabu, then the Python connect scan with banners;
+    - 6 tests, including real nmap fingerprinting a local service with its CPE.
 - [ ] **T3.4 Stage 4a: Signature-based detection** (Must · S · doctor priority 5)
   - nuclei adapter run on the discovered HTTP services plus its network templates.
   - Intrusive tags stay excluded.

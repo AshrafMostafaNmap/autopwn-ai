@@ -97,15 +97,24 @@ def test_nuclei_without_templates_does_not_run(sim, monkeypatch):
     assert not res.ok and "no templates" in res.error and calls == []
 
 
-def test_nmap_reads_open_services(sim):
+def test_nmap_reads_open_services_from_xml(sim):
     calls, out, _ = sim
-    out["nmap"] = ("PORT     STATE  SERVICE VERSION\n22/tcp   open   ssh     OpenSSH 8.9p1\n"
-                   "25/tcp   closed smtp\n3306/tcp open   mysql   MySQL 5.5.62\n")
+    out["nmap"] = """<nmaprun><host><status state="up" reason="user-set"/><address addr="10.0.0.5" addrtype="ipv4"/>
+<ports>
+ <port protocol="tcp" portid="22"><state state="open" reason="syn-ack"/>
+  <service name="ssh" product="OpenSSH" version="8.9p1" method="probed" conf="10">
+   <cpe>cpe:/a:openbsd:openssh:8.9p1</cpe><cpe>cpe:/o:linux:linux_kernel</cpe></service></port>
+ <port protocol="tcp" portid="25"><state state="closed" reason="conn-refused"/><service name="smtp"/></port>
+ <port protocol="tcp" portid="3306"><state state="open" reason="syn-ack"/>
+  <service name="mysql" product="MySQL" version="5.5.62"><cpe>cpe:/a:mysql:mysql:5.5.62</cpe></service></port>
+</ports></host></nmaprun>"""
     res = get("nmap").run(AdapterJob(["10.0.0.5"], {"ports": [22, 25, 3306]}))
-    assert [(s.port, s.name, s.version) for s in res.services] == [(22, "ssh", "OpenSSH 8.9p1"),
-                                                                    (3306, "mysql", "MySQL 5.5.62")]
+    assert [(s.port, s.name, s.product, s.version) for s in res.services] == [
+        (22, "ssh", "OpenSSH", "8.9p1"), (3306, "mysql", "MySQL", "5.5.62")]
+    assert res.services[0].cpe == ["cpe:/a:openbsd:openssh:8.9p1", "cpe:/o:linux:linux_kernel"]
     assert res.services[0].address == "10.0.0.5" and res.services[0].source == "nmap"
-    assert calls[-1]["args"][-1] == "10.0.0.5" and "-p" in calls[-1]["args"]
+    args = calls[-1]["args"]
+    assert args[-3:] == ["-oX", "-", "10.0.0.5"] and args[args.index("-p") + 1] == "22,25,3306"
 
 
 def test_naabu_reads_both_port_shapes(sim):

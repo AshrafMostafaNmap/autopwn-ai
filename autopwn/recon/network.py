@@ -72,7 +72,8 @@ def nmap_scan(host: str, *, top: int = 50, ports: list[int] | None = None, vault
     res = get("nmap").run(AdapterJob([host], options), governor=governor, vault=vault)
     if not res.ok:
         return None, res.command
-    services = [Service(port=svc.port, proto=svc.protocol, name=svc.name, version=svc.version)
+    services = [Service(port=svc.port, proto=svc.protocol, name=svc.name,
+                        version=" ".join(x for x in (svc.product, svc.version, svc.extra and f"({svc.extra})") if x))
                 for svc in res.services]
     return services, res.command
 

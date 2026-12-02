@@ -1,2 +1,2 @@
 """The pipeline stages. Importing this package registers them."""
-from . import discovery, scope  # noqa: F401
+from . import discovery, enumeration, scope  # noqa: F401
