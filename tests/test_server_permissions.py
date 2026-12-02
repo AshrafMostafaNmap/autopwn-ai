@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from autopwn.models import Lab, RulesOfEngagement, ScopeSpec
-from autopwn.server.permissions import Permissions, PermissionError_, check_slice, effective, student_scope
+from autopwn.server.permissions import PermissionError_, Permissions, check_slice, effective, student_scope
 from tests.test_server_auth import Server
 
 LAB = Lab("L", scope=ScopeSpec(["172.30.66.0/24"], ["172.30.66.1"]))

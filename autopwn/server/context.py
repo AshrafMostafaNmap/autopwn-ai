@@ -55,6 +55,11 @@ class ServerContext:
         return RateLimiter(self.settings.login_per_minute, redis=self.redis)
 
     @cached_property
+    def policy(self):
+        from .policy import Policy
+        return Policy(self.labs, self.alerts)
+
+    @cached_property
     def sessions(self):
         from .sessions import Sessions
         return Sessions(self.db, self.settings, self.accounts)

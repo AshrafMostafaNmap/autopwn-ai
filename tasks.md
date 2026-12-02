@@ -610,8 +610,9 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - discovery · port scan · vuln scan · validation (off / needs approval / allowed) · report export · MCP · model choice · token budget.
   - The student's scope slice ⊆ the lab's scope.
   - **Done:** `server/permissions.py` defines `Permissions`: discovery, port_scan, vuln_scan, web, browser (on/off), validation (off/approval/allowed), report_export, mcp, models and token_budget, with strict validation. `effective()` caps a member by the lab's RoE (a forbidden technique is off for everyone, and validation needing approval wins over "allowed"). `check_slice()` keeps a student's scope slice inside the lab scope minus exclusions, and `student_scope()` = lab scope ∩ slice. API: `PUT /api/labs/{lab}/members/{user}/permissions | scope`; `/api/me` shows the student's effective permissions and scope. 4 tests.
-- [ ] **T6.8 Policy at dispatch** (Must · M)
+- [x] **T6.8 Policy at dispatch** (Must · M)
   - Server-side check before every job or tool call: identity → permissions → time window → scope (`ScopeGuard` fed by lab scope ∩ student slice) → rate profile.
+  - **Done:** `server/policy.py` `Policy.check(principal, lab, technique, targets, model)` runs identity (active; viewers run nothing; students only in the lab they opened, as members) → lab open → permission (effective, plus allowed models) → time window (names the window) → scope (lab ∩ slice through `ScopeGuard`, listing each rejected target) → rate profile; it also reports `needs_approval` for validation. The first failing step is named. 3 scope violations in 10 minutes raise one `scope.violations` alert. Tool → technique mapping from the agent's toolset categories (intel/core always allowed, unknown tools treated as vuln_scan, `mcp__*` as mcp). `POST /api/policy/check`. 5 tests.
 - [ ] **T6.9 Audit v2** (Must · M)
   - Actor (user / rule / model / system), lab, session, IP, action, result.
   - Hash-chained and stored centrally; exportable.
