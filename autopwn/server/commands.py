@@ -58,4 +58,93 @@ def run(args, console, s: ServerSettings) -> int:
     return 0
 
 
-ACTIONS = {"status": status, "run": run}
+def _accounts(s: ServerSettings):
+    from .accounts import Accounts
+    from .context import ServerContext
+    ctx = ServerContext.open(s)
+    return ctx, Accounts(ctx.db)
+
+
+def _secret(console, prompt: str, env: str) -> str:
+    import getpass
+    import os
+    if v := os.environ.get(env):
+        return v
+    first = getpass.getpass(f"{prompt}: ")
+    if getpass.getpass(f"{prompt} (again): ") != first:
+        raise SystemExit("the two entries differ")
+    return first
+
+
+def init(args, console, s: ServerSettings) -> int:
+    """Create the database and the first supervisor."""
+    from .accounts import AccountError
+    ctx, acc = _accounts(s)
+    try:
+        if acc.count("supervisor") and not args.username:
+            console.print("[green]already initialized[/]: " + ", ".join(u.username for u in acc.list("supervisor")))
+            return 0
+        username = args.username or input("supervisor username: ").strip()
+        password = _secret(console, "password (12+ characters)", "AUTOPWN_SERVER_ADMIN_PASSWORD")
+        try:
+            u = acc.create(username, "supervisor", password=password, display_name=username)
+        except AccountError as e:
+            console.print(f"[red]{e}[/]")
+            return 2
+        console.print(f"[green]supervisor {u.username} created[/] · database {ctx.db.url}")
+        return 0
+    finally:
+        ctx.close()
+
+
+def users(args, console, s: ServerSettings) -> int:
+    ctx, acc = _accounts(s)
+    try:
+        for u in acc.list():
+            flags = " ".join(f for f, on in (("one-time-PIN", u.must_change), ("disabled", not u.active)) if on)
+            console.print(f"  {u.username:<24} {u.role:<10} {u.display_name:<30} [yellow]{flags}[/]")
+        return 0
+    finally:
+        ctx.close()
+
+
+def roster(args, console, s: ServerSettings) -> int:
+    """`server roster --file students.csv`: enrol students; prints one-time PINs once."""
+    from pathlib import Path
+    if not args.file:
+        console.print("[red]--file is required[/] (CSV: username, display name)")
+        return 2
+    ctx, acc = _accounts(s)
+    try:
+        rows = acc.import_roster(Path(args.file).read_text(encoding="utf-8-sig"))
+        for r in rows:
+            if "error" in r:
+                console.print(f"  [yellow]{r['username']}[/]: {r['error']}")
+            else:
+                console.print(f"  {r['username']:<24} one-time PIN [bold]{r['one_time_pin']}[/]")
+        console.print("[dim]hand each student their PIN; it must be changed at first login and is not shown again[/]")
+        return 0 if all("error" not in r for r in rows) else 1
+    finally:
+        ctx.close()
+
+
+def reset_pin(args, console, s: ServerSettings) -> int:
+    from .accounts import AccountError
+    ctx, acc = _accounts(s)
+    try:
+        u = acc.by_username(args.username or "")
+        if u is None:
+            console.print(f"[red]no user {args.username!r}[/]")
+            return 2
+        try:
+            pin = acc.reset_pin(u.id)
+        except AccountError as e:
+            console.print(f"[red]{e}[/]")
+            return 2
+        console.print(f"{u.username}: new one-time PIN [bold]{pin}[/] (must be changed at next login)")
+        return 0
+    finally:
+        ctx.close()
+
+
+ACTIONS = {"status": status, "run": run, "init": init, "users": users, "roster": roster, "reset-pin": reset_pin}

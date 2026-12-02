@@ -587,10 +587,11 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - **Done:** `autopwn/server/` contains the app factory (`create_app`), `ServerSettings` (env `AUTOPWN_SERVER_*`, signing key generated as `secret.key` with mode 600), and `/api/health` (DB and schema check), `/api/version`, `/api/docs` and `/api/openapi.json`. Alembic revision 0002 adds the server tables (users, lab_members, sessions, lockouts, approvals, events, alerts, llm_usage), verified on PostgreSQL 16. `autopwnai server status|run`; the `server` extra adds FastAPI, uvicorn, Celery, redis, argon2-cffi and PyJWT. 4 tests.
 - [ ] **T6.2 Workers** (Must · M)
   - Celery + Redis run the stage jobs. Only the workers run scanners.
-- [ ] **T6.3 Accounts** (Must · M)
+- [x] **T6.3 Accounts** (Must · M)
   - **Supervisor:** username + password (argon2id).
   - **Student:** username + PIN (argon2id). At least 6 digits; weak PINs are refused (`123456`, repeats, sequences).
   - **Enrolment:** roster CSV import → one-time PINs, which must be changed at first login. The supervisor can reset a PIN.
+  - **Done:** `server/security.py` hashes passwords and PINs with argon2id (64 MiB, t=3, p=4) and checks unknown users at the same cost. PIN rules: 6–12 ASCII digits, refusing repeated digits, sequences (wrapping too), short repeated patterns, fewer than 3 different digits and a common-PIN list; passwords need 12+ characters. `server/accounts.py` creates, looks up and checks users (with rehash on login), sets/changes PINs (old PIN required, the same PIN refused), resets to a one-time PIN, enables/disables users and imports a roster CSV with one-time PINs. CLI: `autopwnai server init | users | roster --file | reset-pin --username`. The API endpoints come with T6.6. 21 tests.
 - [ ] **T6.4 Labs** (Must · M)
   - Lab ID generation; per lab: scope + Rules of Engagement + time window + rate profile + asset criticality + exposure.
   - Membership (supervisor adds students); open/closed status.
