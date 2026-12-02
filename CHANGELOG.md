@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **Security:** fixed a scope-gate bypass where a wider CIDR target (e.g.
+  `10.0.0.0/8` against a `/24` scope) was checked as its network address only.
+  The rules now are:
+  - a range target must be fully covered by the in-scope entries;
+  - it must not overlap any exclusion;
+  - it may cover at most 65,536 addresses;
+  - invalid CIDRs and nmap-style ranges (`1-50`, `*`) are refused.
+
+  Scope entries are validated in the scope dialog and in `run` / `mcp-serve`. An
+  invalid saved scope resumes with nothing in scope.
+- **Docs:** v2 team/lab platform design: architecture, roadmap, end-to-end
+  workflow, `tasks.md`, and new draw.io pages (system, 9-stage pipeline, lab login).
+
 ## 0.1.0
 
 First public release.

@@ -50,7 +50,9 @@ tool bundled, and connects to **any** LLM provider you choose.
   JS-aware crawler, a client-side audit, safe DOM-XSS proofs and `web_deep_scan`,
   the full web workflow in one call.
 - **Hard scope gate** — enforced in code for every tool: hosts, `*.wildcards`, CIDR,
-  out-of-scope exclusions, and an authorization ack for active testing.
+  out-of-scope exclusions, and an authorization ack for active testing. A range
+  target must lie fully inside the scope, avoid every exclusion, and cover at most
+  65,536 addresses.
 - **Verified findings only** — non-destructive proofs (reflection, boolean/time
   differential, protocol checks) filter false positives before anything is reported.
 - **Reports** — PDF, HTML, Markdown, JSON and **SARIF** (GitHub code scanning),
@@ -66,7 +68,24 @@ tool bundled, and connects to **any** LLM provider you choose.
 
 ## Status
 
-**v0.1 — production-ready engine.** The full methodology-driven agent is implemented and
+**v2 in progress — team / lab platform.** AutoPwn is being extended into a
+multi-user platform for university labs and security teams, following the
+supervisor's specification:
+- a **9-stage pipeline** (scope → discovery → enumeration → vulnerability scanning
+  → normalization → safe validation → risk → evidence → dashboard);
+- a **FastAPI team server** with PostgreSQL and Celery/Redis workers, where all
+  tools run;
+- a **supervisor** who sets scope and per-student permissions and monitors every
+  action;
+- **students who open labs with username + PIN**;
+- a **React dashboard**.
+
+See [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/WORKFLOW.md`](docs/WORKFLOW.md)
+and the full task list in [`tasks.md`](tasks.md).
+
+![AutoPwn AI v2 architecture](docs/diagrams/v2-system.png)
+
+**v0.1 — production-ready engine (solo mode).** The full methodology-driven agent is implemented and
 tested end-to-end: config/state foundation, the think→act→observe loop with a
 native + MCP tool harness, cross-domain recon, detection + **safe verification**
 (the false-positive filter), professional reporting, cross-run memory, a live
@@ -189,7 +208,10 @@ docker run --rm -e ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY autopwn \
 
 - [User guide](docs/USER_GUIDE.md) — install, provider setup, usage, safety.
 - [Architecture](docs/ARCHITECTURE.md) — identity, scope, agent flow, governance.
-- [Build plan](docs/ROADMAP.md) — phases and their status.
+- [Roadmap](docs/ROADMAP.md) — v1 history and the v2 phases.
+- [Workflow](docs/WORKFLOW.md) — v2 end to end: supervisor, student, server, pipeline.
+- [Tasks](tasks.md) — every agreed v2 task with ID, priority, size and status.
+- [Diagrams](docs/diagrams/AutoPwn-AI.drawio) — draw.io source (v1 + v2 pages) and PNG exports.
 - [Security policy](SECURITY.md) — reporting issues, responsible use, key handling.
 
 ## Previews

@@ -1,401 +1,508 @@
 # AutoPwn AI — Architecture & Design
 
-> **Purple-Team Vulnerability Discovery Agent**
-> Deep, professional, offensive-technique detection — framed for the defender.
-> Python-first · self-contained · CLI/TUI · provider-agnostic LLM.
+> **Purple-team vulnerability discovery platform for teams and university labs.**
+> Offensive techniques, safe validation, and results framed for the defender.
 
-This document is the single source of truth for the system design. It is the
-output of a full requirements pass; every decision below was explicitly agreed,
-and the "Deferred (v2)" notes record what we intentionally pushed to later.
+This document is the single source of truth for the system design.
+
+| Release | What it is |
+|---|---|
+| **v1** (done) | A solo, chat-driven agent in the terminal. |
+| **v2** (in progress) | A **team/lab platform**, built from the doctor's specification ([`Automated pentest instractor tasks.md`](../Automated%20pentest%20instractor%20tasks.md)). |
+
+Sections marked **(v2, planned)** describe the target design; everything else exists today.
+
+- **Tasks:** [`tasks.md`](../tasks.md)
+- **Phases:** [`ROADMAP.md`](ROADMAP.md)
+- **End-to-end flow:** [`WORKFLOW.md`](WORKFLOW.md)
 
 ---
 
-## 1. Identity & Mission
+## 1. Identity & mission
 
 | | |
 |---|---|
-| **Type** | **Purple Team** — strongest-possible detection using offensive techniques, written up for the defender (detection + remediation guidance per finding). |
-| **Exploitation cap** | **Level 1 — Safe Verification only.** Confirms a vulnerability with a *non-destructive* proof (boolean/time-based, reflection, differential responses). **No** data exfiltration, **no** destructive exploitation. |
-| **Name / brand** | `autopwn ai` — gray `auto` + green `pwn ai`, pixel bug mark. |
-| **Users** | universities · small companies · individual purple-teamers. |
-| **Domains** | **Web** apps/sites · **Networking** (incl. local/LAN) · **Servers/Infra** · **Android** apps. Primary focus: web, networking, server security. |
-| **Interface** | **conversational** — you talk to the agent in natural language (chat); it understands intent, plans, and acts. No command syntax to learn. |
-| **Non-negotiable** | authorized targets only; the tool protects client data, never leaks it. |
-
-The Safe-Verification stage is also the **false-positive filter**: a finding is
-only reported *after* it is safely verified. This is how we reconcile the two
-eval goals (high coverage **and** low hallucination).
+| **Type** | **Purple team.** Strong detection using offensive techniques, written up for the defender (evidence, detection guidance, remediation). |
+| **Exploitation cap** | **Safe validation only.** Non-destructive checks: response, configuration and protocol checks, boolean/time differentials, reflection. **No** exploitation, privilege escalation, lateral movement, data exfiltration or DoS. |
+| **Users** | **v2:** a supervisor (the doctor) and students in a lab; small security teams. **v1:** individual purple-teamers. |
+| **Domains** | Networks (incl. LAN) · servers/infrastructure · web apps & APIs · Android apps. |
+| **Interfaces** | React dashboard (supervisor, web only; students too) · TUI and CLI (students) · conversational AI agent · MCP. |
+| **Non-negotiable** | Authorized targets only, enforced in code; every action traceable to a person; client data never leaks. |
 
 ---
 
-## 1.5 Target Domains & Coverage
+## 2. Decision record
 
-AutoPwn works across four domains; one agent, domain-specific tools + playbooks.
+### v2 decisions (agreed for the team platform)
 
-| Domain | Scope | v1 depth |
-|--------|-------|----------|
-| 🌐 **Web** *(primary)* | sites & web apps, APIs | OWASP WSTG / Top-10: SQLi, XSS, SSRF, IDOR, auth, access control, misconfig… |
-| 🖧 **Networking** *(primary, incl. local/LAN)* | hosts, ports, services on a range/CIDR | host discovery, service/version enum, weak/exposed services, known-CVE surfacing |
-| 🖥️ **Servers / Infra** *(primary)* | the server behind a target | misconfig, exposed panels/services, outdated software, TLS/headers |
-| 📱 **Android apps** | an `.apk` + its backend | static analysis (secrets, insecure storage, exported components, weak crypto) + its API testing. *Deeper dynamic/instrumented analysis → later.* |
+| # | Area | Decision |
+|---|---|---|
+| D1 | Architecture | **A 9-stage modular pipeline is the backbone, with the AI agent on top.** Stages have typed inputs and outputs and run in a fixed, testable order. The agent drives them as tools, chooses validations, and explains and reports. |
+| D2 | Stack | **Server:** FastAPI · PostgreSQL · Celery + Redis · Docker. **Dashboard:** React. **Solo mode:** SQLite. |
+| D3 | Deployment | One **team server**. Scanners, browser, vulnerability data and LLM keys live on the server/workers only. Clients are thin. |
+| D4 | Roles | Supervisor · student · viewer. |
+| D5 | Login | The client finds the server automatically on the LAN (mDNS) and pins its TLS certificate on first use. At every launch: pick a lab → **username + PIN**. |
+| D6 | PINs | One **per student**. It opens only the labs the student is a member of. Never stored on the client. 5 wrong attempts → 15-minute lock and a supervisor alert. |
+| D7 | Supervisor login | Username + password (argon2id). |
+| D8 | Truth | The server is the single source of truth. Every action is tagged with user, lab, session and IP, and audited. No offline actions. |
+| D9 | Validation | Confirmed / Unconfirmed / Inconclusive. Selected validations need supervisor approval. |
+| D10 | Risk | Risk = CVSS × asset criticality × exposure (§8). |
+| D11 | Licenses | No GPL code imported (Scapy, python-gvm). They run as separate programs or are reimplemented. ARTEX (AGPL) is used for ideas only. |
+| D12 | OpenVAS | **Required.** Greenbone Community runs as a standard compose service, driven over GMP with `safe_checks` enforced. |
+| D13 | Interfaces | **Supervisor screens are web only** (React dashboard). The TUI/CLI is the student client. |
+| D14 | Threat intelligence | A database of malicious IPs, domains, URLs and certificates that the pipeline matches against and the agent queries. The LLM is not trained on it. Matching is passive only (§9a). |
+| D15 | Data leaving the server | None by default. External lookup services are opt-in per lab, for public indicators only. |
 
-All domains obey the same rules: authorized scope, safe (non-destructive)
-verification, redaction, and defender-framed findings. The tool harness bundles
-**powerful, best-in-class tools** per domain (see Tech Stack §8 and ROADMAP P2–P3).
+### v1 decisions (still valid)
 
-## 2. Decision Record (the 11 branches)
-
-| # | Branch | Decision | Deferred → v2 |
-|---|--------|----------|---------------|
-| 1 | Identity | Purple, safe-verification (L1) | full exploitation (never, by design) |
-| 2 | Scope / Authz | **Soft scope** via Scope Prompt + full trust + signed acknowledgement log | hard allowlist gate at tool layer |
-| 3 | Autonomy | Two modes: **Autonomous** & **Human-in-the-loop** | fine-grained gate points |
-| 4 | Runtime | **Self-contained container**, all tools bundled; **CLI/TUI**; Linux-first | Windows/Mac host |
-| 5 | Architecture | **Single agent**, hybrid, **methodology-driven planner** | orchestrator + sub-agents |
-| 6 | Tool Harness | **Native + MCP** hybrid, Skills/playbooks, full lifecycle incl. report tools, Chrome MCP, authenticated scanning | — |
-| — | Data Governance | **Redaction** — secret *values* never leave the machine; LLM sees placeholders, harness injects locally at execution | — |
-| 7 | Memory | **Externalized state + retrieval**, per-phase compaction, **per-target memory** persists across runs | — |
-| 8 | LLM | **Single model** (v1), tool-calling mandatory, **provider-agnostic** abstraction | model routing |
-| 9 | Reporting | **PDF + JSON + Markdown**, **CVSS + priority**, defender-framed findings, pluggable styles | HTML/SARIF |
-| 10 | Evaluation | automated scored benchmark + human expert review; target ~99% detection, very low FP, high depth | — |
-| 11 | Boundaries | legal ack + behavior in system prompt + **non-destruction by toolset curation** | — |
+- Safe verification is also the false-positive filter.
+- Hard scope gate in code.
+- Autonomous and human-in-the-loop modes.
+- Native + MCP tool harness.
+- Secrets redacted before anything reaches the LLM.
+- Externalized state with per-target memory.
+- Provider-agnostic LLM through LiteLLM.
+- Non-destruction guaranteed by curating the toolset.
+- Reports in PDF/HTML/JSON/MD/SARIF.
 
 ---
 
-## 3. High-Level Architecture
+## 3. System architecture (v2, planned)
+
+![v2 system architecture](diagrams/v2-system.png)
+
+The same structure as a Mermaid diagram (rendered on GitHub):
 
 ```mermaid
-flowchart TB
-    subgraph UI["CLI / TUI  (Rich / Textual)"]
-        HOME[Home] --- SES[Session: conversation · tool lines · status bar · prompt]
+flowchart LR
+    subgraph Clients
+        WEB[React dashboard<br/>supervisor · student]
+        TUI[TUI / CLI<br/>student]
     end
 
-    subgraph CORE["Agent Runtime  (single agent)"]
-        SP[System Prompt + Scope Prompt]
-        PL[Planner — methodology-driven]
-        LOOP[Agent Loop: Think → Act → Observe]
-        SK[Skills / Playbooks]
-        SP --> LOOP
-        PL --> LOOP
-        SK --> LOOP
+    subgraph Server["Team server (docker compose)"]
+        API[FastAPI<br/>auth · RBAC · labs · scope · reports]
+        POL[Policy at dispatch<br/>identity → permission → RoE window → scope → rate]
+        ORCH[Orchestrator<br/>stage jobs · resume · partial results]
+        AG[AI agent service<br/>pipeline stages as tools]
+        GW[LLM gateway<br/>keys · budgets · failover]
+        BUS[Event bus<br/>Redis pub/sub → WebSocket, seq numbers]
+        AUD[Audit log<br/>hash-chained, actor-tagged]
+        MDNS[mDNS announce<br/>_autopwn._tcp + TLS]
     end
 
-    subgraph GOV["Data Governance"]
-        RED[Redaction / Tokenization layer]
-        SEC[(Local secret vault)]
-        RED --- SEC
+    subgraph Workers["Celery workers (tools installed here)"]
+        AD[Scanner adapters<br/>nmap · nuclei · httpx · katana · ffuf · NSE · CVE matcher · OpenVAS · threat-intel]
+        BR[Headless Chromium]
+        VAL[Safe validators]
     end
 
-    subgraph LLML["LLM Abstraction  ·  LiteLLM (provider-agnostic)"]
-        AD[LLMProvider adapter → LiteLLM: Claude · GPT · Gemini · Bedrock · Ollama/local]
+    subgraph Data
+        PG[(PostgreSQL)]
+        RD[(Redis queue)]
+        EV[(Evidence store<br/>files + SHA-256)]
+        VDB[(Offline NVD · KEV · EPSS)]
+        TI[(Threat-intel indicators<br/>feeds + allowlist)]
     end
 
-    subgraph TOOLS["Tool Harness  (native + MCP)"]
-        RECON[recon: httpx, subfinder, amass, nmap]
-        WEB[web: nuclei, ffuf, sqli/xss probes]
-        BROW[browser MCP: Chrome/CDP, authed session]
-        NET[network: nmap scripts, svc enum]
-        VER[safe verification]
-        REP[report tools: PDF/JSON/MD]
-    end
+    LLM[(LLM provider<br/>or local model)]
+    TGT[Authorized targets<br/>cyber range]
 
-    subgraph STATE["Externalized State"]
-        FDB[(Findings store)]
-        ART[(Artifacts)]
-        PTM[(Per-target memory)]
-        KB[(Knowledge base)]
-    end
-
-    UI <--> CORE
-    LOOP -->|placeholders only| RED --> AD
-    AD -->|tool_call| RED -->|real values, local| TOOLS
-    TOOLS --> STATE
-    STATE -->|retrieval / compacted summary| LOOP
-    REP --> OUT[/PDF · JSON · Markdown/]
+    WEB & TUI -- HTTPS + WebSocket --> API
+    API --> POL --> ORCH --> RD --> AD & VAL & BR
+    AG --> POL
+    AG <--> GW <--> LLM
+    AD & VAL & BR --> TGT
+    AD & VAL --> EV
+    AD --> VDB
+    AD --> TI
+    ORCH & API --> PG
+    POL --> AUD --> PG
+    ORCH --> BUS --> API
 ```
 
-**Key invariant:** everything the LLM sees is routed through the Redaction
-layer. Real secret values live only in the local vault and are re-injected by
-the harness at the moment a tool actually executes — on our machine.
+**Key invariants:**
+1. **Every action goes through policy at dispatch,** whether it comes from a human click, the AI agent or a scheduled retest. The AI has no path around it.
+2. **Only workers touch targets.** Clients never run scanners.
+3. **The LLM sees placeholders, never secrets** (§10).
+4. **Each stage saves its output as soon as it finishes,** so a failure never loses earlier results.
+
+**Solo mode** keeps working: `autopwnai` starts an embedded local server with SQLite and an in-process job runner. It is the same API and the same code path.
 
 ---
 
-## 4. The Agent Flow (methodology-driven)
+## 4. The 9-stage pipeline (v2, planned)
 
-```
-            ┌─────────────────────────────────────────────────────────┐
-            │                    AGENT LOOP (single)                   │
-            │                                                          │
- target ──▶ │  1. DEEP RECON ───▶ 2. PLANNING ───▶ 3. DETECTION ──┐    │
-            │   understand        pick OWASP/PTES   methodology    │    │
-            │   stack, arch,      build pipeline,   loop, free     │    │
-            │   attack surface    choose tools      within phase   │    │
-            │                                            │         │    │
-            │        ┌───────────── 4. SAFE VERIFY ◀─────┘         │    │
-            │        │   non-destructive proof  (FP filter)        │    │
-            │        ▼                                             │    │
-            │   5. REPORTING ◀── loop until target coverage done ──┘    │
-            └─────────────────────────────────────────────────────────┘
+See also the diagram [`diagrams/v2-pipeline.png`](diagrams/v2-pipeline.png).
+
+```mermaid
+flowchart TD
+    S1[1 · Authorization & scope] -->|approved target list + scan config| S2[2 · Asset discovery]
+    S2 -->|live hosts| S3[3 · Port & service enumeration]
+    S3 -->|ports · services · versions · CPE| S4[4 · Vulnerability scanning]
+    S4 -->|raw findings| S5[5 · Normalization & dedup]
+    S5 -->|unique findings| S6[6 · Safe validation]
+    S6 -->|Confirmed / Unconfirmed / Inconclusive| S7[7 · Risk assessment]
+    S7 -->|ranked findings| S8[8 · Evidence organization]
+    S8 -->|evidence + risk records| S9[9 · Dashboard & reporting]
 ```
 
-- **Understand before plan:** recon runs first and builds a complete picture;
-  only then does the planner choose a methodology and toolchain.
-- **Termination = coverage, not step count.** ⚠️ Open design task: define a
-  concrete *coverage-complete* signal so the loop cannot run forever
-  (checklist-of-surface coverage + no-new-findings plateau + optional budget).
-- Autonomous mode runs the whole flow; HITL mode pauses at phase boundaries
-  and before any state-touching action for approval.
+| # | Stage | Algorithms / techniques | Tools | Module (planned) | Reuses |
+|---|---|---|---|---|---|
+| 1 | Authorization & scope | CIDR validation, allowlist matching, rule-based access control | `ipaddress`, FastAPI | `pipeline/stages/scope.py`, `server/policy.py` | `govern/scope.py` |
+| 2 | Asset discovery | ICMP echo, ARP, TCP probing, CIDR iteration | nmap `-sn`, Python fallback | `pipeline/stages/discovery.py` | — |
+| 3 | Port & service enumeration | TCP connect, SYN, fingerprinting, banners | nmap XML, connect-scan fallback | `pipeline/stages/enumeration.py` | `recon/network.py` |
+| 4 | Vulnerability scanning | Signatures, CVE/CPE matching, version checks, config checks, **threat-intel matching** | nuclei, offline NVD + KEV + EPSS, NSE `safe`, OpenVAS, threat-intel adapter (§9a) | `pipeline/stages/vulnscan.py`, `adapters/*` | `recon/scanners.py`, `detect/server.py` |
+| 5 | Normalization & dedup | Rule-based mapping, SHA-256 fingerprint, CVE/CPE correlation | Python, PostgreSQL | `pipeline/stages/normalize.py` | `detect/pipeline.py` |
+| 6 | Safe validation | Response / configuration verification, rule-based validators | nuclei safe templates, Python checks | `pipeline/stages/validate.py` | `detect/verify.py` |
+| 7 | Risk assessment | CVSS, weighted risk, rule-based priority | CVSS v3.1 (v4.0 optional) | `pipeline/stages/risk.py` | `detect/signatures.py` |
+| 8 | Evidence | SHA-256, UTC timestamps, structured records | `hashlib`, JSON | `pipeline/stages/evidence.py` | `govern/audit.py` |
+| 9 | Dashboard & reporting | Aggregation, filtering, sorting, severity classes | React, FastAPI, Pandas, PDF | `web/`, `report/` | `report/*` |
+
+**Stage contract:**
+- `Stage.run(input, ctx) → output`. The inputs and outputs are typed models (§7) that match the doctor's §3 exactly.
+- **Adapter contract** (doctor's rule B2): `ScannerAdapter` provides `name`, `capabilities`, `available()`, `build_argv(job)`, `parse(raw)`, `timeout`, `rate_flags(profile)`. Adding a scanner means adding one adapter.
 
 ---
 
-## 5. Findings Schema (lives in the state store, drives the report)
+## 5. The AI agent layer
+
+The v1 agent (think → act → observe, with a methodology planner) stays. In v2 it works **on top of** the pipeline:
+
+| The agent… | through |
+|---|---|
+| starts and monitors scans | `start_scan`, `scan_status` |
+| reads results | `list_assets`, `list_findings` (filters), `risk_summary` |
+| chooses what to validate and how | `propose_validation` → supervisor approval → `run_validation` |
+| goes deeper on web targets | the existing browser and web tools (`web_deep_scan`, DevTools tools) |
+| writes the narrative | executive summary and per-finding explanations in the reports |
+
+**Agent phases and the doctor's stages:**
+
+| Agent phase | Stages |
+|---|---|
+| recon | 1–3 |
+| detection | 4–5 |
+| verify | 6 |
+| report | 7–9 |
+
+**Hardening (Phase 1):**
+- tool output is framed as untrusted data between per-message nonce markers;
+- tool arguments are validated against their schemas;
+- a loop detector stops repeated identical calls;
+- model failover;
+- a rate governor;
+- the tool set is offered as a core set plus `load_tools(category)`.
+
+---
+
+## 6. Identity, labs & access control (v2, planned)
+
+### Roles
+| Role | Signs in with | Can |
+|---|---|---|
+| Supervisor | username + password, **web dashboard only** | create labs and accounts, import rosters, set scope / RoE / permissions, approve validations, monitor, pause or stop sessions, sign off findings, export reports |
+| Student | **username + PIN**, per lab, at every launch | open the labs they belong to, run what their permissions allow, use the AI, see their own scans and findings |
+| Viewer | username + password | read-only dashboards and reports |
+
+### Login and lab access
+
+![v2 lab login](diagrams/v2-lab-login.png)
+
+```
+autopwn → mDNS finds server → TLS fingerprint pinned (first use) → lab list
+        → pick lab → username + PIN → lab-scoped token → workspace (live events)
+```
+
+**PINs:**
+- stored hashed with argon2id;
+- at least 6 digits; weak ones are refused;
+- one-time PIN from roster import, which must be changed at first login;
+- the supervisor can reset it.
+
+**Lockout:** 5 failures (per user, per lab) → locked for 15 minutes + an alert to the supervisor.
+
+**Tokens:**
+- a 15-minute access token + a refresh token, held in memory only;
+- the screen locks after 15 minutes idle;
+- if the server's fingerprint changes, the client refuses to connect **before** sending any credential.
+
+### Per-student permissions
+| Permission | Values |
+|---|---|
+| discovery | allowed / denied |
+| port scan | allowed / denied |
+| vuln scan | allowed / denied |
+| validation | off / **needs approval** / allowed |
+| report export | allowed / denied |
+| MCP servers · model choice | allowed / denied |
+| token budget | number |
+| scope slice | a subset of the lab's scope |
+
+### Policy at dispatch
+Checked in this order before every job or tool call; the first failure refuses it, and the refusal is audited:
+1. valid token → user, lab, session
+2. permission for this action
+3. lab open and inside the Rules of Engagement time window
+4. **scope:** every target inside (lab scope ∩ student slice); ranges fully covered and not overlapping exclusions; at most 65,536 addresses per target
+5. rate profile and budget
+
+---
+
+## 7. Data model (v2, planned)
+
+```mermaid
+erDiagram
+    USER ||--o{ MEMBERSHIP : has
+    LAB ||--o{ MEMBERSHIP : has
+    LAB ||--o{ SCAN : runs
+    USER ||--o{ SCAN : starts
+    SCAN ||--o{ STAGE_RUN : has
+    LAB ||--o{ ASSET : contains
+    ASSET ||--o{ SERVICE : exposes
+    SCAN ||--o{ RAW_FINDING : produces
+    FINDING ||--o{ FINDING_SOURCE : "merged from"
+    RAW_FINDING ||--|| FINDING_SOURCE : is
+    ASSET ||--o{ FINDING : affected
+    FINDING ||--o{ EVIDENCE : "proved by"
+    FINDING ||--o| VALIDATION : has
+    FINDING ||--o| RISK : has
+    LAB ||--o{ AUDIT_EVENT : records
+```
+
+**Finding v2:**
 
 ```jsonc
 {
-  "id": "APW-001",
-  "title": "SQL Injection in 'cat' parameter",
-  "type": { "owasp": "A03:2021-Injection", "cwe": "CWE-89" },
-  "target": { "url": "/listproducts.php", "param": "cat", "host": "testphp.vulnweb.com" },
-  "severity": { "cvss_score": 9.8, "cvss_vector": "CVSS:3.1/AV:N/AC:L/...", "rating": "critical" },
-  "evidence": { "request": "...", "response": "...", "screenshot": "art/apw-001.png", "steps": ["..."] },
-  "safe_poc": "boolean+time-based differential; no data extracted",
-  "detection_guidance": "WAF rule / log signature the blue team can deploy",   // 🔵 purple value
-  "remediation": "parameterised queries; input validation",                     // 🔵 purple value
-  "confidence": 0.98,
-  "status": "verified"            // verified | suspected
+  "id": "F-12",
+  "fingerprint": "sha256:9c1e…",          // asset | port | CVE or class | path | param
+  "title": "MySQL 5.5.62 — known vulnerable version",
+  "asset": { "ip": "10.10.0.20", "port": 3306, "service": "mysql", "cpe": "cpe:/a:mysql:mysql:5.5.62" },
+  "type": { "cve": ["CVE-2020-…"], "cwe": "CWE-…", "class": "outdated_software" },
+  "sources": ["cve-matcher", "nuclei"],    // every scanner that found it
+  "status": "confirmed",                   // detected | confirmed | unconfirmed | inconclusive
+  "validation": { "check": "mysql-handshake", "recipe": {…}, "approved_by": "supervisor", "at": "…" },
+  "severity": { "cvss_score": 7.5, "cvss_vector": "CVSS:3.1/…", "kev": false, "epss": 0.12 },
+  "risk": { "score": 5.25, "band": "medium", "criticality": "high", "exposure": "internal" },
+  "evidence": ["E-341", "E-342"],
+  "detection_guidance": "…",              // 🔵 purple
+  "remediation": "…",                     // 🔵 purple
+  "remediation_status": "open"            // open | in_progress | fixed | reopened
 }
 ```
 
-The two 🔵 fields are what make this **purple**, not just a scanner.
+---
+
+## 8. Risk model (v2, planned)
+
+`Risk = CVSS base × asset criticality × exposure`, giving a 0–10 score.
+
+As the doctor's specification notes, this is a project-specific prioritization model, not an official CVSS formula.
+
+| Factor | Scale |
+|---|---|
+| Asset criticality (set per asset by the supervisor) | Low **0.4** · Medium **0.7** · High **1.0** |
+| Exposure | Isolated **0.4** · Internal **0.7** · Internet-facing **1.0** |
+| Bands | Critical ≥ 9.0 · High 7.0–8.9 · Medium 4.0–6.9 · Low < 4.0 |
+| Rules | A KEV-listed (known exploited) issue moves up one band · **Active communication with a known C2 = Critical**, and other findings on that host move up one band · Unconfirmed and Inconclusive findings are ranked but flagged |
 
 ---
 
-## 6. Data Governance (secret handling)
+## 9a. Threat intelligence (v2, planned)
+
+The doctor's dataset of IPs and domains linked to malicious websites and communications.
 
 ```
- browser/tool captures cookie/token/PII
+feeds (abuse.ch URLhaus · ThreatFox · Feodo · SSLBL, OpenPhish, PhishTank, Spamhaus DROP,
+       FireHOL level1, ET compromised, Tor exits) + supervisor custom feeds (CSV · STIX 2.1 · MISP)
+   │  scheduled download (or offline import) · SHA-256 of every snapshot kept
+   ▼
+normalize (lowercase · punycode · un-defang hxxp/[.] · drop private/reserved · merge sources)
+   ▼
+indicator store (PostgreSQL) ──▶ matcher on workers (domain + parents · IP/CIDR prefix tree · URL · cert/JA3)
+                                     ▲ allowlist last (Tranco · CDN/cloud ranges · supervisor)
+   matched against:  Stage 1 targets · Stage 2–3 IPs, reverse DNS, certificates ·
+                     Stage 4 DNS records, links, browser network capture (scripts, iframes, XHR, WebSocket) ·
+                     lab traffic: Zeek conn/dns, Suricata eve.json, firewall logs, pcap
+   ▼
+finding class `ioc_match` → passive confirmation → risk rules → evidence (record + feed snapshot hash)
+```
+
+**Indicator fields:**
+- value + type: IP, CIDR, domain, URL, SHA-256, JA3, certificate SHA-1;
+- category: C2 · malware distribution · phishing · botnet · scanner · spam · Tor exit · sinkhole;
+- malware family, source, confidence;
+- first/last seen, expiry, TLP, reference.
+
+**Validation is passive:**
+- **Confirmed:** seen in the lab's traffic, or listed by 2+ sources, or by one current high-confidence source.
+- **Inconclusive:** stale or single-source.
+
+**Rules:**
+- **Never contact an indicator.** Listed infrastructure is out of scope, and the browser checks every redirect hop.
+- **No lab data goes to outside lookup services** (VirusTotal, AbuseIPDB, OTX) unless the supervisor enables them for a lab, and then never private IPs.
+- **Feeds are third-party text,** so they reach the LLM inside the untrusted-output envelope.
+- **Licenses:** each feed's license or terms are recorded; several are free for non-commercial or academic use only.
+
+**What the agent does with it:**
+- tools: `intel_lookup`, `intel_matches`, `intel_feed_status`;
+- explains each match and writes defender actions: block rules, a DNS sinkhole entry, a suggested Suricata rule.
+
+**Research extra (optional):** an explainable classifier for domains never seen before.
+- Trained on Tranco vs URLhaus / OpenPhish; evaluated on ISCX-URL2016.
+- Its results are always Inconclusive until something else confirms them.
+
+---
+
+## 9. Evidence & audit
+
+**Evidence (v2, planned):**
+- Captured **during** scanning and validation: raw scanner output, request/response pairs, screenshots.
+- Each record holds: SHA-256, UTC timestamp, source scanner, stage, asset and finding.
+- Each evidence hash is appended to the audit chain.
+- `autopwnai evidence verify` recomputes every hash.
+
+**Audit (exists; v2 extends it):**
+- A hash-chained log of every action: scope changes, tool calls, approvals, logins, lab opens, lockouts, findings, reports.
+- **v2 adds** the actor (user / rule / model / system), lab, session and IP, and stores the log centrally in PostgreSQL.
+
+---
+
+## 10. Data governance (secret handling)
+
+```
+ tool/browser captures cookie / token / password
         │
         ▼
- ┌──────────────┐    store real value     ┌───────────────────┐
- │  Redaction   │ ──────────────────────▶ │ local secret vault│  (encrypted at rest)
- │   layer      │                          └───────────────────┘
- │              │    emit {{SESSION_COOKIE}} placeholder
- │              │ ─────────────────────────────▶  LLM context (external API)
+ ┌──────────────┐  real value   ┌──────────────────────┐
+ │  Redaction   │ ────────────▶ │ secret vault          │  (encrypted at rest)
+ │   layer      │               └──────────────────────┘
+ │              │  «secret:…» placeholder ─────────────▶ LLM context
  └──────────────┘
-        ▲   at tool-execution time, swap placeholder → real value (LOCAL ONLY)
-        └───────────────────────────────────────────────────────────────────
+        ▲  the placeholder is swapped for the real value only when a tool runs, on the server
 ```
 
-- The external LLM **never** receives raw secrets — only references.
-- Privacy-sensitive users can plug a **local model**; then even placeholders
-  stay on-box. Two layers of protection.
+- The LLM never receives raw secrets.
+- In v2 the vault and the provider keys live on the server only. Clients hold no secrets.
+- A local model keeps even the placeholders on-box.
 
 ---
 
-## 7. Memory & Context Management ("the beast")
+## 11. Memory & context
 
-- **Externalized state + retrieval:** raw tool output → stores, **not** the
-  context window. Context holds a compact working summary + a findings index.
-- **Short-term memory (`Conversation`):** one system message (prompt + rolling
-  working summary) followed by verbatim turns. The budget is computed in real
-  tokens for the active model: `(window − reply reserve − system) × 0.85`,
-  capped at 150k. When it is exceeded, at the start of a user turn, the oldest
-  turns are folded into the summary (LLM-written, deterministic fallback); tool
-  calls and their results are never split. History is also compacted at phase
-  boundaries when it is past half the budget.
-- **Long-term memory (`TargetMemory`):** encrypted per-target facts, finding
-  history (new / fixed / reopened) and one episode summary per session. A brief
-  of it is injected into the system prompt every turn.
-- **Sessions:** the conversation and state are saved after every turn and can
-  be resumed (`/sessions`).
-- **Transcript:** independently of compaction, `runs/<id>/transcript.jsonl`
-  records every question, narration, tool call/result, verified finding and
-  answer (from the redacting event logger). `/export` and `autopwnai export`
-  render it to Markdown or HTML (`autopwn/transcript.py`).
-- **Retrieval tools:** the agent queries details on demand instead of carrying
-  everything.
-- **Per-target memory** persists across runs → re-scanning the same target is
-  smarter each time.
-- **Knowledge base:** signatures, techniques, lessons from past findings.
+- **Short-term (`Conversation`):** one system message (prompt + rolling working summary), then the turns verbatim.
+  - The budget is in real tokens per model: `(window − reply reserve − system) × 0.85`, capped at 150k.
+  - The oldest turns are folded into the summary. Tool calls and their results are never split.
+- **Long-term (`TargetMemory`):** encrypted per-target facts, finding history (new / fixed / reopened) and episode summaries. A brief of it is injected into the prompt every turn.
+- **Transcript and sessions:** a full event transcript; sessions can be resumed and exported.
+- **v2:** the pipeline's database becomes the shared memory. The agent retrieves assets and findings on demand instead of carrying them in context.
 
 ---
 
-## 8. Tech Stack (Python-first)
+## 12. LLM integration
 
-| Layer | Choice |
-|-------|--------|
-| Language | Python 3.12+ |
-| TUI | Rich + Textual |
-| LLM abstraction | a thin `LLMProvider` adapter over **LiteLLM** (one OpenAI-style API to 100+ providers — Anthropic/OpenAI/Gemini/Bedrock/Azure + local via Ollama/vLLM — with tool-calling, streaming, cost tracking) + MCP SDK |
-| Browser | Playwright / CDP + Browser MCP |
-| Security tools | nmap, httpx, nuclei, subfinder/amass, ffuf, sqlmap (safe mode), nikto … (bundled) |
-| State | SQLite/Postgres (findings) + files (artifacts); encryption at rest |
-| Reporting | Jinja2 + WeasyPrint (PDF) + JSON/Markdown |
-| Packaging | Docker (Linux base) |
-| Eval | pytest harness over benchmark targets (Juice Shop, DVWA, WebGoat, bWAPP, custom VMs) |
+`LLMProvider` is a thin adapter over **LiteLLM**: one API to 100+ providers and local models, tool calling normalized across them, and streaming and cost tracking. It sits behind our own types, so the library can be swapped.
 
-### 8.1 LLM Integration Layer — the engine that connects every provider
-
-**Decision: [LiteLLM](https://github.com/BerriAI/litellm), wrapped behind our own thin `LLMProvider` adapter.**
-
-Chosen after a web-research pass as the **strongest, most battle-tested** option
-for a provider-agnostic agent:
-
-- **One API → 100+ providers** in OpenAI format — Anthropic, OpenAI, Gemini/Vertex,
-  Bedrock, Azure, Mistral, Groq… and **local models** via Ollama / vLLM.
-- **Tool-calling normalized across providers** — we define a tool once; LiteLLM
-  translates it to each provider's format and returns unified `tool_calls`.
-  (Our tool-calling-mandatory rule is enforced with `supports_function_calling(model)`
-  at startup — a model that can't do tools is refused.)
-- **Streaming + token/cost tracking**, embeddable as a Python SDK (no server needed).
-- **BYO key:** the user sets provider + key; switching provider = change the model
-  string. Privacy-sensitive users point it at a **local** model.
-
-**Why wrapped behind our own `LLMProvider`:** so we are never locked in. If we
-later prefer [any-llm](https://github.com/mozilla-ai/any-llm) (lighter, official-SDK
-based) or direct SDKs, we swap the implementation, not the agent. OpenRouter can be
-supported as *one* provider inside this layer for teams who want a hosted gateway;
-LangChain/LlamaIndex are intentionally **not** used — we build our own agent loop.
-
-```
-agent loop ──(tools defined once)──▶ LLMProvider ──▶ LiteLLM ──▶ any provider / local
-            ◀──(unified tool_calls)──                         (OpenAI-format in/out)
-```
+**v2** puts it behind the server's **LLM gateway**, which adds:
+- keys held on the server;
+- per-student and per-lab budgets;
+- an ordered failover list.
 
 ---
 
-## 9. Evaluation
+## 13. Tech stack
 
-- **Automated, scored** (regression suite): known-vuln targets with a
-  ground-truth list → Detection Rate, **False Positives** (the key metric),
-  False Negatives, time, cost, depth.
-- **Human expert review** (rubric): report quality, depth, purple-framing.
-- **Success bar:** ~99% detection coverage · very low hallucination · high scan
-  depth · time reasonable (secondary) · cost not a constraint.
+| Layer | v1 (now) | v2 (planned) |
+|---|---|---|
+| Language | Python 3.12+ | same |
+| API | — (MCP server only) | **FastAPI** |
+| Database | SQLite | **PostgreSQL** (SQLAlchemy + Alembic); SQLite in solo mode |
+| Jobs | in-process | **Celery + Redis** |
+| Dashboard | — | **React + TypeScript** (Vite), Pandas for aggregates |
+| Terminal UI | Textual + Rich | same, as an API client |
+| LLM | LiteLLM | LiteLLM behind the LLM gateway |
+| Browser | Playwright (Chromium) | same, on the workers |
+| Scanners | nmap, nuclei, httpx, subfinder, katana, dnsx, naabu, ffuf, gau | + nmap NSE `safe`, offline NVD/KEV/EPSS, **OpenVAS** (Greenbone containers, GMP, safe checks) |
+| Crypto | `cryptography`, SHA-256 | + argon2id (passwords/PINs), TLS with certificate pinning |
+| Reports | Jinja2 + WeasyPrint | same + dashboard exports |
+| Packaging | install.sh, Docker image | **docker compose** (api, worker, postgres, redis, web, openvas; `lab` profile). Server minimum about 4 CPU / 8 GB RAM / 40 GB disk |
 
 ---
 
-## 10. Repository Layout
+## 14. Repository layout
 
 ```
 AutoPwn AI/
+├── tasks.md                 # every v2 task (IDs, priority, size, status)
 ├── autopwn/
-│   ├── cli.py              # `autopwnai`: app (default) · run · doctor · providers · connect · models · eval
-│   ├── engine.py           # EngineSession — the ONE place the engine is assembled (CLI + app)
-│   ├── settings.py         # per-user settings + encrypted provider-key store
-│   ├── transcript.py       # full chat log + text/Markdown/HTML export
-│   ├── onboarding.py       # first-run scan: usable providers, installed scanners, install hints
-│   ├── config.py           # layered config (defaults → toml → app settings → env)
-│   ├── core/               # run context, structured logger, SQLite state, findings model
-│   │   ├── context.py      # RunContext: run dir, logger, store
-│   │   ├── logging.py      # hash-safe event log (events.jsonl) + redaction
-│   │   ├── store.py        # SQLite: runs/targets/findings/artifacts/memory
-│   │   └── findings.py     # Finding dataclass (schema §5)
-│   ├── llm/                # provider-agnostic LLM adapter over LiteLLM
-│   │   ├── provider.py     # Message/ToolSpec/ToolCall types + tool-calling gate
-│   │   ├── catalog.py      # providers + live tool-capable model lists
-│   │   ├── tokens.py       # per-model token counting + context window size
-│   │   └── keycheck.py     # verify a key with the provider before saving it (no tokens spent)
-│   ├── mcp/                # Model Context Protocol
-│   │   ├── config.py       # server config (stdio / streamable HTTP / SSE)
-│   │   ├── client.py       # one connection on its own event loop; reconnect
-│   │   ├── bridge.py       # MCP tools → ToolRegistry (server__tool)
-│   │   ├── presets.py      # ready-made servers (fetch, filesystem, git, …)
-│   │   ├── server.py       # `autopwnai mcp-serve`: AutoPwn's own tools over MCP
-│   │   └── manager.py      # connect / disconnect / status for a session
-│   ├── agent/              # the brain
-│   │   ├── loop.py         # think → act → observe + budget guard
-│   │   ├── tools.py        # native tool harness (registry + dispatch)
-│   │   ├── planner.py      # phase state machine + methodology
-│   │   ├── conversation.py # short-term memory: token budget + rolling summary
-│   │   ├── modes.py        # autonomous / HITL + approval gate
-│   │   ├── prompts.py      # system + scope + playbook assembly
-│   │   └── builtins.py     # control tools (advance_phase/finish/…)
-│   ├── govern/             # data governance + security
-│   │   ├── scope.py        # hard scope gate: hosts / *.wildcards / CIDR / URLs + authorization
-│   │   ├── vault.py        # local secret vault (encrypted, tokenize/inject)
-│   │   ├── redaction.py    # pattern redaction (defense in depth)
-│   │   └── audit.py        # hash-chained audit log + authorization ack
-│   ├── browser/            # real headless browser for the agent
-│   │   ├── engine.py       # Playwright on its own thread; DevTools-style capture; scope per hop
-│   │   ├── tools.py        # browser_* tools: one per DevTools tab + crawl, audit, DOM XSS, login
-│   │   ├── checks.py       # passive client-side checks (headers, CSP, CORS, storage, libs, secrets)
-│   │   └── workflow.py     # web_deep_scan: the full web methodology in one call
-│   ├── recon/              # cross-domain recon (web/network/server/mobile)
-│   │   ├── runner.py       # safe subprocess runner (allowlist, argv-only)
-│   │   ├── scanners.py     # agent tools over httpx/subfinder/dnsx/gau/katana/ffuf/nuclei
-│   │   ├── installer.py    # `autopwnai tools`: official releases, SHA-256 verified, no root
-│   │   └── target_model.py # per-host attack-surface picture
-│   ├── detect/             # detection + safe verification
-│   │   ├── signatures.py   # VULN_CLASSES (CVSS table) + signatures
-│   │   ├── verify.py       # safe-verification engine (the FP filter)
-│   │   ├── pipeline.py     # dedup → CVSS → suspected→verified
-│   │   └── coverage.py     # "coverage-complete" signal
-│   ├── report/             # JSON/Markdown/HTML/PDF, technical/executive styles
-│   ├── memory/             # long-term: target facts, finding history, episodes, brief
-│   ├── eval/               # benchmark harness + metrics + graders
-│   ├── playbooks/          # per-domain methodology (Markdown)
-│   ├── tui/                # the terminal app (Textual)
-│   │   ├── app.py          # app shell: engine events, HITL bridge, Ctrl+P / Ctrl+X, sessions
-│   │   ├── main.py         # home + session view, prompt, `/` completion, status bar
-│   │   ├── messages.py     # conversation widgets (user, narration, tool line, finding…)
-│   │   ├── dialogs.py      # searchable pickers: model · provider · MCP · scope · report · …
-│   │   ├── setup.py        # first-run setup wizard (also `autopwnai setup` / `/setup`)
-│   │   ├── commands.py     # the /command table (shared by `/`, Ctrl+P and Ctrl+X)
-│   │   └── app.tcss        # brand palette styles
-│   └── ui/                 # brand: theme · pixel-logo banner
-├── tools/preview.py        # renders docs/preview/*.svg|png
-├── benchmarks/             # eval ground-truth catalogue (local + external targets)
-├── install.sh              # one-line installer (uv tool, isolated, no root)
-├── .github/workflows/      # CI: lint + tests on 3.12–3.14, installer smoke test
-├── Dockerfile              # self-contained image (bundles the scanners)
-├── docs/                   # ARCHITECTURE · ROADMAP · USER_GUIDE · preview/
-└── pyproject.toml
+│   ├── cli.py               # `autopwnai`: app · run · doctor · providers · tools · mcp-serve · eval · export
+│   ├── engine.py            # EngineSession: the one place the engine is assembled
+│   ├── core/                # run context, logger, store, findings model
+│   ├── llm/                 # LiteLLM adapter, catalog, tokens, key checks
+│   ├── mcp/                 # MCP client + server
+│   ├── agent/               # loop, tools, planner, conversation, modes, prompts, builtins
+│   ├── govern/              # scope gate, vault, redaction, audit
+│   ├── browser/             # Playwright engine, DevTools tools, web_deep_scan
+│   ├── recon/               # runner (allowlist), scanners, installer, network, target model
+│   ├── detect/              # signatures, verify, pipeline, coverage
+│   ├── report/              # JSON/MD/HTML/PDF/SARIF renderers
+│   ├── memory/ eval/ playbooks/ tui/ ui/
+│   │
+│   ├── models/              # (v2) typed domain models: lab, asset, service, finding v2, evidence, risk
+│   ├── pipeline/            # (v2) base.py (Stage), orchestrator.py, stages/{scope,discovery,enumeration,
+│   │                        #      vulnscan,normalize,validate,risk,evidence}.py
+│   ├── adapters/            # (v2) base.py (ScannerAdapter), nmap, nuclei, naabu, httpx, katana, ffuf,
+│   │                        #      subfinder, dnsx, gau, nse, cve_matcher, openvas
+│   ├── vulndb/              # (v2) offline NVD / KEV / EPSS mirror + updater
+│   ├── intel/               # (v2) threat-intel feeds, normalizer, store, matcher, traffic-log ingest
+│   ├── server/              # (v2) FastAPI app, auth, rbac, labs, policy, events, llm_gateway, mdns, tls
+│   ├── worker/              # (v2) Celery app + stage tasks
+│   └── client/              # (v2) API client, server discovery, certificate pinning
+├── web/                     # (v2) React dashboard
+├── deploy/                  # (v2) docker-compose.yml, api/worker images, lab/ (cyber range)
+├── tests/ benchmarks/ tools/ docs/
+├── install.sh  Dockerfile  pyproject.toml
+└── .github/workflows/       # CI: lint + tests (3.12–3.14), installer smoke test, release
 ```
 
-### 10.1 Runtime structure (how a session is assembled)
+### Runtime today (v1)
 
 ```
 autopwnai ──▶ tui.AutoPwnApp ──┐                      ┌──▶ LLMProvider ─▶ LiteLLM ─▶ any provider
-autopwnai run ─────────────────┴──▶ EngineSession ────┼──▶ ToolRegistry: native recon/detect/report/memory + MCP
-                                     (engine.py)      ├──▶ Vault · Redactor · AuditLog (governance)
+autopwnai run ─────────────────┴──▶ EngineSession ────┼──▶ ToolRegistry: native tools + MCP
+                                     (engine.py)      ├──▶ ScopeGuard · Vault · Redactor · AuditLog
                                                       ├──▶ FindingsPipeline · SafeVerifier · Coverage
                                                       └──▶ TargetMemory · KnowledgeBase · Conversation
 ```
 
-- **One assembly point.** `EngineSession` builds every component once; the app
-  and the one-shot CLI both use it, so there is a single wiring to test.
-- **Threading.** A chat turn (`EngineSession.chat`) blocks for the whole turn and
-  runs in a worker thread. The SQLite stores and the event log are lock-guarded
-  and usable across threads. Engine events reach the UI through log *sinks* →
-  `post_message` (thread-safe); approvals block the agent thread on a UI modal.
-- **Per-turn budget.** Step/token/time guards reset on every message, so a long
-  conversation never starves later requests; session totals are kept separately.
-- **Provider resolution.** Model id → provider (catalog) → key from the encrypted
-  local store, else the provider's environment variable; local runtimes need none.
-  The startup gate rejects models the catalog *knows* cannot call tools and
-  allows unknown ones with a warning.
-- **Scope gate.** `ToolRegistry.dispatch` asks the `ScopeGuard` before any tool
-  marked `scoped` runs: every target argument must match an in-scope entry and no
-  out-of-scope entry; tools marked `active` also need the authorization ack. The
-  model cannot talk its way past it — it is code, not prompt.
-- **Scanners.** Binaries resolve from AutoPwn's bin dir, then `~/go/bin`, then
-  `PATH` (the Python `httpx` CLI is ignored). Each scanner tool runs rate-limited
-  and time-boxed through the allowlisted runner; nuclei excludes intrusive tags and
-  its matches enter the findings pipeline as suspected findings.
-- **MCP.** Each server runs on its own event-loop thread; its whole session lives
-  in one task (anyio requirement), stderr goes to `runs/<id>/mcp-<name>.log`,
-  tool names are provider-safe (`server__tool`), and untrusted servers' tools
-  require approval. stdio, streamable HTTP and SSE transports are supported; a
-  dropped connection is re-established once per call.
+- **Scope gate:** `ToolRegistry.dispatch` asks `ScopeGuard` before any scoped tool runs.
+  - Hosts, wildcards and URLs must match an in-scope entry and no exclusion.
+  - **A CIDR target must be fully covered by the scope, must not overlap an exclusion, and may cover at most 65,536 addresses.** nmap-style ranges are refused.
+  - Active tools also need the authorization acknowledgement.
+- **Scanners** run through an allowlisted, argv-only runner with time limits. nuclei excludes intrusive tags.
+- **MCP:** each server runs on its own event-loop thread; untrusted servers' tools need approval.
 
 ---
 
-## 11. Roadmap
+## 15. The doctor's boundary rules → enforcement
 
-- **v0.1 (now):** brand + TUI template, architecture, findings model, project skeleton.
-- **v0.2:** agent loop + LLM adapter + recon tools + externalized state.
-- **v0.3:** web detection + safe verification + findings pipeline.
-- **v0.4:** reporting (PDF/JSON/MD) + benchmark harness.
-- **v1.0:** full methodology coverage, per-target memory, eval at target bar.
-- **v2 (deferred):** hard scope gate · multi-agent · model routing · HTML/SARIF.
+| Rule | Enforced by |
+|---|---|
+| Reject targets outside the approved scope | `ScopeGuard` (range-aware) + policy at dispatch + a re-check in every worker |
+| B1 Configurable timeouts and rate limits | Profile timeouts per adapter; rate governor (token bucket, 429/503 backoff); scanner rate flags |
+| B2 Separate scanner adapters | `ScannerAdapter` interface |
+| B3 Normalize before presenting | Stage 5; the dashboard and reports read only normalized findings |
+| B4 Detected ≠ validated | Finding status (`detected` vs Confirmed/Unconfirmed/Inconclusive); shown separately |
+| B5 Evidence + traceable source | Evidence records (SHA-256) + `sources[]` on every finding |
+| B6 No lost results on scanner failure | Per-stage persistence, retry with backoff, `partial` stage status, resume |
+| B7 Isolated cyber range | `deploy/lab` Docker network of vulnerable machines + a simulated C2 beacon host; evaluation runs only there |
+
+---
+
+## 16. Evaluation
+
+- **v1:** a benchmark harness with ground truth. 100% detection and 0 false positives on the planted server-side target; 8 of 8 client-side issues on the planted single-page app.
+- **v2:**
+  - **Per-stage metrics on the cyber range:** host discovery recall, port/service accuracy, detection rate, false positives, dedup ratio, validation accuracy, time per stage.
+  - **One automated test per boundary rule.**
+  - **The demo scenario** for the doctor.

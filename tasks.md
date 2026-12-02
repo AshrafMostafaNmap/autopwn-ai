@@ -1,0 +1,444 @@
+# AutoPwn AI v2 — Tasks
+
+Every task we agreed on for v2, the team/lab platform built from the doctor's
+specification ([`Automated pentest instractor tasks.md`](Automated%20pentest%20instractor%20tasks.md)).
+
+- **Phases and goals:** [`docs/ROADMAP.md`](docs/ROADMAP.md)
+- **Design:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- **End-to-end flow:** [`docs/WORKFLOW.md`](docs/WORKFLOW.md)
+
+**Legend:**
+- `[x]` done · `[~]` in progress · `[ ]` to do
+- **S / M / L** = small / medium / large
+- **Must** = needed for the doctor's specification · **Should** = strong improvement · **Could** = later
+- **Stage n** = the doctor's pipeline stage · **B n** = the doctor's boundary rule n (listed at the end)
+
+---
+
+## Decisions already taken
+
+| # | Decision |
+|---|---|
+| D1 | **Architecture:** a modular 9-stage pipeline is the backbone. The AI agent sits on top: every stage is also a tool, and the agent chooses validations, explains results and writes the reports. |
+| D2 | **Tech stack:** the doctor's suggested stack: Python + FastAPI, PostgreSQL, Celery + Redis, React, Docker. SQLite stays for solo/offline mode. |
+| D3 | **Deployment:** one team server; the scanners, browser and vulnerability data are installed **on the server/workers only**. Clients are thin. |
+| D4 | **Roles:** supervisor (the doctor), student, viewer. |
+| D5 | **Login:** the client finds the server on the LAN by itself (mDNS) and pins the server's TLS certificate on first use. At **every launch** the student picks a lab and opens it with **username + personal PIN**. |
+| D6 | **PINs:** one per student, not one shared per lab. A PIN opens only the labs the supervisor added that student to. It is never stored on the client. 5 wrong attempts → 15-minute lock and a supervisor alert. |
+| D7 | **Supervisor login:** username + password (argon2id). |
+| D8 | **Source of truth:** the server. Every action is tagged with user, lab, session and IP, and audited. No actions while offline. |
+| D9 | **Validation statuses:** Confirmed / Unconfirmed / Inconclusive. Only safe, non-destructive checks; selected validations need supervisor approval. |
+| D10 | **Risk model:** Risk = CVSS × asset criticality × exposure (normalized, documented scales) → Critical / High / Medium / Low. |
+| D11 | **Licenses:** no GPL code imported into AutoPwn (Scapy, python-gvm). These run as separate programs (nmap, gvm-cli) or are reimplemented. ARTEX (AGPL) is used for ideas only. |
+| D12 | **Out of scope:** exploitation beyond safe validation, privilege escalation, lateral movement. |
+| D13 | **OpenVAS is required.** Greenbone runs as a standard compose service, with safe checks enforced. |
+| D14 | **Supervisor screens are web only** (React dashboard). The TUI/CLI is the student client. |
+| D15 | **Threat intelligence:** IPs, domains and URLs linked to malicious sites and communications form a threat-intelligence database. The pipeline matches against it and the agent queries it; the LLM is not trained on it. Matching is passive only: AutoPwn never contacts a listed indicator. |
+| D16 | **No lab data leaves the server by default.** External lookup services stay off unless the supervisor enables them for a lab. |
+
+**Open questions:**
+- demo date/deadline;
+- the doctor's confirmation of the threat-intelligence goals (a + b, with c as a research extra);
+- whether the lab can provide traffic (mirror port or Zeek/Suricata logs);
+- whether the server may download feeds from the internet.
+
+---
+
+## Phase 1 — Safety & tool-calling hardening
+
+Works in today's solo mode and doesn't depend on the server.
+
+- [x] **T1.1 Scope range checks** (Must · S · Stage 1 · doctor priority 1)
+  - **Rules:** a CIDR target must be fully inside the scope (adjacent ranges merged) and must not overlap any exclusion. Maximum 65,536 addresses per target.
+  - **Refused:** invalid CIDRs and nmap-style ranges (`1-50`, `*`).
+  - **Where entries are validated:** `set_scope`, the TUI scope dialog, and the `run` / `mcp-serve` CLI commands.
+  - **Resume:** an invalid saved scope starts the session with nothing in scope.
+  - **Status:** done (branch `fix/scope-cidr-ranges`, 30 tests).
+- [ ] **T1.2 Rate governor** (Must · M · B1)
+  - Profiles `quiet` (2 req/s), `balanced` (5), `aggressive` (20), as a per-host token bucket with jitter.
+  - Back off on 429/503, honouring `Retry-After`.
+  - Applied to every httpx client (`detect/web.py`, `detect/verify.py`, `recon/web.py`) and the browser route handler.
+  - Passed to the scanners: nuclei `-rl`, katana `-rl`, ffuf `-rate`, naabu `-rate`, nmap `--max-rate`.
+  - `rate_limit_rps` is finally enforced.
+- [ ] **T1.3 Timeouts everywhere** (Must · S · B1)
+  - Per-stage and per-adapter timeouts set by the profile.
+  - A test checks that every adapter declares one.
+- [ ] **T1.4 Untrusted-output envelope** (Must · S)
+  - Tool results are framed between markers carrying a nonce that changes per result.
+  - Any marker text inside the data is neutralized.
+  - A rule in the prompt says framed text is data, never instructions.
+  - Oversized output is cut and stored as an artifact the model can be pointed to.
+- [ ] **T1.5 Argument validation** (Should · S)
+  - Tool arguments are checked against the tool's JSON schema before dispatch.
+  - Malformed JSON (`_raw`) returns a clear error so the model can retry, instead of running the handler with missing arguments.
+- [ ] **T1.6 Loop detector** (Should · S)
+  - Same tool + same arguments + same result N times → a corrective note is added.
+  - If it continues, the turn is stopped.
+- [ ] **T1.7 Model failover** (Should · S)
+  - An ordered fallback list of models (LiteLLM `fallbacks`), used on rate limits and provider errors.
+- [ ] **T1.8 Tool visibility fix** (Should · M)
+  - A core tool set is always offered, plus `load_tools(category)`.
+  - Browser exploration tools are available in detection.
+  - `web_deep_scan` is available in recon/planning.
+- [ ] **T1.9 Parallel read-only calls** (Could · S)
+  - Independent read-only tool calls run concurrently; results are kept in the original order.
+- [ ] **T1.10 One result shape** (Could · S)
+  - Every tool returns: summary, data, evidence references, suggested next steps.
+
+## Phase 2 — Core data model & stage contracts
+
+- [ ] **T2.1 Domain models** (Must · M)
+  - Lab, ScopeSpec + RulesOfEngagement, Asset, Service (port, protocol, name, product, version, CPE, banner), RawFinding (scanner-native + source), Finding v2, Evidence, RiskAssessment, Scan, StageRun.
+- [ ] **T2.2 Finding status v2** (Must · S · B4)
+  - Detected → Confirmed | Unconfirmed | Inconclusive.
+  - Migrate the old `suspected` / `verified` values.
+  - Reports always show detected and validated findings separately.
+- [ ] **T2.3 Stage interface** (Must · M · B6)
+  - `Stage.run(input, ctx) -> output`, with typed input/output exactly as in the doctor's §3, plus a stage registry.
+  - Each stage saves its output as soon as it finishes.
+- [ ] **T2.4 Scanner adapter interface** (Must · M · B2)
+  - Each adapter provides: `name`, `capabilities`, `available()`, `build_argv(job)`, `parse(raw)`, `timeout`, `rate_flags(profile)`.
+  - Adding a scanner = adding one adapter.
+  - Port the existing wrappers (nmap, naabu, httpx, nuclei, katana, ffuf, subfinder, dnsx, gau) to it.
+- [ ] **T2.5 Storage schema v2** (Must · M)
+  - SQLAlchemy models + Alembic migrations.
+  - SQLite in solo mode, PostgreSQL on the server.
+  - Tables: labs, scans, stage_runs, assets, services, raw_findings, findings, finding_sources, evidence, audit.
+- [ ] **T2.6 Port existing engine to v2 models** (Must · M)
+  - FindingsPipeline, SafeVerifier, the report renderers and TargetMemory move over with no regressions; all existing tests stay green.
+
+## Phase 3 — Pipeline stages 1–4 (collection)
+
+- [ ] **T3.1 Stage 1: Authorization & scope** (Must · M)
+  - **Input:** targets, ranges, domains, Rules of Engagement: time window, schedule, allowed techniques, rate profile, asset criticality, and the SHA-256 of the authorization document.
+  - **Output:** the approved target list (exclusions removed) + the scan configuration.
+- [ ] **T3.2 Stage 2: Asset discovery** (Must · M · doctor priority 2)
+  - `nmap -sn`: ICMP echo/timestamp, TCP SYN/ACK probes, ARP on the local network.
+  - Pure-Python fallback: walk the CIDR with `ipaddress`, TCP connect probes, ICMP through `ping`.
+  - Every address is scope-checked before it is probed.
+  - **Output:** live hosts.
+- [ ] **T3.3 Stage 3: Port & service enumeration** (Must · M · doctor priorities 3–4)
+  - Parse nmap XML (`-oX -`) instead of text output.
+  - Connect or SYN scan (SYN when raw sockets are permitted).
+  - Honour the port list / top-N (fixes `ports` being ignored when nmap is installed).
+  - Service fingerprint, banner and **CPE**; batches of hosts; optional UDP top ports.
+- [ ] **T3.4 Stage 4a: Signature-based detection** (Must · S · doctor priority 5)
+  - nuclei adapter run on the discovered HTTP services plus its network templates.
+  - Intrusive tags stay excluded.
+- [ ] **T3.5 Stage 4b: CVE matching** (Must · L)
+  - Offline mirror of the NVD 2.0 data; CPE match with real version-range comparison.
+  - **CISA KEV** and **EPSS** enrichment.
+  - Version-only matches stay `detected`, because distributions backport fixes.
+  - `autopwnai data update` refreshes the mirror.
+- [ ] **T3.6 Stage 4c: Configuration checks** (Must · M)
+  - nmap NSE scripts in the `safe` category: TLS ciphers, SMB signing, SSH algorithms, HTTP headers…
+  - Plus the existing TLS/header checks.
+- [ ] **T3.7 Stage 4d: OpenVAS adapter** (Must · L)
+  - Greenbone Community Edition runs in its own containers and is driven over GMP through `gvm-cli` or our own client. No GPL import.
+  - **Scans:** target = the Stage 3 hosts with their open-port list; `safe_checks=yes` is enforced; DoS and brute-force NVT families are excluded; `max_hosts` / `max_checks` follow the rate profile.
+  - **Results:** the XML report is parsed and its results go through Stage 5.
+  - **Data mapping:** NVT OID, CVE, CVSS and QoD (quality of detection) are kept on the finding.
+  - **Feeds:** a feed-sync status check; scans are refused until the feed is ready, with a clear message.
+  - **Health:** if OpenVAS is down, the stage is marked `partial` and the other adapters still count (B6).
+  - **Tests:** a recorded GMP fixture, so CI doesn't need Greenbone.
+- [ ] **T3.8 Cyber range v0** (Must · M · B7)
+  - An isolated Docker network with 3–4 intentionally vulnerable machines for development and tests.
+
+## Phase 4 — Stages 5–8 (analysis & evidence)
+
+- [ ] **T4.1 Stage 5: Normalization & deduplication** (Must · M · doctor priority 6 · B3)
+  - All raw findings → Finding v2.
+  - **SHA-256 fingerprint** over asset | port | CVE or class | path | param. It is left empty when any part is ambiguous, so unrelated findings never merge.
+  - Findings from different scanners are merged into one record that lists every source.
+  - CVE/CPE correlation.
+  - Fixes nuclei findings being lost on resume.
+- [ ] **T4.2 Stage 6: Safe validation** (Must · L · doctor priority 7)
+  - Rule-based validators per vulnerability class: response verification, configuration verification, nuclei safe templates, custom Python checks.
+  - Every result is Confirmed / Unconfirmed / Inconclusive.
+  - The validation recipe is stored so it can be replayed.
+  - Hook for the "needs supervisor approval" permission.
+- [ ] **T4.3 Stage 7: Risk assessment** (Must · M · doctor priority 8)
+  - CVSS v3.1 base score (v4.0 optional).
+  - Risk = CVSS × criticality × exposure, normalized to 0–10, with documented scales.
+  - Rule: a KEV-listed issue moves up one band.
+  - Bands Critical / High / Medium / Low; ranked list.
+- [ ] **T4.4 Stage 8: Evidence** (Must · M · doctor priority 9 · B5)
+  - Evidence is captured during scanning and validation. Each record: SHA-256, UTC timestamp, source scanner, stage, asset, finding.
+  - Evidence hashes are chained into the audit log.
+  - `autopwnai evidence verify` checks integrity.
+- [ ] **T4.5 Retest** (Should · M)
+  - Replays the stored validation recipe → Still vulnerable / Fixed / Cannot confirm.
+  - Updates the remediation status.
+- [ ] **T4.6 Reports v2** (Must · M · Stage 9)
+  - Detected and validated findings shown separately; risk ranking; evidence index with hashes; scanner sources; per-asset view.
+  - Technical + executive styles; PDF / HTML / JSON / MD / SARIF.
+
+## Phase TI — Threat intelligence (after Phase 4)
+
+The doctor asked for a dataset of IPs and domains linked to malicious websites and communications.
+- **Approach:** it is used as a **threat-intelligence database** that the pipeline matches against and the agent can query. **The LLM is not trained on it.**
+- **Goals:**
+  - (a) match the lab's assets and web content against known-bad feeds;
+  - (b) analyse the lab's own network traffic;
+  - (c) optionally, an ML model for domains never seen before.
+- **Dependencies:**
+  - TI.1–TI.4 need the Phase 2 models and the Phase 4 stages.
+  - TI.7 needs the Phase 8 dashboard.
+  - TI.5 can start with local log files, then gain server upload in Phase 6.
+
+- [ ] **TI.1 Indicator model & store** (Must · M)
+  - **Indicator types:** IPv4/IPv6, CIDR, domain, URL, SHA-256, JA3, TLS certificate SHA-1.
+  - **Fields on each indicator:**
+    - category: c2, malware distribution, phishing, botnet, scanner/attacker, spam, Tor exit, sinkhole;
+    - malware family, source, confidence 0–100;
+    - first seen, last seen, expiry, TLP, reference.
+  - **Normalization:** lowercase; punycode for international domain names; undo defanging (`hxxp`, `[.]`); URL → host + path.
+  - **Cleaning:** private and reserved addresses in feeds are dropped; duplicates merged, keeping every source.
+  - **Allowlist:** Tranco top sites, CDN and cloud ranges, supervisor additions.
+  - **Expiry:** per feed, roughly 30–90 days.
+- [ ] **TI.2 Feed connectors & updates** (Must · M)
+  - **Feeds:**
+    - abuse.ch: URLhaus, ThreatFox, Feodo Tracker, SSLBL;
+    - OpenPhish community; PhishTank (account needed);
+    - Spamhaus DROP; FireHOL level1; Emerging Threats compromised IPs;
+    - Tor exit list; Tranco (allowlist).
+  - **Updates:** scheduled, with ETag / If-Modified-Since; the SHA-256 of every feed snapshot is kept as evidence.
+  - **Feed health:** age, entry count, last error.
+  - **Offline import** for servers without internet access.
+  - **Licenses:** each feed's license and terms are recorded, and the source is shown on every match.
+- [ ] **TI.3 Matcher** (Must · M)
+  - Exact domain + parent-domain match.
+  - IP/CIDR prefix tree.
+  - URL match, plus certificate and JA3 hash match.
+  - In memory on the workers; reloaded after each feed update.
+  - Allowlist applied last.
+  - Target speed: about 100k lookups/second.
+- [ ] **TI.4 Pipeline integration** (Must · M)
+  - **Stage 1:** warns the supervisor if an in-scope target is itself listed.
+  - **Stages 2–3:** check discovered IPs, reverse DNS and TLS certificates.
+  - **Stage 4e, new threat-intel adapter**, checks:
+    - DNS records (MX/NS/CNAME/SPF includes);
+    - page links;
+    - scripts, iframes, XHR and WebSocket destinations from the browser's network capture (skimmers, cryptojackers, malicious redirects).
+  - **Stage 5:** new finding class `ioc_match` with fingerprint `asset │ indicator │ category`.
+  - **Stage 6, passive confirmation only:**
+    - Confirmed if seen in traffic, or listed by 2+ sources, or by 1 high-confidence source that is still current;
+    - Inconclusive if stale or single-source.
+  - **Stage 7 rules:** active C2 communication = Critical; other findings on that host move up one band.
+  - **Stage 8:** evidence = the matching record or log line + the feed snapshot hash.
+- [ ] **TI.5 Communications ingest** (Must · L)
+  - Lab traffic as Zeek `conn.log` / `dns.log`, Suricata `eve.json`, firewall logs, or pcap (Zeek/tshark run on the worker).
+  - Supplied by upload, or from a lab tap / mirror port.
+  - Destination IPs, DNS queries, TLS SNI and JA3 are matched against the indicators.
+  - **Output:** "host X contacted indicator Y (category, source) N times between t1 and t2".
+  - Scope: only traffic from the lab's own hosts is analysed.
+- [ ] **TI.6 Agent tools & playbook** (Must · S)
+  - Tools: `intel_lookup(value)`, `intel_matches(asset)`, `intel_feed_status`.
+  - Feed text reaches the model through the untrusted-output envelope (T1.4).
+  - **The agent writes defender actions:** firewall block rules, a DNS sinkhole entry, a suggested Suricata rule.
+- [ ] **TI.7 Dashboard & lookup policy** (Must · M)
+  - A "Threat intel" panel: matches per host, category, source, first/last seen; a feed health page.
+  - **External lookups** (VirusTotal / AbuseIPDB / OTX) are **off by default**, because they would send lab data outside.
+    - The supervisor can enable them per lab, for public indicators only, never private IPs.
+- [ ] **TI.8 Custom feeds** (Should · S)
+  - The supervisor uploads indicators (CSV / STIX 2.1 / MISP) for exercises; they are scoped to one lab.
+- [ ] **TI.9 Cyber-range beacon simulation** (Must · S · B7)
+  - A lab host runs a harmless script that beacons to a fake C2 domain inside the lab, and a local feed lists that domain.
+  - This is the ground truth for TI.4 / TI.5 and for the demo. No real malware.
+- [ ] **TI.10 ML classifier for unknown domains** (Could · M)
+  - An explainable model (e.g. gradient boosting on domain features: length, entropy, n-grams, TLD).
+  - Trained on Tranco (benign) vs URLhaus / OpenPhish (malicious); evaluated on ISCX-URL2016.
+  - Its results are always Inconclusive until something else confirms them.
+
+**Optional research datasets** (for TI.5 / TI.10 evaluation): CTU-13 (botnet captures), CIC-IDS2017/2018, UNSW-NB15, ISCX-URL2016.
+
+## Phase 5 — Orchestrator, service boundary & AI agent
+
+- [ ] **T5.1 Orchestrator** (Must · M · B6)
+  - Runs the stages in order as jobs (in-process executor in solo mode), with status per stage.
+  - Resumes from the last unfinished stage.
+  - A failing adapter is retried with backoff and then marked `partial`; the results of other adapters are kept.
+- [ ] **T5.2 Service boundary** (Must · M)
+  - The engine sits behind a command/event API, and the TUI uses only that API.
+  - Solo mode runs an embedded local server, so the same code path runs everywhere.
+- [ ] **T5.3 Pipeline tools for the agent** (Must · M)
+  - `start_scan`, `scan_status`, `list_assets`, `list_findings` (with filters), `propose_validation`, `run_validation`, `risk_summary`.
+  - All of them go through the same permission and scope checks as a human click.
+- [ ] **T5.4 Network methodology** (Must · S)
+  - A planner methodology + playbook that follows stages 1–9.
+- [ ] **T5.5 AI-assisted validation and narrative** (Should · M)
+  - The agent proposes which detected findings to validate and how, then writes the executive summary.
+
+## Phase 6 — Team server (FastAPI)
+
+- [ ] **T6.1 API skeleton** (Must · M)
+  - FastAPI, settings, health endpoint, OpenAPI, SQLAlchemy on PostgreSQL, Alembic.
+- [ ] **T6.2 Workers** (Must · M)
+  - Celery + Redis run the stage jobs. Only the workers run scanners.
+- [ ] **T6.3 Accounts** (Must · M)
+  - **Supervisor:** username + password (argon2id).
+  - **Student:** username + PIN (argon2id). At least 6 digits; weak PINs are refused (`123456`, repeats, sequences).
+  - **Enrolment:** roster CSV import → one-time PINs, which must be changed at first login. The supervisor can reset a PIN.
+- [ ] **T6.4 Labs** (Must · M)
+  - Lab ID generation; per lab: scope + Rules of Engagement + time window + rate profile + asset criticality + exposure.
+  - Membership (supervisor adds students); open/closed status.
+  - A lab opens only with username + PIN of a member.
+- [ ] **T6.5 Lockout & login rate limit** (Must · S)
+  - 5 failed attempts → 15-minute lock, counted per user per lab, and a supervisor alert.
+  - The login endpoint is rate-limited.
+- [ ] **T6.6 Sessions & tokens** (Must · M)
+  - Short-lived access token + refresh token, bound to the client session.
+  - Logout, and an idle timeout of 15 minutes.
+  - Every request is tagged with user, lab, session and IP.
+- [ ] **T6.7 Per-student permissions** (Must · M)
+  - discovery · port scan · vuln scan · validation (off / needs approval / allowed) · report export · MCP · model choice · token budget.
+  - The student's scope slice ⊆ the lab's scope.
+- [ ] **T6.8 Policy at dispatch** (Must · M)
+  - Server-side check before every job or tool call: identity → permissions → time window → scope (`ScopeGuard` fed by lab scope ∩ student slice) → rate profile.
+- [ ] **T6.9 Audit v2** (Must · M)
+  - Actor (user / rule / model / system), lab, session, IP, action, result.
+  - Hash-chained and stored centrally; exportable.
+  - Repeated scope violations raise an alert.
+- [ ] **T6.10 Live events** (Must · M)
+  - Redis pub/sub → WebSocket.
+  - Sequence numbers per lab, and resync from a given sequence number after a disconnect.
+- [ ] **T6.11 Approval routing** (Must · S)
+  - Requests needing approval go to the supervisor's inbox; the decision records who made it.
+- [ ] **T6.12 LLM gateway** (Must · M)
+  - Provider keys live on the server only.
+  - Per-student and per-lab token budgets; cost accounting.
+- [ ] **T6.13 Discovery & TLS** (Must · S)
+  - The server announces itself over mDNS as `_autopwn._tcp`.
+  - It generates its TLS certificate and shows the fingerprint.
+
+## Phase 7 — Clients (TUI & CLI)
+
+- [ ] **T7.1 Server discovery** (Must · S)
+  - Listen for mDNS for about 2 seconds; pick the server automatically when only one is found; manual address as a fallback.
+- [ ] **T7.2 Certificate pinning** (Must · S)
+  - Confirm the fingerprint the first time.
+  - If it changes, refuse to connect and never send the PIN or password.
+- [ ] **T7.3 Lab list + lab login** (Must · M)
+  - List every active lab; labs the student isn't a member of are greyed out.
+  - Username + PIN at every launch; nothing secret is stored on the client.
+- [ ] **T7.4 Lab workspace** (Must · M)
+  - Chat, scans and findings, all through the API; tied to one lab.
+  - Offline → "actions paused". Idle → screen lock.
+- [ ] **T7.5 CLI** (Must · S)
+  - `autopwn login` and `autopwn run --lab <ID>`.
+  - Password and PIN are always prompted for, never passed as arguments.
+- ~~**T7.6 Supervisor TUI views**~~ — dropped: supervisor screens are web only (D14). If a supervisor account signs in from the TUI, it is told to use the dashboard.
+
+## Phase 8 — Dashboard (React) — Stage 9
+
+- [ ] **T8.1 App shell** (Must · M)
+  - React + TypeScript (Vite), login, routing by role.
+- [ ] **T8.2 Supervisor console** (Must · L)
+  - Labs, students/roster, permissions, live sessions (pause / stop / view transcript), approval inbox, audit viewer, scope alerts.
+- [ ] **T8.3 Findings views** (Must · M)
+  - Statistics; filter/sort by severity, asset and status.
+  - Finding detail with evidence and hashes; supervisor sign-off.
+- [ ] **T8.4 Remediation tracking** (Must · S)
+  - Open → In progress → Fixed / Reopened, plus a Retest button.
+- [ ] **T8.5 Reports & exports** (Must · S)
+  - Technical / executive PDF and HTML.
+  - Aggregates and CSV export with Pandas.
+- [ ] **T8.6 Student view** (Must · S)
+  - My labs, my scans, my findings.
+
+## Phase 9 — Deployment & setup
+
+- [ ] **T9.1 docker compose** (Must · M)
+  - Services: api, worker, postgres, redis, web, **openvas** (Greenbone Community containers).
+  - Optional profile: `lab`.
+  - Documented minimum for the server: about 4 CPU / 8 GB RAM / 40 GB disk, mostly for OpenVAS and its feeds.
+- [ ] **T9.2 Worker image** (Must · M)
+  - Every scanner + Chromium + the NVD/KEV/EPSS data.
+  - nmap with only the raw-socket capability, running as non-root.
+- [ ] **T9.3 Server install** (Must · S)
+  - `install.sh --server`: creates the supervisor account, generates TLS, prints the fingerprint.
+- [ ] **T9.4 Client install** (Must · S)
+  - `uv tool install autopwnai`. No scanners and no API keys on clients.
+- [ ] **T9.5 Scheduled updates** (Should · S)
+  - nuclei templates, the NVD / KEV / EPSS feeds, and the Greenbone feed sync.
+- [ ] **T9.6 Backup & restore** (Should · S)
+  - PostgreSQL + the evidence store.
+- [ ] **T9.7 CI** (Must · S)
+  - A compose-based integration test job; build and publish images on release.
+
+## Phase 10 — Evaluation & demo
+
+- [ ] **T10.1 Cyber range v1** (Must · M · B7)
+  - An isolated lab network with ground truth for each machine.
+- [ ] **T10.2 Stage metrics** (Must · M)
+  - Host discovery recall, port/service accuracy, detection rate, false positives, dedup ratio, validation accuracy, time per stage.
+- [ ] **T10.3 Boundary tests** (Must · S)
+  - One automated test per doctor rule (B1–B7).
+- [ ] **T10.4 Demo & guides** (Must · M)
+  - The demo scenario for the doctor.
+  - Supervisor guide, student guide, updated user guide.
+
+## Backlog (later)
+
+- Knowledge pack: WSTG / CWE / ATT&CK identifiers, regenerated from the official sources with attribution.
+- Skill packs (`SKILL.md` folders).
+- Notifications: webhook / Telegram / email.
+- `ask_operator` browser handoff (CAPTCHA / 2FA / SSO).
+- Side questions.
+- Session cost budget with automatic wrap-up.
+- Orchestrator + sub-agents.
+- Scheduled retests.
+
+---
+
+## Traceability
+
+**Doctor's 9 priority algorithms → tasks**
+
+| # | Algorithm | Tasks |
+|---|---|---|
+| 1 | CIDR and IP range validation | T1.1, T3.1 |
+| 2 | Host discovery | T3.2 |
+| 3 | TCP port scanning | T3.3 |
+| 4 | Service fingerprinting | T3.3 |
+| 5 | Signature-based detection | T3.4, T3.5, T3.6 |
+| 6 | Hash-based deduplication | T4.1 |
+| 7 | Rule-based validation | T4.2 |
+| 8 | CVSS + weighted risk scoring | T4.3 |
+| 9 | SHA-256 hashing | T4.4, T6.9 |
+
+**Doctor's boundary rules → tasks**
+
+| Rule | Tasks |
+|---|---|
+| Reject targets outside the approved scope | T1.1, T3.1, T6.8 |
+| B1 Configurable timeouts and rate limits | T1.2, T1.3 |
+| B2 Separate scanner adapters | T2.4 |
+| B3 Normalize before presenting | T4.1 |
+| B4 Detected ≠ validated | T2.2, T4.2, T4.6 |
+| B5 Evidence + traceable source for every finding | T4.4, T4.1 |
+| B6 Scanner failure loses no results | T2.3, T5.1 |
+| B7 Isolated cyber range for testing | T3.8, T10.1 |
+
+**Doctor's shared components → tasks**
+
+| Component | Tasks |
+|---|---|
+| Backend API | T6.1 |
+| Orchestration engine | T5.1 |
+| Task queue | T6.2 |
+| Central database | T2.5, T6.1 |
+| Evidence storage | T4.4 |
+| Authentication + RBAC | T6.3–T6.7 |
+| Audit logging | T6.9 |
+
+**Doctor's threat-intelligence request → tasks**
+
+| Need | Tasks |
+|---|---|
+| Dataset of suspicious IPs and domains | TI.1, TI.2, TI.8 |
+| Matching against the lab's assets and web content | TI.3, TI.4 |
+| Suspicious communications | TI.5, TI.9 |
+| The agent uses the data | TI.6 |
+| Visible to the supervisor | TI.7 |
+| Unknown suspicious domains (research) | TI.10 |
