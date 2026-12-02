@@ -167,13 +167,30 @@ Works in today's solo mode and doesn't depend on the server.
     - tools, prompt, playbooks, TUI and reports now use the new words;
     - 8 tests.
     - Separate detected/validated sections in reports are part of T4.6.
-- [ ] **T2.3 Stage interface** (Must · M · B6)
+- [x] **T2.3 Stage interface** (Must · M · B6)
   - `Stage.run(input, ctx) -> output`, with typed input/output exactly as in the doctor's §3, plus a stage registry.
   - Each stage saves its output as soon as it finishes.
-- [ ] **T2.4 Scanner adapter interface** (Must · M · B2)
+  - **Done:**
+    - `pipeline/base.py`: `Stage.execute(inputs, ctx)` plus a common `run_stage`;
+    - the rules of engagement skip a stage whose technique isn't allowed, or when outside the testing window;
+    - a `StageRun` records status, timing, item count and how each adapter did;
+    - output is saved to the sink before the stage ends;
+    - one failed adapter makes the stage PARTIAL, and all failing makes it FAILED; exceptions are contained;
+    - cancellation is checked between adapters;
+    - `ctx.in_scope()` re-checks targets inside workers;
+    - `MemorySink` for now; the database sink comes with T2.5;
+    - 9 tests.
+- [x] **T2.4 Scanner adapter interface** (Must · M · B2)
   - Each adapter provides: `name`, `capabilities`, `available()`, `build_argv(job)`, `parse(raw)`, `timeout`, `rate_flags(profile)`.
   - Adding a scanner = adding one adapter.
   - Port the existing wrappers (nmap, naabu, httpx, nuclei, katana, ffuf, subfinder, dnsx, gau) to it.
+  - **Done:**
+    - `autopwn/adapters/` has 9 adapters returning Assets, Services and RawFindings;
+    - registering an adapter fails without a known timeout;
+    - the agent's scanner tools and `network_scan` now run through the adapters, with unchanged behaviour (the existing scanner tests pass);
+    - an architecture test fails if any other module starts a scanner directly;
+    - fixed along the way: the nmap parser dropped the service after any line without a version;
+    - 10 tests.
 - [ ] **T2.5 Storage schema v2** (Must · M)
   - SQLAlchemy models + Alembic migrations.
   - SQLite in solo mode, PostgreSQL on the server.
