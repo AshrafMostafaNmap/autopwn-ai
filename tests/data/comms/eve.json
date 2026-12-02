@@ -1,0 +1,3 @@
+{"timestamp":"2026-12-01T10:00:00.000000+0000","event_type":"tls","src_ip":"172.30.66.22","dest_ip":"93.184.216.34","dest_port":443,"tls":{"sni":"cdn.skim.example","ja3":{"hash":"b386946a5a44d1ddcc843bc75336dfce"}}}
+{"timestamp":"2026-12-01T10:05:00.000000+0000","event_type":"dns","src_ip":"172.30.66.22","dest_ip":"172.30.66.1","dest_port":53,"dns":{"rrname":"cdn.skim.example"}}
+{"timestamp":"2026-12-01T10:06:00.000000+0000","event_type":"stats"}

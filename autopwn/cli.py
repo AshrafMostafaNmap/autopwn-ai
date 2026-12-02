@@ -4,6 +4,7 @@ opens the app; subcommands manage providers, models and one-shot runs.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 
 from rich.console import Console
@@ -156,6 +157,22 @@ def cmd_intel(args: argparse.Namespace) -> int:
             for name, res in done.items():
                 style = "green" if isinstance(res, int) else "yellow"
                 console.print(f"  [{style}]{name}[/]: {res}")
+        elif args.action == "ingest":
+            from .intel.comms import ingest
+            if not args.scope:
+                console.print("[red]--scope is required[/]: only the lab's own hosts are analysed")
+                return 2
+            res = ingest([args.value, *(args.more or [])], Matcher(store, lab=args.lab), args.scope)
+            for name, f in res["files"].items():
+                console.print(f"  [dim]{name}[/]: " + (f"[yellow]{f['error']}[/]" if "error" in f
+                                                      else f"{f['format']}, {f['events']:,} event(s)"))
+            if args.json:
+                print(json.dumps([c.to_dict() for c in res["contacts"]], indent=2))
+            for c in res["contacts"]:
+                console.print(f"[red]●[/] {c.sentence()}")
+            if not res["contacts"]:
+                console.print("[green]no contact with known-bad infrastructure[/]")
+            return 1 if res["contacts"] else 0
         elif args.action == "import":
             from .intel.custom import import_file
             n = import_file(store, args.value, lab=args.lab, category=args.category)
@@ -552,8 +569,12 @@ def build_parser() -> argparse.ArgumentParser:
     dt.set_defaults(func=cmd_data)
 
     it = sub.add_parser("intel", help="threat-intelligence feeds: update, status, look up an IP/domain/URL")
-    it.add_argument("action", nargs="?", choices=["status", "update", "lookup", "import"], default="status")
-    it.add_argument("value", nargs="?", help="what to look up, or the CSV / STIX / MISP file to import")
+    it.add_argument("action", nargs="?", choices=["status", "update", "lookup", "import", "ingest"], default="status")
+    it.add_argument("value", nargs="?", help="what to look up, the CSV / STIX / MISP file to import, "
+                    "or the traffic log to ingest (Zeek, Suricata eve.json, firewall, CSV, pcap)")
+    it.add_argument("more", nargs="*", help=argparse.SUPPRESS)
+    it.add_argument("--scope", nargs="*", help="ingest: the lab's own addresses/CIDRs (others are ignored)")
+    it.add_argument("--json", action="store_true", help="ingest: also print the contacts as JSON")
     it.add_argument("--lab", default="local", help="lab a custom feed belongs to (default: local)")
     it.add_argument("--category", default="other", help="category for custom entries without one (e.g. c2)")
     it.add_argument("--feeds", nargs="*", help="only these feeds (default: all free ones)")

@@ -254,7 +254,7 @@ def _nuclei_templates(f: Finding) -> list[str]:
 VALIDATORS: list[Validator] = [
     Validator("intel-passive", lambda f: "threat-intel" in f.sources, _intel_passive,
               lambda f: {"value": (f.risk.get("intel") or {}).get("value") or f.target.host,
-                         "seen": bool(f.risk.get("c2_communication"))}),
+                         "seen": bool(f.risk.get("seen_in_traffic") or f.risk.get("c2_communication"))}),
     Validator("anonymous-ftp", lambda f: _issue(f, "anonymous-ftp") and bool(f.port), _ftp_anon, _target),
     Validator("redis-ping", lambda f: _issue(f, "redis-unauthenticated") and bool(f.port), _redis, _target),
     Validator("memcached-version", lambda f: "memcached" in f.title.lower() and bool(f.port), _memcached, _target),

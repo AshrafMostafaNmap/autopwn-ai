@@ -477,12 +477,20 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
     - Stage 8 evidence is the match record plus each feed's snapshot SHA-256;
     - the engine opens `data/intel.sqlite` when present;
     - 6 tests.
-- [ ] **TI.5 Communications ingest** (Must · L)
+- [x] **TI.5 Communications ingest** (Must · L)
   - Lab traffic as Zeek `conn.log` / `dns.log`, Suricata `eve.json`, firewall logs, or pcap (Zeek/tshark run on the worker).
   - Supplied by upload, or from a lab tap / mirror port.
   - Destination IPs, DNS queries, TLS SNI and JA3 are matched against the indicators.
   - **Output:** "host X contacted indicator Y (category, source) N times between t1 and t2".
   - Scope: only traffic from the lab's own hosts is analysed.
+  - **Done:**
+    - `intel/comms.py` detects the format from the content: Zeek conn/dns/ssl (TSV with `#fields`, or JSON), Suricata `eve.json` (flows, DNS, TLS SNI/JA3, HTTP host), iptables/ufw `SRC= DST=` lines, CSV with src/dst columns, and pcap via tshark;
+    - only sources inside the lab scope are analysed;
+    - contacts are grouped per host and indicator, giving the sentence "host X contacted indicator Y (category, sources) N times between t1 and t2", with sample lines as evidence;
+    - `raw_findings()` feeds them to Stages 5–7: seen in traffic → Confirmed, C2/botnet → Critical;
+    - `autopwnai intel ingest FILE… --scope CIDR [--json]`;
+    - 9 tests;
+    - upload from the client and a lab tap come with Phase 6.
 - [ ] **TI.6 Agent tools & playbook** (Must · S)
   - Tools: `intel_lookup(value)`, `intel_matches(asset)`, `intel_feed_status`.
   - Feed text reaches the model through the untrusted-output envelope (T1.4).

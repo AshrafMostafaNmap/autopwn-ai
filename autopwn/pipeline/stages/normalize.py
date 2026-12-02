@@ -149,6 +149,7 @@ def _merge(group: list[RawFinding]) -> Finding:
         risk={"kev": any(r.data.get("kev") for r in group),                 # Stage 7 inputs
               "epss": max((r.data.get("epss") or 0.0 for r in group), default=0.0),
               **({"c2_communication": True} if any(r.data.get("c2_communication") for r in group) else {}),
+              **({"seen_in_traffic": True} if any(r.data.get("where") == "traffic" for r in group) else {}),
               **({"intel": lead.data["intel"], "class": "ioc_match"} if "intel" in lead.data else {})},
         detection_guidance=str(lead.data.get("detection", "")))
 
