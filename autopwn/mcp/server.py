@@ -14,7 +14,7 @@ import anyio
 from ..llm.provider import ToolCall
 
 # control tools that only make sense inside AutoPwn's own agent loop
-HIDDEN = frozenset({"advance_phase", "finish", "record_observation"})
+HIDDEN = frozenset({"advance_phase", "finish", "record_observation", "load_tools"})
 
 
 WEB = frozenset({"web_recon", "http_probe", "crawl", "content_discovery", "template_scan", "subdomain_discovery",

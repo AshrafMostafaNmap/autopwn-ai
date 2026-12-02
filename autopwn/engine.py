@@ -24,6 +24,7 @@ from .agent.conversation import Conversation
 from .agent.envelope import OutputStore, register_output_tools
 from .agent.loop import AgentResult
 from .agent.planner import Phase, methodology_for
+from .agent.toolsets import apply_toolsets, register_toolset_tools
 from .browser.engine import BrowserEngine
 from .browser.tools import register_browser_tools
 from .browser.workflow import register_workflows
@@ -169,6 +170,9 @@ class EngineSession:
         register_output_tools(self.registry, self.outputs)
         self.mcp = MCPManager(self.registry, log_dir=ctx.run_dir)
         register_workflows(self.registry, ctx=ctx)
+        register_toolset_tools(self.registry, current_phase=lambda: self.planner.phase.value)
+        if unclassified := apply_toolsets(self.registry):
+            ctx.logger.warning("tools.unclassified", tools=unclassified)
         self.registry.guard = ScopeGuard(lambda: list(self.ctx.targets),
                                          lambda: list(self.config.scope.out_of_scope),
                                          lambda: bool(self.config.scope.authorized_ack))
@@ -461,7 +465,8 @@ class EngineSession:
 
     def tools_info(self) -> list[dict]:
         return [{"name": t.name, "description": t.description, "source": t.source,
-                 "phase": t.phase or "any", "approval": t.requires_approval}
+                 "phase": "/".join(t.phases) if t.phases else "any", "category": t.category,
+                 "approval": t.requires_approval}
                 for t in self.registry.tools()]
 
     def context_stats(self) -> dict:

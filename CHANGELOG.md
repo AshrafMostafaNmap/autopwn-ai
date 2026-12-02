@@ -36,6 +36,10 @@
   - **Keys:** each fallback uses its own provider key and endpoint.
   - **Cool-down:** a failed model is skipped for a minute.
   - **When it doesn't switch:** errors caused by the request itself are not retried elsewhere.
+- **Tool visibility:** each phase now offers the tools its prompt tells the agent to use.
+  - **Fixes:** `web_deep_scan` was hidden in recon, browser exploration was hidden during detection, and memory tools were recon-only.
+  - **Always offered:** memory, findings and control tools.
+  - **New `load_tools(category)`:** brings another category into the current phase, e.g. testing a URL the operator asks about during recon.
 - **Docs:** v2 team/lab platform design: architecture, roadmap, end-to-end
   workflow, `tasks.md`, and new draw.io pages (system, 9-stage pipeline, lab login).
 

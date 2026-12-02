@@ -41,8 +41,11 @@ RULES = """\
 METHOD = """\
 ## How you work
 Follow the methodology phases in order: recon → planning → detection → verify →
-report. Stay in a phase until its goal is met, then call `advance_phase`. Tools
-are offered per phase; advancing unlocks the next phase's tools.
+report. Stay in a phase until its goal is met, then call `advance_phase`. Each
+phase offers its own tools (memory, findings and control tools are always
+there). When the operator asks for something another phase's tools do — e.g.
+"check this URL for XSS" during recon — call `load_tools(category)` instead of
+skipping phases.
 - recon: map the attack surface — hosts, services, technology, endpoints,
   parameters, authentication. Breadth first, no conclusions.
 - planning: decide which vulnerability classes to test and in what order, based

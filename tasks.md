@@ -124,10 +124,19 @@ Works in today's solo mode and doesn't depend on the server.
     - models known not to support tools are refused;
     - the TUI shows each switch;
     - 13 tests.
-- [ ] **T1.8 Tool visibility fix** (Should · M)
+- [x] **T1.8 Tool visibility fix** (Should · M)
   - A core tool set is always offered, plus `load_tools(category)`.
   - Browser exploration tools are available in detection.
   - `web_deep_scan` is available in recon/planning.
+  - **Done:**
+    - one table in `agent/toolsets.py` gives every native tool a category and the phases it appears in;
+    - tools can now belong to several phases;
+    - always offered: memory, findings, playbook and control tools;
+    - browser exploration is offered in recon, detection and verify;
+    - `web_deep_scan` is offered in recon, planning and detection;
+    - `load_tools(category)` unlocks a category for the session, and without an argument lists the categories;
+    - a test fails if a native tool isn't classified;
+    - 9 tests.
 - [ ] **T1.9 Parallel read-only calls** (Could · S)
   - Independent read-only tool calls run concurrently; results are kept in the original order.
 - [ ] **T1.10 One result shape** (Could · S)

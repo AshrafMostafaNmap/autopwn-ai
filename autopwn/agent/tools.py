@@ -62,7 +62,8 @@ class Tool:
     parameters: dict[str, Any] = field(default_factory=lambda: {"type": "object", "properties": {}})
     handler: Handler | None = None
     requires_approval: bool = False      # gate even in autonomous mode
-    phase: str | None = None             # which methodology phase it belongs to
+    phase: str | tuple[str, ...] | None = None   # methodology phase(s) it is offered in; None = always
+    category: str = ""                   # toolset name for load_tools (agent/toolsets.py)
     destructive: bool = False            # refused at registration: the toolset is non-destructive
     source: str = "native"               # "native" | "mcp:<server>"
     scoped: bool = False                 # its target arguments must be in scope
@@ -71,6 +72,12 @@ class Tool:
     def spec(self) -> ToolSpec:
         return ToolSpec(self.name, self.description, self.parameters)
 
+    @property
+    def phases(self) -> tuple[str, ...] | None:
+        if self.phase is None:
+            return None
+        return (self.phase,) if isinstance(self.phase, str) else tuple(self.phase)
+
 
 class ToolRegistry:
     """Holds tools and dispatches calls. One registry per run."""
@@ -78,6 +85,7 @@ class ToolRegistry:
     def __init__(self) -> None:
         self._tools: dict[str, Tool] = {}
         self._checkers: dict[str, ArgumentChecker] = {}
+        self.unlocked: set[str] = set()      # categories shown in every phase (load_tools)
         self.guard = None                    # ScopeGuard, set by the session
 
     def mark_scoped(self, *, active: tuple[str, ...] = (), passive: tuple[str, ...] = ()) -> None:
@@ -118,14 +126,22 @@ class ToolRegistry:
     def __len__(self) -> int:
         return len(self._tools)
 
+    def visible(self, tool: Tool, phase: str | None) -> bool:
+        """Offered in `phase`: untagged tools always, tagged tools in their own
+        phases, and any tool whose category was unlocked with load_tools."""
+        if phase is None or tool.phases is None:
+            return True
+        return phase in tool.phases or (bool(tool.category) and tool.category in self.unlocked)
+
     def specs(self, phase: str | None = None) -> list[ToolSpec]:
-        """Tool specs to expose to the model. If `phase` is given, tools tagged
-        for a *different* phase are hidden (untagged tools are always shown)."""
-        out = []
+        """Tool specs to expose to the model in `phase` (all of them when None)."""
+        return [t.spec() for t in self._tools.values() if self.visible(t, phase)]
+
+    def categories(self) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {}
         for t in self._tools.values():
-            if phase is not None and t.phase is not None and t.phase != phase:
-                continue
-            out.append(t.spec())
+            if t.category:
+                out.setdefault(t.category, []).append(t.name)
         return out
 
     def names(self) -> list[str]:
