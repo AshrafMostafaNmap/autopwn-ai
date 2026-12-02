@@ -1,0 +1,116 @@
+"""Sign-in (T6.6): the public lab list, opening a lab, supervisor sign-in,
+refresh, logout, PIN change."""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from ..accounts import AccountError
+from ..deps import CLIENT_HEADER, client_ip, principal
+from ..labs import LabAuthError, lab_detail, lab_summary
+from ..lockout import LockedOut, RateLimited
+from ..sessions import AuthError, Principal
+
+
+class LabLogin(BaseModel):
+    lab_id: str = Field(max_length=32)
+    username: str = Field(max_length=64)
+    pin: str = Field(max_length=32)
+
+
+class PasswordLogin(BaseModel):
+    username: str = Field(max_length=64)
+    password: str = Field(max_length=256)
+
+
+class Refresh(BaseModel):
+    refresh_token: str = Field(max_length=200)
+
+
+class PinChange(BaseModel):
+    old_pin: str = Field(max_length=32)
+    new_pin: str = Field(max_length=32)
+
+
+def setup(app: FastAPI, ctx) -> None:
+    r = APIRouter(prefix="/api", tags=["auth"])
+
+    def guarded(request: Request, username: str, lab_key: str):
+        ip = client_ip(request)
+        try:
+            ctx.limiter.hit(f"login:{ip}")
+            ctx.guard.check(username, lab_key)
+        except RateLimited as e:
+            raise HTTPException(429, str(e), headers={"Retry-After": str(e.retry_after)}) from e
+        except LockedOut as e:
+            raise HTTPException(423, str(e)) from e
+        return ip
+
+    def client(request: Request) -> str:
+        cid = request.headers.get(CLIENT_HEADER, "")
+        if len(cid) < 16:
+            raise HTTPException(400, f"send {CLIENT_HEADER}: a random id (16+ characters) made at client launch")
+        return cid
+
+    @r.get("/labs/public")
+    def public_labs() -> list[dict]:
+        """Open labs, for the client's lab list: id and name only."""
+        return [lab_summary(lab) for lab in ctx.labs.list(open_only=True)]
+
+    @r.post("/auth/lab")
+    def open_lab(body: LabLogin, request: Request) -> dict:
+        cid = client(request)
+        ip = guarded(request, body.username, body.lab_id)
+        try:
+            lab, user = ctx.labs.authenticate(body.lab_id, body.username, body.pin)
+        except LabAuthError as e:
+            left = ctx.guard.failure(body.username, body.lab_id, ip=ip)
+            if left == 0:
+                raise HTTPException(423, "too many wrong attempts: locked for 15 minutes; the supervisor "
+                                         "has been told") from e
+            raise HTTPException(401, f"{e} ({left} attempt(s) left)") from e
+        ctx.guard.success(body.username, body.lab_id)
+        tokens = ctx.sessions.start(user, lab_id=lab.id, client=cid, ip=ip)
+        return {**tokens.public(), "user": user.public(), "must_change_pin": user.must_change, "lab": lab_detail(lab)}
+
+    @r.post("/auth/supervisor")
+    def supervisor_login(body: PasswordLogin, request: Request) -> dict:
+        cid = client(request)
+        ip = guarded(request, body.username, "")
+        user = ctx.accounts.check(body.username, body.password, kind="password")
+        if user is None or user.role not in ("supervisor", "viewer"):
+            left = ctx.guard.failure(body.username, "", ip=ip)
+            raise HTTPException(401, f"wrong username or password ({left} attempt(s) left)")
+        ctx.guard.success(body.username, "")
+        return {**ctx.sessions.start(user, lab_id=None, client=cid, ip=ip).public(), "user": user.public()}
+
+    @r.post("/auth/refresh")
+    def refresh(body: Refresh, request: Request) -> dict:
+        try:
+            return ctx.sessions.refresh(body.refresh_token, client=client(request)).public()
+        except AuthError as e:
+            raise HTTPException(401, str(e)) from e
+
+    @r.post("/auth/logout")
+    def logout(p: Principal = Depends(principal)) -> dict:
+        ctx.sessions.end(p.session_id)
+        return {"ok": True}
+
+    @r.post("/auth/pin")
+    def change_pin(body: PinChange, p: Principal = Depends(principal)) -> dict:
+        if p.role != "student":
+            raise HTTPException(403, "only students have a PIN")
+        try:
+            ctx.accounts.set_pin(p.user.id, body.new_pin, old_pin=body.old_pin)
+        except AccountError as e:
+            raise HTTPException(400, str(e)) from e
+        return {"ok": True}
+
+    @r.get("/me")
+    def me(p: Principal = Depends(principal)) -> dict:
+        out = {"user": p.user.public(), "session_id": p.session_id, "lab_id": p.lab_id, "ip": p.ip}
+        if p.lab_id and (m := ctx.labs.member(p.lab_id, p.user.id)) is not None:
+            out["membership"] = m.public()
+        return out
+
+    app.include_router(r)

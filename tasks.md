@@ -601,10 +601,11 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - 5 failed attempts → 15-minute lock, counted per user per lab, and a supervisor alert.
   - The login endpoint is rate-limited.
   - **Done:** `server/lockout.py` LoginGuard: 5 wrong attempts per username per lab within 15 minutes → a 15-minute lock and a `login.locked` supervisor alert with the address. It counts the username string, so locks reveal nothing about whether an account exists. A success clears the counter, the supervisor can unlock, and supervisor sign-in uses lab "". The per-IP RateLimiter uses a sliding minute, in Redis (shared by workers) or in process. `server/alerts.py` stores the alert inbox with listeners for live events. 5 tests.
-- [ ] **T6.6 Sessions & tokens** (Must · M)
+- [x] **T6.6 Sessions & tokens** (Must · M)
   - Short-lived access token + refresh token, bound to the client session.
   - Logout, and an idle timeout of 15 minutes.
   - Every request is tagged with user, lab, session and IP.
+  - **Done:** `server/sessions.py` issues a 10-minute HS256 access token naming user, session, lab and role, bound to the client instance id (`X-AutoPwn-Client`, a random id made at each client launch). The refresh token is opaque, stored as SHA-256 and rotated on every use; a replayed old one revokes the session. Idle timeout 15 minutes, session life 12 hours, logout, and ending all of a user's sessions on PIN reset, disable or removal from a lab. `deps.py` puts the Principal (user, lab, session, IP) on every request and blocks everything except the PIN change until a one-time PIN is changed; roles: supervisor, or staff (supervisor + read-only viewer). Endpoints: `GET /api/labs/public` (id, name, open only), `POST /api/auth/lab|supervisor|refresh|logout|pin`, `GET /api/me`, plus supervisor endpoints for users (create with one-time PIN, CSV roster, reset PIN, enable/disable), labs (CRUD, members, unlock), alerts and sessions. 7 HTTP tests.
 - [ ] **T6.7 Per-student permissions** (Must · M)
   - discovery · port scan · vuln scan · validation (off / needs approval / allowed) · report export · MCP · model choice · token budget.
   - The student's scope slice ⊆ the lab's scope.

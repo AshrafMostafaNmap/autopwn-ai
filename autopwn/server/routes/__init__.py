@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
-ROUTERS: list[str] = []          # module names under autopwn.server.routes, in order
+ROUTERS: list[str] = ["auth", "admin"]          # modules under autopwn.server.routes, in order
 
 
 def register(app: FastAPI, ctx) -> None:

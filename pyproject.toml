@@ -85,6 +85,10 @@ extend-exclude = [".venv", "runs"]
 select = ["E", "F", "W", "I", "UP", "B"]
 ignore = ["E501", "UP042"]
 
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency markers are meant to be argument defaults
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Body", "fastapi.Query", "fastapi.Header"]
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["E702", "E731", "B011"]
 "tools/**" = ["E402"]
