@@ -64,6 +64,7 @@ class Tool:
     requires_approval: bool = False      # gate even in autonomous mode
     phase: str | tuple[str, ...] | None = None   # methodology phase(s) it is offered in; None = always
     category: str = ""                   # toolset name for load_tools (agent/toolsets.py)
+    parallel: bool = False               # read-only and independent: may run alongside others
     destructive: bool = False            # refused at registration: the toolset is non-destructive
     source: str = "native"               # "native" | "mcp:<server>"
     scoped: bool = False                 # its target arguments must be in scope

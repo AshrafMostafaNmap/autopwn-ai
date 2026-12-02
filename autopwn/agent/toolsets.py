@@ -44,6 +44,13 @@ TOOLSETS: dict[str, tuple[tuple[str, ...] | None, tuple[str, ...]]] = {
 }
 LOADABLE = tuple(c for c in TOOLSETS if c != "core")
 
+# Read-only tools that share no state with each other (no browser, no
+# findings or phase changes): several in one step may run at the same time.
+PARALLEL_SAFE = frozenset({
+    "recall_target", "lookup_technique", "get_playbook", "list_findings", "coverage_status", "scan_status",
+    "list_assets", "read_output", "dns_lookup", "dns_records", "tls_inspect", "subdomain_discovery", "known_urls",
+})
+
 
 def apply_toolsets(registry: ToolRegistry) -> list[str]:
     """Stamp category + phases onto every native tool. Returns the names of
@@ -57,6 +64,7 @@ def apply_toolsets(registry: ToolRegistry) -> list[str]:
             unknown.append(tool.name)
             continue
         tool.category, tool.phase = owner[tool.name][0], owner[tool.name][1]
+        tool.parallel = tool.name in PARALLEL_SAFE
     return unknown
 
 

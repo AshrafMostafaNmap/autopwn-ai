@@ -1,5 +1,4 @@
-# Attach the OpenVAS scanner to the cyber range network (deploy/lab):
-#   docker compose -f deploy/openvas/docker-compose.yml -f deploy/openvas/lab-network.yml up -d
+# Added by setup.sh when the cyber range is running: the scanner joins it.
 services:
   ospd-openvas:
     networks: [default, lab]

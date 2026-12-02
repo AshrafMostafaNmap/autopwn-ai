@@ -7,6 +7,7 @@ import json
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from ..config import Config
@@ -19,6 +20,8 @@ from .modes import ApprovalGate, Mode
 from .planner import Planner
 from .prompts import build_system_prompt
 from .tools import ToolRegistry
+
+MAX_PARALLEL = 4                  # read-only tool calls run at once (T1.9)
 
 
 @dataclass
@@ -175,6 +178,7 @@ class Agent:
                 self._log("agent.message", text=resp.content)
 
             calls = list(resp.tool_calls)
+            prefetched: dict = {}
             for i, call in enumerate(calls):
                 if self.cancelled:
                     self._close_pending(calls[i:], "cancelled by operator")
@@ -187,16 +191,20 @@ class Agent:
                         call, json.dumps({"error": f"unknown tool {call.name}"}))
                     continue
 
-                decision = self.gate.check(call, tool)
-                if not decision.approved:
-                    self._log("tool.declined", tool=call.name, reason=decision.reason)
-                    self.conversation.add_tool_result(
-                        call, json.dumps({"declined": True, "reason": decision.reason}))
-                    continue
-
-                self._log("tool.call", tool=call.name, phase=self.planner.phase.value,
-                          args=call.arguments)
-                result = self.registry.dispatch(call, self.ctx)
+                if i not in prefetched:
+                    prefetched.update(self._run_parallel(calls, i))
+                if i not in prefetched:
+                    decision = self.gate.check(call, tool)
+                    if not decision.approved:
+                        self._log("tool.declined", tool=call.name, reason=decision.reason)
+                        self.conversation.add_tool_result(
+                            call, json.dumps({"declined": True, "reason": decision.reason}))
+                        continue
+                    self._log("tool.call", tool=call.name, phase=self.planner.phase.value,
+                              args=call.arguments)
+                    result = self.registry.dispatch(call, self.ctx)
+                else:
+                    result = prefetched[i]
                 rendered = result.render()
                 # tool output is untrusted data: framed with a per-result id, clipped
                 content = wrap(call.name, rendered, self.output_store)
@@ -217,6 +225,29 @@ class Agent:
                     return self._finish(result.content, "finish")
 
             self.budget.tick()
+
+    def _parallel_ok(self, call) -> bool:
+        tool = self.registry.get(call.name)
+        return tool is not None and tool.parallel and not self.gate.needs_approval(tool)
+
+    def _run_parallel(self, calls, start: int) -> dict:
+        """Run the contiguous read-only calls beginning at `start` at the same
+        time (T1.9). Only tools marked parallel that need no approval qualify,
+        only runs of two or more, and nothing is moved ahead of an earlier
+        call: a lookup after verify_findings still sees its results."""
+        picks = []
+        for i in range(start, len(calls)):
+            if not self._parallel_ok(calls[i]):
+                break
+            picks.append(i)
+        if len(picks) < 2 or self.cancelled:
+            return {}
+        for i in picks:
+            self._log("tool.call", tool=calls[i].name, phase=self.planner.phase.value,
+                      args=calls[i].arguments, parallel=True)
+        with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL, len(picks))) as pool:
+            futures = {i: pool.submit(self.registry.dispatch, calls[i], self.ctx) for i in picks}
+            return {i: f.result() for i, f in futures.items()}
 
     def _close_pending(self, calls, reason: str) -> None:
         for call in calls:

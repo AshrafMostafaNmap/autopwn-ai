@@ -491,8 +491,9 @@ docker compose -f deploy/lab/docker-compose.yml down
 
 `deploy/lab/ground_truth.json` lists what should be found.
 
-**OpenVAS (Greenbone)** runs from `deploy/openvas/docker-compose.yml`.
+**OpenVAS (Greenbone)** runs from `deploy/openvas/setup.sh`.
 - **Resources:** it needs about 4 CPU, 8 GB RAM and 40 GB disk, and its feeds take a long time to sync the first time.
+- **Setup:** `sh deploy/openvas/setup.sh pull`, then `up`, then `password`; the script downloads Greenbone's official compose file and adds a small AutoPwn override.
 - **Connecting AutoPwn:** set `AUTOPWN_GMP_SOCKET` and `AUTOPWN_GMP_PASSWORD`; Stage 4 then includes it.
 - **Safety:** scans are refused unless the scan configuration keeps `safe_checks=yes`.
 

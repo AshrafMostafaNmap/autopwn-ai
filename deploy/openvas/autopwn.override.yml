@@ -1,0 +1,6 @@
+# AutoPwn's additions to Greenbone's official compose file (see setup.sh):
+# gvmd's GMP socket is mounted on the host so AutoPwn can reach it.
+services:
+  gvmd:
+    volumes:
+      - ./run/gvmd:/run/gvmd

@@ -137,8 +137,13 @@ Works in today's solo mode and doesn't depend on the server.
     - `load_tools(category)` unlocks a category for the session, and without an argument lists the categories;
     - a test fails if a native tool isn't classified;
     - 9 tests.
-- [ ] **T1.9 Parallel read-only calls** (Could · S)
+- [x] **T1.9 Parallel read-only calls** (Could · S)
   - Independent read-only tool calls run concurrently; results are kept in the original order.
+  - **Done:**
+    - contiguous runs of read-only tools (`PARALLEL_SAFE`: memory, findings, scan status, assets, DNS, TLS, passive OSINT…) run together, up to 4 at once;
+    - results go back in call order, and nothing runs ahead of an earlier call, so a lookup after `verify_findings` sees its results;
+    - tools that need approval (and everything in human-in-the-loop mode) stay one at a time;
+    - 4 tests.
 - [ ] **T1.10 One result shape** (Could · S)
   - Every tool returns: summary, data, evidence references, suggested next steps.
 
