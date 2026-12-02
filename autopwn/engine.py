@@ -31,7 +31,7 @@ from .core.context import RunContext
 from .core.findings import Finding
 from .detect import CoverageTracker, FindingsPipeline, SafeVerifier, register_detection_tools
 from .govern import Acknowledgement, AuditLog, Redactor, Vault
-from .govern.scope import ScopeGuard
+from .govern.scope import ScopeGuard, invalid_entries
 from .llm.catalog import PROVIDERS, endpoint_reachable, is_local_endpoint, provider_of, warm_live
 from .llm.provider import LLMError, LLMProvider, _has_credentials
 from .llm.provider import Message as LLMMessage
@@ -363,6 +363,10 @@ class EngineSession:
 
     def set_scope(self, *, targets: list[str] | None = None, out_of_scope: list[str] | None = None,
                   authorized: bool | None = None, domain: str | None = None) -> None:
+        """Raises ValueError (and changes nothing) if any entry is invalid."""
+        bad = invalid_entries([t for t in (targets or []) + (out_of_scope or []) if t and t.strip()])
+        if bad:
+            raise ValueError("invalid scope: " + "; ".join(bad))
         sc = self.config.scope
         if targets is not None:
             clean = [t.strip() for t in targets if t and t.strip()]
@@ -569,8 +573,12 @@ class EngineSession:
         self.turns = state.get("turns", 0)
         self.last_answer = state.get("last_answer", "")
         self.created = state.get("created", self.created)
-        self.set_scope(targets=state.get("targets"), out_of_scope=state.get("out_of_scope"),
-                       authorized=state.get("authorized"), domain=state.get("domain"))
+        try:
+            self.set_scope(targets=state.get("targets"), out_of_scope=state.get("out_of_scope"),
+                           authorized=state.get("authorized"), domain=state.get("domain"))
+        except ValueError as e:             # saved by an older version: fail closed, keep nothing
+            self.ctx.logger.warning("scope.invalid", reason=str(e))
+            self.set_scope(targets=[], out_of_scope=[], authorized=False, domain=state.get("domain"))
         history = [Phase(p) for p in state.get("phase_history") or [] if p in Phase._value2member_map_]
         if history:
             self.planner.history = history

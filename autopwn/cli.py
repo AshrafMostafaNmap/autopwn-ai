@@ -71,6 +71,11 @@ def _print_scanners() -> None:
             console.print(f"  [muted]·[/] {t.name:<11} [muted]{t.purpose} — install:[/] {t.install}", soft_wrap=True)
 
 
+def _bad_scope(entries: list[str]) -> str:
+    from .govern.scope import invalid_entries
+    return "; ".join(invalid_entries(entries))
+
+
 def cmd_mcp_serve(args: argparse.Namespace) -> int:
     import anyio
 
@@ -87,6 +92,9 @@ def cmd_mcp_serve(args: argparse.Namespace) -> int:
     if not targets:
         print("mcp-serve needs at least one --target (the scope is fixed for the server's lifetime)",
               file=sys.stderr)
+        return 2
+    if bad := _bad_scope(targets + list(args.exclude or [])):
+        print(f"invalid scope: {bad}", file=sys.stderr)
         return 2
     session = EngineSession.create(config=cfg, goal="mcp server", targets=targets, domain=args.domain)
     session.set_scope(out_of_scope=list(args.exclude or []), authorized=bool(args.authorize))
@@ -259,6 +267,9 @@ def cmd_run(args: argparse.Namespace) -> int:
         return 2
     if args.profile:
         cfg.run.profile = args.profile
+    if bad := _bad_scope(list(args.target or [])):
+        console.print(f"[red]invalid scope:[/] {bad}")
+        return 2
 
     session = EngineSession.create(config=cfg, goal=args.goal, targets=list(args.target or []),
                                    domain=args.domain, echo=True, console=console)

@@ -445,7 +445,7 @@ class ScopeDialog(Dialog):
         s = self.session
         with Vertical(classes="dialog"):
             yield self.header()
-            yield Label("in scope — hosts or URLs, comma-separated", classes="field")
+            yield Label("in scope — hosts, URLs, IPs or CIDR ranges, comma-separated", classes="field")
             yield Input(", ".join(s.targets), id="sc-in")
             yield Label("out of scope — never touched", classes="field")
             yield Input(", ".join(s.config.scope.out_of_scope), id="sc-out")
@@ -454,6 +454,7 @@ class ScopeDialog(Dialog):
                          value=s.planner.domain or "web", allow_blank=False, id="sc-domain")
             yield Checkbox("I am authorized to assess the in-scope targets", value=s.authorized, id="sc-auth")
             yield Static(Text("Recorded in the run's tamper-evident audit log.", style=FAINT))
+            yield Static("", id="sc-err")
             with Horizontal(classes="dialog-buttons"):
                 yield Button("Save", id="sc-save", variant="success")
 
@@ -465,10 +466,14 @@ class ScopeDialog(Dialog):
     def _save(self) -> None:
         def split(value: str) -> list[str]:
             return [x for x in (p.strip() for p in value.split(",")) if x]
-        self.session.set_scope(targets=split(self.query_one("#sc-in", Input).value),
-                               out_of_scope=split(self.query_one("#sc-out", Input).value),
-                               authorized=self.query_one("#sc-auth", Checkbox).value,
-                               domain=str(self.query_one("#sc-domain", Select).value))
+        try:
+            self.session.set_scope(targets=split(self.query_one("#sc-in", Input).value),
+                                   out_of_scope=split(self.query_one("#sc-out", Input).value),
+                                   authorized=self.query_one("#sc-auth", Checkbox).value,
+                                   domain=str(self.query_one("#sc-domain", Select).value))
+        except ValueError as e:
+            self.query_one("#sc-err", Static).update(Text(str(e), style=ORANGE))
+            return
         self.dismiss(True)
 
 
