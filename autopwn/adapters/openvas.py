@@ -33,6 +33,7 @@ FULL_AND_FAST = "daba56c8-73ec-11df-a475-002264764cea"
 OPENVAS_SCANNER = "08b69003-5fc2-4037-a479-93b440211c73"
 DEFAULT_SOCKET = "/run/gvmd/gvmd.sock"
 MIN_QOD = 70
+SAFE_ON = ("yes", "1")                 # gvmd ≤ 22 says "yes", gvmd 26 says "1"
 PACE = {"quiet": (1, 2), "balanced": (2, 4), "aggressive": (4, 8)}     # max_hosts, max_checks
 FINISHED = {"Done", "Stopped", "Interrupted"}
 
@@ -236,9 +237,9 @@ class OpenVasAdapter(ScannerAdapter):
                 if syncing := client.feeds_syncing():
                     return AdapterResult.failed(self.name, f"Greenbone feeds still syncing ({', '.join(syncing)}) "
                                                            "— scans would miss checks; try again later")
-                if client.safe_checks() != "yes":
+                if (safe := client.safe_checks().lower()) not in SAFE_ON:
                     return AdapterResult.failed(self.name, "refused: the scan configuration does not have "
-                                                           "safe_checks=yes")
+                                                           f"safe_checks on (it is {safe or 'unset'!r})")
                 max_hosts, max_checks = PACE.get(gov.profile.name, PACE["balanced"])
                 stamp = time.strftime("%Y%m%d-%H%M%S")
                 target_id = client.create_target(f"autopwn-{stamp}", job.targets, job.options.get("ports") or [])

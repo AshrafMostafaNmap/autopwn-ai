@@ -129,7 +129,9 @@ def test_full_scan_conversation_and_results(gvmd):
 
 
 @pytest.mark.parametrize("kw,needle", [
-    ({"safe": "no"}, "safe_checks=yes"),
+    ({"safe": "no"}, "safe_checks on (it is 'no')"),
+    ({"safe": "0"}, "safe_checks on (it is '0')"),                     # gvmd 26 spelling of off
+    ({"safe": ""}, "safe_checks on (it is 'unset')"),
     ({"syncing": True}, "still syncing"),
     ({"password": "other"}, "Authentication failed"),
 ])
@@ -138,6 +140,12 @@ def test_refuses_unsafe_or_unready_scanners(gvmd, kw, needle):
     res = get("openvas").run(AdapterJob(["10.0.0.5"], {"ports": [80]}))
     assert not res.ok and needle in res.error
     assert not any(c.startswith("<create_task") for c in g.commands)                     # nothing was started
+
+
+def test_gvmd_26_spelling_of_safe_checks_is_accepted(gvmd):
+    g = gvmd(safe="1")                                                   # what gvmd 26.x returns
+    res = get("openvas").run(AdapterJob(["10.0.0.5"], {"ports": [80]}))
+    assert res.ok and any(c.startswith("<create_task") for c in g.commands)
 
 
 def test_time_budget_stops_the_scan_and_keeps_results(gvmd):
