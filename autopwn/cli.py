@@ -141,6 +141,16 @@ def cmd_data(args: argparse.Namespace) -> int:
         db.close()
 
 
+def cmd_server(args: argparse.Namespace) -> int:
+    """`autopwnai server`: the team server (Phase 6)."""
+    try:
+        from .server import commands
+    except ImportError as e:
+        console.print(f"[red]the team server needs its extra[/]: pip install 'autopwn-ai[server]'  ({e.name})")
+        return 2
+    return commands.main(args, console)
+
+
 def cmd_intel(args: argparse.Namespace) -> int:
     """`autopwnai intel`: threat-intelligence feeds and lookups."""
     from .intel import IntelStore, Matcher
@@ -625,6 +635,18 @@ def build_parser() -> argparse.ArgumentParser:
     dt.add_argument("--from", dest="source", help="import the feed files from this folder instead of downloading")
     dt.add_argument("--db", help=argparse.SUPPRESS)
     dt.set_defaults(func=cmd_data)
+
+    sv = sub.add_parser("server", help="the team server: init, run, users, labs (supervisor)")
+    sv.add_argument("action", nargs="?", default="status", help="status | init | run | …")
+    sv.add_argument("args", nargs="*", help=argparse.SUPPRESS)
+    sv.add_argument("--host")
+    sv.add_argument("--port", type=int)
+    sv.add_argument("--dir", help="server data folder (default: AutoPwn's data folder/server)")
+    sv.add_argument("--insecure", action="store_true", help="serve plain HTTP (development only)")
+    sv.add_argument("--username")
+    sv.add_argument("--lab")
+    sv.add_argument("--file")
+    sv.set_defaults(func=cmd_server)
 
     it = sub.add_parser("intel", help="threat-intelligence feeds: update, status, look up an IP/domain/URL")
     it.add_argument("action", nargs="?", choices=["status", "update", "lookup", "import", "ingest", "train",

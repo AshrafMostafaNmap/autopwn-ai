@@ -156,3 +156,107 @@ class AuditRow(Base):
     data: Mapped[dict] = mapped_column(JSON)
     prev: Mapped[str] = mapped_column(String(64))
     hash: Mapped[str] = mapped_column(String(64))
+
+
+# ── team server (Phase 6) ──────────────────────────────────────────────────
+
+class UserRow(Base):
+    """Supervisor / student / viewer. Supervisors sign in with a password,
+    students open labs with a PIN; both are stored as argon2id hashes."""
+    __tablename__ = "users"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    username: Mapped[str] = mapped_column(String(64), unique=True)
+    role: Mapped[str] = mapped_column(String(16), index=True)
+    display_name: Mapped[str] = mapped_column(String(200), default="")
+    password_hash: Mapped[str] = mapped_column(String(200), default="")
+    pin_hash: Mapped[str] = mapped_column(String(200), default="")
+    must_change: Mapped[bool] = mapped_column(Boolean, default=False)     # one-time PIN / password
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[float] = mapped_column(Float)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class LabMemberRow(Base):
+    """A student in a lab, with that student's permissions and scope slice."""
+    __tablename__ = "lab_members"
+    lab_id: Mapped[str] = mapped_column(ForeignKey("labs.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    added_by: Mapped[str] = mapped_column(String(64), default="")
+    added_at: Mapped[float] = mapped_column(Float)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)                # permissions, scope slice, budget
+
+
+class SessionRow(Base):
+    __tablename__ = "sessions"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    lab_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    client: Mapped[str] = mapped_column(String(128), default="")         # client instance id (binds the tokens)
+    ip: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[float] = mapped_column(Float)
+    last_seen: Mapped[float] = mapped_column(Float)
+    expires_at: Mapped[float] = mapped_column(Float)
+    refresh_hash: Mapped[str] = mapped_column(String(64), default="")
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class LockoutRow(Base):
+    """Failed lab logins per user per lab (T6.5)."""
+    __tablename__ = "lockouts"
+    username: Mapped[str] = mapped_column(String(64), primary_key=True)
+    lab_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    first_failure: Mapped[float] = mapped_column(Float, default=0.0)
+    locked_until: Mapped[float] = mapped_column(Float, default=0.0)
+
+
+class ApprovalRow(Base):
+    __tablename__ = "approvals"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    lab_id: Mapped[str] = mapped_column(String(32), index=True)
+    requested_by: Mapped[str] = mapped_column(String(64))
+    session_id: Mapped[str] = mapped_column(String(64), default="")
+    kind: Mapped[str] = mapped_column(String(32))                        # validation | tool | scan
+    status: Mapped[str] = mapped_column(String(16), index=True)          # pending | approved | denied | expired
+    created_at: Mapped[float] = mapped_column(Float)
+    decided_by: Mapped[str] = mapped_column(String(64), default="")
+    decided_at: Mapped[float | None] = mapped_column(Float)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)               # what, why, note
+
+
+class EventRow(Base):
+    """Live events per lab with a gap-free sequence number, for resync (T6.10)."""
+    __tablename__ = "events"
+    __table_args__ = (UniqueConstraint("lab_id", "seq"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    lab_id: Mapped[str] = mapped_column(String(32), index=True)
+    seq: Mapped[int] = mapped_column(Integer)
+    ts: Mapped[float] = mapped_column(Float)
+    kind: Mapped[str] = mapped_column(String(64))
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class AlertRow(Base):
+    """Things the supervisor must see: lockouts, repeated scope violations, budgets."""
+    __tablename__ = "alerts"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    lab_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    ts: Mapped[float] = mapped_column(Float)
+    kind: Mapped[str] = mapped_column(String(64))
+    message: Mapped[str] = mapped_column(Text)
+    acknowledged: Mapped[bool] = mapped_column(Boolean, default=False)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class LlmUsageRow(Base):
+    __tablename__ = "llm_usage"
+    __table_args__ = (Index("ix_llm_usage_user_lab", "user_id", "lab_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    ts: Mapped[float] = mapped_column(Float)
+    user_id: Mapped[str] = mapped_column(String(32))
+    lab_id: Mapped[str] = mapped_column(String(32), default="")
+    session_id: Mapped[str] = mapped_column(String(64), default="")
+    model: Mapped[str] = mapped_column(String(120))
+    prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost: Mapped[float] = mapped_column(Float, default=0.0)

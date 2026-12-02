@@ -582,8 +582,9 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
 
 ## Phase 6 — Team server (FastAPI)
 
-- [ ] **T6.1 API skeleton** (Must · M)
+- [x] **T6.1 API skeleton** (Must · M)
   - FastAPI, settings, health endpoint, OpenAPI, SQLAlchemy on PostgreSQL, Alembic.
+  - **Done:** `autopwn/server/` contains the app factory (`create_app`), `ServerSettings` (env `AUTOPWN_SERVER_*`, signing key generated as `secret.key` with mode 600), and `/api/health` (DB and schema check), `/api/version`, `/api/docs` and `/api/openapi.json`. Alembic revision 0002 adds the server tables (users, lab_members, sessions, lockouts, approvals, events, alerts, llm_usage), verified on PostgreSQL 16. `autopwnai server status|run`; the `server` extra adds FastAPI, uvicorn, Celery, redis, argon2-cffi and PyJWT. 4 tests.
 - [ ] **T6.2 Workers** (Must · M)
   - Celery + Redis run the stage jobs. Only the workers run scanners.
 - [ ] **T6.3 Accounts** (Must · M)

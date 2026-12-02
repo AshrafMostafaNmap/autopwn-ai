@@ -44,12 +44,19 @@ def db(request, tmp_path):
     d.close()
 
 
+def _head() -> str:
+    from importlib import resources
+
+    from alembic.script import ScriptDirectory
+    return ScriptDirectory(str(resources.files("autopwn.db").joinpath("migrations"))).get_current_head()
+
+
 def test_open_migrates_to_head_and_is_idempotent(tmp_path):
     d = Database.open(tmp_path / "a.db")
-    assert d.revision() == "0001"
+    assert d.revision() == _head() and _head() >= "0002"
     d.close()
     again = Database.open(tmp_path / "a.db")
-    assert again.revision() == "0001" and again.url.startswith("sqlite:///")
+    assert again.revision() == _head() and again.url.startswith("sqlite:///")
 
 
 def test_migrations_match_the_tables(db):

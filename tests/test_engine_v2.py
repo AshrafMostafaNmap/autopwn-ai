@@ -12,7 +12,7 @@ from autopwn.settings import data_dir
 
 def test_sessions_open_the_v2_database_in_the_data_folder(make_session):
     s = make_session()
-    assert s.repo is not None and s.database.revision() == "0001"
+    assert s.repo is not None and s.database.revision() >= "0002"
     assert (data_dir() / "autopwn.db").is_file()
 
 

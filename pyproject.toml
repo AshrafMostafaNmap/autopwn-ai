@@ -36,9 +36,17 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.5"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.5", "fakeredis>=2.20"]
 pdf = ["weasyprint>=60"]
-server = ["psycopg[binary]>=3.1"]   # PostgreSQL driver for the team server
+server = [                          # the team server (Phase 6)
+    "psycopg[binary]>=3.1",          # PostgreSQL driver
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",       # ASGI server with WebSockets
+    "celery>=5.3",                   # stage jobs on workers
+    "redis>=5",                      # Celery broker + live events
+    "argon2-cffi>=23.1",             # password / PIN hashing (argon2id)
+    "pyjwt>=2.8",                    # access tokens
+]
 
 [project.urls]
 Homepage = "https://github.com/AshrafMostafaNmap/autopwn-ai"
