@@ -45,6 +45,13 @@
   - **Rechecking:** inconclusive findings are checked again on the next verification.
   - **Compatibility:** v1 sessions and runs load unchanged.
   - **Report:** still built from confirmed findings only.
+- **v2 data layer:**
+  - **Domain models** for the 9-stage pipeline.
+  - **Scanner adapters:** every scanner sits behind one interface.
+  - **Stage contract:** every pipeline stage follows the same rules for rules of engagement, saving its output immediately, and PARTIAL/FAILED status.
+  - **Database:** SQLAlchemy and Alembic (SQLite locally, PostgreSQL on a server).
+  - **Findings** are now also kept in `autopwn.db`, with the detectors that reported them, CVEs and port.
+- **Fix:** the nmap output parser dropped the service after any line without a version.
 - **Docs:** v2 team/lab platform design: architecture, roadmap, end-to-end
   workflow, `tasks.md`, and new draw.io pages (system, 9-stage pipeline, lab login).
 

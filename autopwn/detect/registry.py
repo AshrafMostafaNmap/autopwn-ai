@@ -13,6 +13,12 @@ from . import web as dweb
 from .signatures import VULN_CLASSES
 
 
+def _from(source: str, candidates):
+    for c in candidates:
+        c.source = c.source or source
+    return list(candidates)
+
+
 def _summarize(findings, redactor) -> dict:
     by_class: dict[str, int] = {}
     rows = []
@@ -58,7 +64,7 @@ def register_detection_tools(
         if not url:
             return ToolResult.fail("'url' is required")
         cands = dweb.detect_all(url, params=args.get("params"), governor=governor)
-        findings = pipeline.add_all([c for c in cands if c.class_id in VULN_CLASSES])
+        findings = pipeline.add_all(_from("detect_web", [c for c in cands if c.class_id in VULN_CLASSES]))
         from urllib.parse import urlparse
         host = cands[0].host if cands else (urlparse(url if '://' in url else 'https://' + url).hostname or url)
         coverage.mark_checked_many(host, "web")
@@ -89,7 +95,7 @@ def register_detection_tools(
         surface, err = _need_surface(host)
         if err:
             return err
-        findings = pipeline.add_all(dnet.detect_from_surface(surface))
+        findings = pipeline.add_all(_from("detect_network", dnet.detect_from_surface(surface)))
         coverage.mark_checked_many(host, "network")
         return ToolResult(content=f"network detection: {len(findings)} detected on {host}",
                           data=_summarize(findings, redactor))
@@ -108,7 +114,7 @@ def register_detection_tools(
         surface, err = _need_surface(host)
         if err:
             return err
-        findings = pipeline.add_all(dsrv.detect_from_surface(surface))
+        findings = pipeline.add_all(_from("detect_server", dsrv.detect_from_surface(surface)))
         coverage.mark_checked_many(host, "server")
         return ToolResult(content=f"server detection: {len(findings)} detected on {host}",
                           data=_summarize(findings, redactor))
@@ -127,7 +133,7 @@ def register_detection_tools(
         from ..recon import mobile as rmobile
         _surface, raw = rmobile.apk_inventory(path)
         host = _surface.host
-        findings = pipeline.add_all(dmob.detect_from_inventory(raw, host))
+        findings = pipeline.add_all(_from("detect_mobile", dmob.detect_from_inventory(raw, host)))
         coverage.mark_checked_many(host, "mobile")
         return ToolResult(content=f"mobile detection: {len(findings)} detected in {host}",
                           data=_summarize(findings, redactor))

@@ -249,6 +249,7 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
             pipeline.add(Candidate(
                 "template_finding", host=raw.address, url=raw.url, confidence=raw.confidence, method="direct",
                 key=raw.rule_id, title=raw.title, cvss=float(raw.cvss or 0.0), cwe=raw.cwe,
+                source="nuclei", cve=list(raw.cve),
                 description=raw.description, remediation=raw.remediation, references=raw.references,
                 note=f"nuclei template {raw.rule_id} matched{detail}",
                 evidence_request=req, evidence_response=resp,

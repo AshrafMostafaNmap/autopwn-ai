@@ -92,11 +92,19 @@ class LoggingConfig:
 
 
 @dataclass
+class DatabaseConfig:
+    # SQLAlchemy URL of the v2 database. Empty = a SQLite file in AutoPwn's data
+    # folder (solo mode); the team server sets postgresql+psycopg://…
+    url: str = ""
+
+
+@dataclass
 class Config:
     llm: LLMConfig = field(default_factory=LLMConfig)
     run: RunConfig = field(default_factory=RunConfig)
     scope: ScopeConfig = field(default_factory=ScopeConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
+    database: DatabaseConfig = field(default_factory=DatabaseConfig)
     profiles: dict[str, ProfileConfig] = field(default_factory=dict)
     # MCP servers declared in config.toml as [[mcp.servers]] tables
     # (name, command, args, env, trusted, enabled). Merged with the app's own list.
@@ -167,6 +175,7 @@ def load_config(explicit: str | os.PathLike | None = None) -> Config:
         run=_coerce(RunConfig, raw.get("run", {}), _where="run"),
         scope=_coerce(ScopeConfig, raw.get("scope", {}), _where="scope"),
         logging=_coerce(LoggingConfig, raw.get("logging", {}), _where="logging"),
+        database=_coerce(DatabaseConfig, raw.get("database", {}), _where="database"),
         profiles={},
         source=path,
     )
@@ -201,6 +210,8 @@ def apply_env_overrides(cfg: Config) -> None:
         cfg.run.root = v
     if v := os.environ.get("AUTOPWN_LOG_LEVEL"):
         cfg.logging.level = v
+    if v := os.environ.get("AUTOPWN_DATABASE_URL"):
+        cfg.database.url = v
 
 
 def with_overrides(cfg: Config, **llm_kwargs) -> Config:

@@ -77,6 +77,12 @@ def to_markdown(data: ReportData) -> str:
         if f.severity.cvss_vector:
             L.append(f"- **CVSS vector:** `{f.severity.cvss_vector}`")
         L.append(f"- **Status:** {f.status.value} · confidence {f.confidence:.0%}")
+        if f.cve:
+            L.append(f"- **CVE:** {', '.join(f.cve)}")
+        if f.port:
+            L.append(f"- **Port:** {f.port}")
+        if f.sources:
+            L.append(f"- **Reported by:** {', '.join(f.sources)}")
         if f.safe_poc:
             L.append(f"- **Safe proof:** {f.safe_poc}")
         if data.style != "executive":

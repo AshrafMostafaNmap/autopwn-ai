@@ -481,6 +481,7 @@ Bundles `nmap`, `masscan`, `nuclei`, `httpx`, `ffuf`, `subfinder`, `katana`,
 | provider keys (encrypted) | `~/.config/autopwn/credentials.enc` + `credentials.key` |
 | run folders (events, state, audit, reports) | `./runs/` inside a project with `config.toml`, else `~/.local/share/autopwn/runs/` |
 | cross-run target memory (encrypted) | `~/.local/share/autopwn/memory.db` |
+| findings, scans, assets and evidence index (v2 database) | `~/.local/share/autopwn/autopwn.db` — or `[database] url` / `AUTOPWN_DATABASE_URL` (e.g. PostgreSQL on a team server) |
 
 Set `AUTOPWN_HOME` to keep everything under one directory instead.
 

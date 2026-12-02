@@ -204,8 +204,15 @@ Works in today's solo mode and doesn't depend on the server.
     - `DbSink` saves every stage's state and output (B6);
     - PostgreSQL through the optional `[server]` extra (psycopg); the same tests run against it when `AUTOPWN_TEST_PG_URL` is set;
     - 9 tests.
-- [ ] **T2.6 Port existing engine to v2 models** (Must · M)
+- [x] **T2.6 Port existing engine to v2 models** (Must · M)
   - FindingsPipeline, SafeVerifier, the report renderers and TargetMemory move over with no regressions; all existing tests stay green.
+  - **Done:**
+    - every session opens the v2 database (`[database] url` / `AUTOPWN_DATABASE_URL`, default `data/autopwn.db`) and saves every finding and status change to it as well as to the run's own store;
+    - if the database can't be opened, the session keeps working and logs `db.unavailable`;
+    - candidates name their detector (`source`), and duplicates collect every source and CVE;
+    - findings carry `sources` / `cve` / `port`, which the Markdown and JSON reports show;
+    - SafeVerifier, the report renderers and TargetMemory already work on Finding v2 (statuses in T2.2, new fields here);
+    - 7 tests; all existing tests pass.
 
 ## Phase 3 — Pipeline stages 1–4 (collection)
 

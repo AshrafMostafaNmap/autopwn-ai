@@ -29,6 +29,8 @@ class Candidate:
     remediation: str = ""
     references: list[str] = field(default_factory=list)
     key: str = ""                       # extra dedup discriminator (e.g. template id)
+    source: str = ""                    # detector / scanner that reported it (Finding.sources)
+    cve: list[str] = field(default_factory=list)
 
     def dedup_key(self) -> tuple:
         # one issue per (class, host, path, param) — collapses repeat detections

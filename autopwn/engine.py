@@ -31,6 +31,7 @@ from .browser.workflow import register_workflows
 from .config import Config, apply_env_overrides, load_config
 from .core.context import RunContext
 from .core.findings import Finding, Status
+from .db import Database, Store
 from .detect import CoverageTracker, FindingsPipeline, SafeVerifier, register_detection_tools
 from .govern import Acknowledgement, AuditLog, Redactor, Vault
 from .govern.rate import RateGovernor, clean_timeouts, profile_named
@@ -141,8 +142,9 @@ class EngineSession:
         if problems := clean_timeouts(prof.timeouts)[1]:
             ctx.logger.warning("config.timeouts", ignored=problems)
 
+        self.database, self.repo = _open_database(cfg, ctx)
         self.target_model = TargetModel(ctx)
-        self.pipeline = FindingsPipeline(ctx)
+        self.pipeline = FindingsPipeline(ctx, store=self.repo)
         self.verifier = SafeVerifier(governor=self.governor)
         self.coverage = CoverageTracker()
         self.memory = TargetMemory.open(memory_path)
@@ -701,7 +703,8 @@ class EngineSession:
         self.mcp.close_all()
         if self._browser is not None:
             self._browser.close()
-        for closer in (self.verifier.close, self.memory.close):
+        for closer in (self.verifier.close, self.memory.close,
+                       self.database.close if self.database is not None else (lambda: None)):
             try:
                 closer()
             except Exception:
@@ -803,6 +806,23 @@ def _usable_fallback(cfg: Config, creds: CredentialStore) -> str | None:
         if PROVIDERS[pid].featured:
             return PROVIDERS[pid].featured[0]
     return None
+
+
+def database_target(cfg: Config) -> str | Path:
+    """The v2 database: [database] url / AUTOPWN_DATABASE_URL, else a SQLite
+    file in AutoPwn's data folder (a path, so the folder is created)."""
+    return cfg.database.url or data_dir() / "autopwn.db"
+
+
+def _open_database(cfg: Config, ctx: RunContext):
+    """(Database, Store), or (None, None) when it cannot be opened: the session
+    still works on its per-run store, and the reason is logged."""
+    try:
+        db = Database.open(database_target(cfg))
+    except Exception as e:
+        ctx.logger.warning("db.unavailable", url=cfg.database.url or "local sqlite", error=str(e)[:300])
+        return None, None
+    return db, Store(db)
 
 
 def _align_llm(cfg: Config, settings: Settings, creds: CredentialStore) -> None:

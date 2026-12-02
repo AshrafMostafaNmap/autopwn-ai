@@ -44,6 +44,12 @@ level = "info"                           # debug | info | warning | error
 json = true                              # write runs/<id>/events.jsonl
 console = true                           # also mirror to the terminal
 
+[database]
+# Findings, scans, assets and evidence (the v2 database). Empty = a SQLite file
+# in AutoPwn's data folder. A team server uses PostgreSQL, e.g.
+#   url = "postgresql+psycopg://autopwn@db/autopwn"   (pip install 'autopwn-ai[server]')
+url = ""
+
 # ── safety / behavior profiles ───────────────────────────────────────────────
 # destructive is always false in v1 — non-destruction is guaranteed by the
 # curated toolset, not just by this flag.

@@ -40,7 +40,17 @@ def make_finding(candidate: Candidate) -> Finding:
         remediation=candidate.remediation or vc.remediation,
         confidence=candidate.confidence,
         status=Status.DETECTED,
+        sources=[candidate.source] if candidate.source else [],
+        cve=list(candidate.cve),
+        port=_port(candidate),
     )
+
+
+def _port(candidate: Candidate) -> int | None:
+    try:
+        return int(candidate.vdata["port"]) if candidate.vdata.get("port") else None
+    except (TypeError, ValueError):
+        return None
 
 
 @dataclass
@@ -52,8 +62,9 @@ class _Item:
 class FindingsPipeline:
     """Dedups candidates into findings and runs verification to promote them."""
 
-    def __init__(self, ctx=None):
+    def __init__(self, ctx=None, store=None):
         self.ctx = ctx
+        self.store = store                          # v2 database (db.Store), when the session has one
         self._items: dict[tuple, _Item] = {}        # dedup_key -> item
 
     def add(self, candidate: Candidate) -> Finding:
@@ -62,11 +73,21 @@ class FindingsPipeline:
         key = candidate.dedup_key()
         existing = self._items.get(key)
         if existing is not None:
-            # keep the higher-confidence evidence; don't duplicate
+            # keep the higher-confidence evidence; don't duplicate — but remember
+            # every detector that reported it
+            f, changed = existing.finding, False
             if candidate.confidence > existing.candidate.confidence:
                 existing.candidate = candidate
-                existing.finding.confidence = candidate.confidence
-            return existing.finding
+                f.confidence = candidate.confidence
+                changed = True
+            for attr, new in (("sources", [candidate.source] if candidate.source else []), ("cve", candidate.cve)):
+                merged = list(dict.fromkeys([*getattr(f, attr), *new]))
+                if merged != getattr(f, attr):
+                    setattr(f, attr, merged)
+                    changed = True
+            if changed:
+                self._persist(f)
+            return f
         finding = make_finding(candidate)
         self._items[key] = _Item(finding, candidate)
         self._persist(finding)
@@ -151,3 +172,9 @@ class FindingsPipeline:
     def _persist(self, finding: Finding) -> None:
         if self.ctx is not None:
             self.ctx.store.save_finding(self.ctx.run_id, finding)
+        if self.store is not None:
+            try:
+                self.store.save_finding(finding, scan_id=self.ctx.run_id if self.ctx else None)
+            except Exception as e:                       # the run's own store already has it
+                if self.ctx is not None:
+                    self.ctx.logger.warning("db.write_failed", finding=finding.id, error=str(e)[:300])
