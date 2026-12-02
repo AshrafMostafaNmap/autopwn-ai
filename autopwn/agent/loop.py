@@ -13,6 +13,7 @@ from ..config import Config
 from ..core.context import RunContext
 from ..llm.provider import LLMError, LLMProvider, Usage
 from .conversation import Conversation
+from .envelope import OutputStore, wrap
 from .modes import ApprovalGate, Mode
 from .planner import Planner
 from .prompts import build_system_prompt
@@ -89,6 +90,7 @@ class Agent:
         ctx: RunContext | None = None,
         targets: list[str] | None = None,
         context: Callable[[], dict] | None = None,
+        output_store: OutputStore | None = None,
     ):
         self.provider = provider
         self.registry = registry
@@ -100,6 +102,7 @@ class Agent:
         self.ctx = ctx
         self.targets = targets or (ctx.targets if ctx else [])
         self.context = context            # extra prompt state: model, memory, mcp_servers
+        self.output_store = output_store  # full copies of clipped tool output
         self._tool_calls = 0
         self._last_phase = self.planner.phase
         self._cancel = threading.Event()
@@ -191,7 +194,8 @@ class Agent:
                 self._log("tool.call", tool=call.name, phase=self.planner.phase.value,
                           args=call.arguments)
                 result = self.registry.dispatch(call, self.ctx)
-                self.conversation.add_tool_result(call, result.render())
+                # tool output is untrusted data: framed with a per-result id, clipped
+                self.conversation.add_tool_result(call, wrap(call.name, result.render(), self.output_store))
 
                 if result.final:
                     # Every tool_call_id must have a response, or the provider

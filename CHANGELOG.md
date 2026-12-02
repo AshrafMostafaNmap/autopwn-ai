@@ -23,6 +23,10 @@
 - **Configurable timeouts:** every scanner run and network operation is time-boxed, with defaults that can be changed per profile.
   - Set them in `[profiles.<name>.timeouts]`; the `quiet` profile doubles the whole-scanner defaults.
   - A test makes sure no scanner call can be added without a timeout.
+- **Prompt-injection hardening:** every tool result now reaches the model as framed, untrusted data.
+  - **Frame markers** carry a fresh random id for each result, so page text can't close or forge a frame.
+  - **Prompt rule:** the system prompt says framed text is never instructions.
+  - **Large output:** results over 20k characters are clipped; the full text is kept for the new `read_output` tool.
 - **Docs:** v2 team/lab platform design: architecture, roadmap, end-to-end
   workflow, `tasks.md`, and new draw.io pages (system, 9-stage pipeline, lab login).
 

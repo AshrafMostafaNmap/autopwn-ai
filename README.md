@@ -203,6 +203,8 @@ docker run --rm -e ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY autopwn \
   exploitation, exfiltration, or DoS — those are not in the toolset.
 - **Secrets stay local** — a secret vault tokenizes credentials/cookies into
   placeholders; the LLM never sees a real secret value.
+- **Tool output is untrusted** — page text, scanner output and MCP replies reach
+  the model inside per-result framed markers, never as instructions.
 
 ## Docs
 

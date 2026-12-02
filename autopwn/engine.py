@@ -21,6 +21,7 @@ from typing import Any
 from .agent import Agent, ApprovalDecision, ApprovalGate, Budget, Mode, Planner, ToolRegistry
 from .agent.builtins import register_builtins
 from .agent.conversation import Conversation
+from .agent.envelope import OutputStore, register_output_tools
 from .agent.loop import AgentResult
 from .agent.planner import Phase, methodology_for
 from .browser.engine import BrowserEngine
@@ -162,6 +163,9 @@ class EngineSession:
                                  governor=self.governor)
         register_report_tools(self.registry, ctx=ctx, pipeline=self.pipeline)
         register_memory_tools(self.registry, ctx=ctx, memory=self.memory, kb=self.kb)
+        self.outputs = OutputStore(ctx.run_dir, register=lambda ref, meta: ctx.store.add_artifact(
+            ctx.run_id, kind="tool-output", path=ref, meta=meta))
+        register_output_tools(self.registry, self.outputs)
         self.mcp = MCPManager(self.registry, log_dir=ctx.run_dir)
         register_workflows(self.registry, ctx=ctx)
         self.registry.guard = ScopeGuard(lambda: list(self.ctx.targets),
@@ -177,7 +181,7 @@ class EngineSession:
         self.agent = Agent(None, self.registry, config=cfg, planner=self.planner,
                            conversation=conversation, gate=ApprovalGate(mode, self._decide),
                            budget=Budget.from_config(cfg), ctx=ctx, targets=ctx.targets,
-                           context=self._prompt_context)
+                           context=self._prompt_context, output_store=self.outputs)
 
         for t in ctx.targets:
             self.coverage.expect_target(t, domain or "web")

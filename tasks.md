@@ -81,11 +81,17 @@ Works in today's solo mode and doesn't depend on the server.
     - a static test fails if any scanner `run(...)` lacks a timeout;
     - 10 tests.
     - Per-stage timeouts follow once stages exist (T2.3).
-- [ ] **T1.4 Untrusted-output envelope** (Must · S)
+- [x] **T1.4 Untrusted-output envelope** (Must · S)
   - Tool results are framed between markers carrying a nonce that changes per result.
   - Any marker text inside the data is neutralized.
   - A rule in the prompt says framed text is data, never instructions.
   - Oversized output is cut and stored as an artifact the model can be pointed to.
+  - **Done:**
+    - `agent/envelope.py`; every tool result is framed with `<<<TOOL_OUTPUT id=<8-hex> tool=… trust=untrusted>>>`;
+    - forged markers in the data are defused, and tool names are sanitized;
+    - results over 20k characters keep their head and tail, with the full text saved under `runs/<id>/tool-output/` and readable through the new `read_output` tool (path-safe, paged);
+    - the RULES prompt tells the model to treat framed text as data and report injection attempts;
+    - 13 tests, including an end-to-end prompt-injection case.
 - [ ] **T1.5 Argument validation** (Should · S)
   - Tool arguments are checked against the tool's JSON schema before dispatch.
   - Malformed JSON (`_raw`) returns a clear error so the model can retry, instead of running the handler with missing arguments.
