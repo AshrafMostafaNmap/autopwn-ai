@@ -118,7 +118,9 @@ class Matcher:
             host = urlsplit(canon).hostname or ""
             sub = normalize(host)
             if sub and not self._allowed(*sub):
-                hits += [(i, "url-host") for i, _ in (self._ip(sub[1]) if sub[0] is Kind.IP else self._domain(sub[1]))]
+                exact = {id(i) for i, _ in hits}
+                hits += [(i, "url-host") for i, _ in (self._ip(sub[1]) if sub[0] is Kind.IP else self._domain(sub[1]))
+                         if id(i) not in exact]
         else:
             hits = [(i, "exact") for i in self.exact.get((kind.value, canon), [])]
         t = time.time() if now is None else now

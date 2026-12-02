@@ -62,6 +62,8 @@ def test_matcher_domains_ips_urls_hashes_and_allowlist(tmp_path):
                                                                               ("185.220.101.0/24", "cidr")}
     assert m.match("185.220.102.1") == [] and m.match("8.8.8.8") == []
     assert [x.via for x in m.match("hxxp://phish[.]example/login")] == ["exact"]
+    st.add([mk("http://site.example/", Category.PHISHING)], source="op")
+    assert [x.via for x in m.match("http://site.example/")] == ["exact"]          # not again via its host
     assert [x.via for x in m.match("https://www.bad.example/any")] == ["url-host"]
     assert len(m.match_hash("E7D705A3286E19EA42F587B344EE6865", Kind.JA3)) == 1
     assert m.match("evil.cdn.example") == []                                   # allowlisted parent
