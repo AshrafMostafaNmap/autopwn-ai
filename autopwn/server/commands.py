@@ -44,17 +44,34 @@ def run(args, console, s: ServerSettings) -> int:
 
     from .app import create_app
     app = create_app(s)
-    kw = {}
+    kw, fingerprint = {}, ""
     if not args.insecure:
         from .tls import ensure_certificate
         cert, key, fingerprint = ensure_certificate(s)
         kw = {"ssl_certfile": str(cert), "ssl_keyfile": str(key)}
-        console.print(f"[bold]TLS certificate[/] SHA-256 {fingerprint}")
+        console.print(f"[bold]TLS certificate[/] SHA-256 {fingerprint}", soft_wrap=True)
         console.print("  students compare this with what their client shows on first connect")
     else:
         console.print("[yellow]plain HTTP: development only — tokens and PINs cross the network unencrypted[/]")
     console.print(f"serving on {'http' if args.insecure else 'https'}://{s.host}:{s.port}  (API docs: /api/docs)")
-    uvicorn.run(app, host=s.host, port=s.port, log_level="info", **kw)
+    announcer = None
+    if s.announce:
+        from .mdns import Announcer
+        from .tls import local_addresses
+        addrs = [s.host] if s.host not in ("0.0.0.0", "::", "") else local_addresses()
+        txt = {"name": s.name or "AutoPwn team server", "tls": "0" if args.insecure else "1"}
+        if not args.insecure:
+            txt["fp"] = fingerprint.replace(":", "")[:16].lower()
+        try:
+            announcer = Announcer(name=txt["name"], port=s.port, addresses=addrs, txt=txt).start()
+            console.print(f"announcing _autopwn._tcp on the LAN ({', '.join(addrs) or 'no address found'})")
+        except OSError as e:
+            console.print(f"[yellow]mDNS announce off[/] ({e}): students enter the address by hand")
+    try:
+        uvicorn.run(app, host=s.host, port=s.port, log_level="info", **kw)
+    finally:
+        if announcer is not None:
+            announcer.stop()
     return 0
 
 
