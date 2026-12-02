@@ -213,6 +213,25 @@ targets are pushed, per host. Pick it in `/scope`, with `--rate`, or with
 - **No confirmations while throttled:** verification is never confirmed from a
   throttled response.
 
+**Timeouts** bound every network operation and every scanner run. The defaults,
+in seconds:
+
+| Group | Timeouts |
+|---|---|
+| Single operations | `http` 15 · `socket` 8 · `port_connect` 1 · `browser_nav` 20 |
+| Whole scanner runs | `httpx` 300 · `subfinder` 240 · `dnsx` 120 · `gau` 240 · `katana` 200 · `ffuf` 180 · `nuclei` 900 · `naabu` 180 · `nmap` 240 |
+
+- **`quiet` profile:** doubles the whole-scanner defaults, because slower pacing makes scans take longer.
+- **Overrides:** set any of them in `config.toml`. An explicit value is used exactly as written:
+
+```toml
+[profiles.safe.timeouts]
+nuclei = 1200
+http = 10
+```
+
+- **Invalid entries:** unknown names and out-of-range values are ignored and logged as `config.timeouts`.
+
 nuclei runs in safe mode: DoS,
 fuzzing, brute-force, RCE, LFI, upload and takeover templates are excluded. By
 default it runs the exposure, misconfiguration, admin-panel and technology checks

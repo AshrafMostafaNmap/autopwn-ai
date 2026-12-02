@@ -50,10 +50,19 @@ console = true                           # also mirror to the terminal
 #   aggressive 20 req/s, burst 40, 4 in flight, 1000 port probes/s, nmap -T4
 # A 429/503 from a target pauses that host (Retry-After honoured).
 # rate_limit_rps = N overrides the profile's requests/s.
+#
+# Timeouts (seconds) bound every network operation and scanner run. Override
+# any of them in a [profiles.<name>.timeouts] table (quiet doubles the default
+# whole-scanner limits, never your explicit values):
+#   http 15 · socket 8 · port_connect 1 · browser_nav 20
+#   httpx 300 · subfinder 240 · dnsx 120 · gau 240 · katana 200 · ffuf 180
+#   nuclei 900 · naabu 180 · nmap 240
 [profiles.safe]
 destructive = false
 max_steps = 40
 rate = "balanced"
+# [profiles.safe.timeouts]
+# nuclei = 1200
 
 [profiles.standard]
 destructive = false

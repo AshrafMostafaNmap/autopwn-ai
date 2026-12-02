@@ -26,7 +26,8 @@ def detect_all(url: str, *, params: list[str] | None = None, governor=None) -> l
     host = urlparse(url).hostname or url
     params = params or _params_of(url)
     out: list[Candidate] = []
-    with _client(governor=governor) as client:
+    with _client(timeout=governor.timeout("http") if governor is not None else 15.0,
+                 governor=governor) as client:
         try:
             base = client.get(url)
         except Exception:

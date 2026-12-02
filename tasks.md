@@ -70,9 +70,17 @@ Works in today's solo mode and doesn't depend on the server.
     - the rate is saved with the session and audited;
     - nmap now honours an explicit port list (part of T3.3);
     - 23 tests.
-- [ ] **T1.3 Timeouts everywhere** (Must · S · B1)
+- [x] **T1.3 Timeouts everywhere** (Must · S · B1)
   - Per-stage and per-adapter timeouts set by the profile.
   - A test checks that every adapter declares one.
+  - **Done:**
+    - defaults in `govern/rate.py`;
+    - `[profiles.<name>.timeouts]` overrides, with invalid values dropped and logged;
+    - `quiet` doubles the whole-scanner defaults;
+    - covers every scanner run, the HTTP clients, sockets (TLS inspect, protocol checks), connect-scan probes and browser navigation;
+    - a static test fails if any scanner `run(...)` lacks a timeout;
+    - 10 tests.
+    - Per-stage timeouts follow once stages exist (T2.3).
 - [ ] **T1.4 Untrusted-output envelope** (Must · S)
   - Tool results are framed between markers carrying a nonce that changes per result.
   - Any marker text inside the data is neutralized.

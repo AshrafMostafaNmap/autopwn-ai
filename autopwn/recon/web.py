@@ -54,12 +54,14 @@ def dns_lookup(host: str) -> dict:
     return out
 
 
-def http_probe(target: str, *, vault=None, redactor=None, timeout: float = 15.0,
+def http_probe(target: str, *, vault=None, redactor=None, timeout: float | None = None,
                domain: str = "web", governor=None) -> tuple[Surface, dict]:
     """Safe GET probe. Returns (Surface, raw_artifact). Raw artifact is for local
     storage; the Surface is what the agent sees (already secret-free)."""
     from ..govern.rate import governed_client
 
+    if timeout is None:
+        timeout = governor.timeout("http") if governor is not None else 15.0
     url = _normalize_url(target)
     parsed = urlparse(url)
     host = parsed.hostname or target

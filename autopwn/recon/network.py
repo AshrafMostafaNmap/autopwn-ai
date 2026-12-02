@@ -42,10 +42,12 @@ def _grab_banner(sock: socket.socket) -> str:
 
 
 def tcp_connect_scan(host: str, ports: list[int] | None = None,
-                     timeout: float = 1.0, governor=None) -> list[Service]:
+                     timeout: float | None = None, governor=None) -> list[Service]:
     """Non-destructive connect scan, paced by the governor's port rate.
     Returns open services with any banner."""
     ports = ports or TOP_PORTS
+    if timeout is None:
+        timeout = governor.timeout("port_connect") if governor is not None else 1.0
     services: list[Service] = []
     for port in ports:
         if governor is not None:
@@ -68,12 +70,14 @@ _NMAP_LINE = re.compile(r"^(\d+)/(tcp|udp)\s+(\w+)\s+(\S+)(?:\s+(.*))?$", re.M)
 
 
 def nmap_scan(host: str, *, top: int = 50, ports: list[int] | None = None, vault=None,
-              timeout: float = 240.0, governor=None):
+              timeout: float | None = None, governor=None):
     """Version-detection scan with safe flags. Timing and --max-rate come from
     the rate profile. Returns (services, raw_stdout)."""
     pace = governor.scanner_flags("nmap") if governor is not None else ["-T3"]
     target_ports = ["-p", ",".join(str(p) for p in ports)] if ports else ["--top-ports", str(top)]
     args = ["-sV", "-Pn", *pace, *target_ports, host]
+    if timeout is None:
+        timeout = governor.timeout("nmap") if governor is not None else 240.0
     res = run("nmap", args, timeout=timeout, vault=vault)
     if not res.ok:
         return None, res

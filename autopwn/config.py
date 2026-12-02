@@ -65,6 +65,7 @@ class ProfileConfig:
     max_steps: int = 40
     rate: str = "balanced"                 # noise profile: quiet | balanced | aggressive
     rate_limit_rps: float = 0.0            # >0 overrides the noise profile's requests/s per host
+    timeouts: dict[str, float] = field(default_factory=dict)   # seconds, overrides govern.rate.DEFAULT_TIMEOUTS
 
 
 @dataclass

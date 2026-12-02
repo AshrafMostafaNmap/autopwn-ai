@@ -98,7 +98,7 @@ def register_recon_tools(
         if not host:
             return ToolResult.fail("'host' is required")
         port = int(args.get("port", 443))
-        surface, raw = server.inspect(host, port)
+        surface, raw = server.inspect(host, port, timeout=governor.timeout("socket") if governor is not None else 10.0)
         return _emit("tls_inspect", surface, raw)
 
     registry.add(

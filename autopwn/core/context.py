@@ -117,6 +117,7 @@ class RunContext:
             "active_profile": {
                 "name": prof.name, "destructive": prof.destructive,
                 "max_steps": prof.max_steps, "rate": prof.rate, "rate_limit_rps": prof.rate_limit_rps,
+                "timeouts": dict(prof.timeouts),
             },
             "scope": {
                 "in_scope": c.scope.in_scope, "out_of_scope": c.scope.out_of_scope,

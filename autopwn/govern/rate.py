@@ -1,7 +1,9 @@
-"""Rate governor: how hard AutoPwn may push a target.
+"""Rate governor: how hard and how long AutoPwn may push a target.
 
-The doctor's rule B1 asks for configurable rate limits on every scanning
-activity. One governor per session enforces the active noise profile:
+The doctor's rule B1 asks for configurable timeouts and rate limits on every
+scanning activity. One governor per session holds both.
+
+Rate — the active noise profile:
 
 * HTTP requests: a token bucket per host (requests/second + burst), with
   random jitter on every wait.
@@ -17,6 +19,11 @@ activity. One governor per session enforces the active noise profile:
 Waiting happens in an httpx *request hook*, before the request is timed, so
 the governor never inflates `response.elapsed` (time-based verification
 relies on it).
+
+Time — every network operation and every external scanner run has a timeout
+(DEFAULT_TIMEOUTS), overridable per run profile in config.toml
+(`[profiles.<name>.timeouts]`). The `quiet` profile paces scanners slowly, so
+it stretches the default whole-scanner timeouts (not explicit overrides).
 """
 from __future__ import annotations
 
@@ -31,6 +38,37 @@ BACKOFF_STATUSES = frozenset({429, 503})
 MAX_RETRY_AFTER = 300.0          # never honour a Retry-After longer than 5 minutes
 MAX_BACKOFF = 60.0               # cap for the doubling back-off without a header
 
+# seconds; the first group bounds one network operation, the second one whole
+# external-scanner run
+DEFAULT_TIMEOUTS: dict[str, float] = {
+    "http": 15.0, "socket": 8.0, "port_connect": 1.0, "browser_nav": 20.0,
+    "httpx": 300.0, "subfinder": 240.0, "dnsx": 120.0, "gau": 240.0, "katana": 200.0,
+    "ffuf": 180.0, "nuclei": 900.0, "naabu": 180.0, "nmap": 240.0,
+}
+SCANNER_TIMEOUTS = frozenset({"httpx", "subfinder", "dnsx", "gau", "katana", "ffuf", "nuclei", "naabu", "nmap"})
+MAX_TIMEOUT = 6 * 3600.0
+
+
+def clean_timeouts(raw: dict | None) -> tuple[dict[str, float], list[str]]:
+    """Keep the valid overrides from a config table: known names with a positive
+    number of seconds (≤ 6 h). Returns (overrides, problems)."""
+    out: dict[str, float] = {}
+    problems: list[str] = []
+    for name, value in (raw or {}).items():
+        if name not in DEFAULT_TIMEOUTS:
+            problems.append(f"unknown timeout '{name}'")
+            continue
+        try:
+            seconds = float(value)
+        except (TypeError, ValueError):
+            problems.append(f"timeout '{name}' is not a number")
+            continue
+        if not 0 < seconds <= MAX_TIMEOUT:
+            problems.append(f"timeout '{name}' must be between 0 and {int(MAX_TIMEOUT)} seconds")
+            continue
+        out[name] = seconds
+    return out, problems
+
 
 @dataclass(frozen=True)
 class RateProfile:
@@ -41,6 +79,7 @@ class RateProfile:
     port_rate: int               # port probes per second (connect scan, naabu, nmap --max-rate)
     nmap_timing: str             # nmap timing template
     jitter: float = 0.2          # each wait is stretched by up to this fraction
+    timeout_factor: float = 1.0  # stretches default whole-scanner timeouts
 
     @property
     def scanner_rps(self) -> int:
@@ -48,7 +87,8 @@ class RateProfile:
 
 
 PROFILES: dict[str, RateProfile] = {
-    "quiet": RateProfile("quiet", rps=2, burst=4, concurrency=1, port_rate=50, nmap_timing="-T2"),
+    "quiet": RateProfile("quiet", rps=2, burst=4, concurrency=1, port_rate=50, nmap_timing="-T2",
+                         timeout_factor=2.0),
     "balanced": RateProfile("balanced", rps=5, burst=10, concurrency=2, port_rate=200, nmap_timing="-T3"),
     "aggressive": RateProfile("aggressive", rps=20, burst=40, concurrency=4, port_rate=1000, nmap_timing="-T4"),
 }
@@ -99,8 +139,10 @@ class RateGovernor:
                  clock: Callable[[], float] = time.monotonic,
                  sleep: Callable[[float], None] = time.sleep,
                  rng: Callable[[], float] = random.random,
-                 on_event: Callable[..., None] | None = None):
+                 on_event: Callable[..., None] | None = None,
+                 timeouts: dict[str, float] | None = None):
         self.profile = profile or PROFILES[DEFAULT_PROFILE]
+        self._timeout_overrides, _ = clean_timeouts(timeouts)
         self._clock, self._sleep, self._rng = clock, sleep, rng
         self._on_event = on_event
         self._lock = threading.Lock()
@@ -111,6 +153,13 @@ class RateGovernor:
         with self._lock:
             self.profile = profile
             self._buckets.clear()          # start the new pace from a full burst
+
+    def timeout(self, name: str) -> float:
+        """Seconds allowed for one `name` operation (see DEFAULT_TIMEOUTS)."""
+        if name in self._timeout_overrides:
+            return self._timeout_overrides[name]
+        base = DEFAULT_TIMEOUTS[name]
+        return base * self.profile.timeout_factor if name in SCANNER_TIMEOUTS else base
 
     def _limits(self, kind: str) -> tuple[float, int]:
         if kind == "port":
@@ -204,7 +253,8 @@ class RateGovernor:
     def describe(self) -> dict:
         p = self.profile
         return {"profile": p.name, "rps_per_host": p.rps, "burst": p.burst,
-                "concurrency": p.concurrency, "port_rate": p.port_rate, "nmap": p.nmap_timing}
+                "concurrency": p.concurrency, "port_rate": p.port_rate, "nmap": p.nmap_timing,
+                "timeouts": {k: self.timeout(k) for k in DEFAULT_TIMEOUTS}}
 
 
 def governed_client(governor: RateGovernor | None, **kwargs):

@@ -31,7 +31,7 @@ from .core.context import RunContext
 from .core.findings import Finding
 from .detect import CoverageTracker, FindingsPipeline, SafeVerifier, register_detection_tools
 from .govern import Acknowledgement, AuditLog, Redactor, Vault
-from .govern.rate import RateGovernor, profile_named
+from .govern.rate import RateGovernor, clean_timeouts, profile_named
 from .govern.scope import ScopeGuard, invalid_entries
 from .llm.catalog import PROVIDERS, endpoint_reachable, is_local_endpoint, provider_of, warm_live
 from .llm.provider import LLMError, LLMProvider, _has_credentials
@@ -133,7 +133,10 @@ class EngineSession:
 
         prof = cfg.active_profile()
         self.governor = RateGovernor(profile_named(prof.rate, rps_override=prof.rate_limit_rps),
-                                     on_event=lambda kind, **f: ctx.logger.warning(kind, **f))
+                                     on_event=lambda kind, **f: ctx.logger.warning(kind, **f),
+                                     timeouts=prof.timeouts)
+        if problems := clean_timeouts(prof.timeouts)[1]:
+            ctx.logger.warning("config.timeouts", ignored=problems)
 
         self.target_model = TargetModel(ctx)
         self.pipeline = FindingsPipeline(ctx)
@@ -445,6 +448,7 @@ class EngineSession:
         if self._browser is None:
             session_file = self.ctx.run_dir / "browser" / "session.json"
             self._browser = BrowserEngine(guard=self.registry.guard, vault=self.vault, governor=self.governor,
+                                          nav_timeout_ms=int(self.governor.timeout("browser_nav") * 1000),
                                           artifacts_dir=self.ctx.run_dir / "artifacts",
                                           storage_state=str(session_file) if session_file.is_file() else None)
         return self._browser

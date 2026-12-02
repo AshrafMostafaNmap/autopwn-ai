@@ -26,8 +26,11 @@ class RateLimited(Exception):
 class SafeVerifier:
     """Runs non-destructive confirmations. Holds one HTTP client for the run."""
 
-    def __init__(self, *, timeout: float = 15.0, time_threshold: float = 3.0, governor=None):
-        self.timeout = timeout
+    def __init__(self, *, timeout: float | None = None, time_threshold: float = 3.0, governor=None,
+                 socket_timeout: float | None = None):
+        gov_t = governor.timeout if governor is not None else None
+        self.timeout = timeout if timeout is not None else (gov_t("http") if gov_t else 15.0)
+        self.socket_timeout = socket_timeout if socket_timeout is not None else (gov_t("socket") if gov_t else 5.0)
         self.time_threshold = time_threshold
         self.governor = governor
         self._client = None
@@ -135,7 +138,7 @@ class SafeVerifier:
         if not expect:                                      # no signature → cannot confirm
             return VerifyResult(False, "protocol", note="no confirmation signature")
         try:
-            with socket.create_connection((host, port), timeout=5) as s:
+            with socket.create_connection((host, port), timeout=self.socket_timeout) as s:
                 s.settimeout(4)
                 if probe:
                     s.sendall(probe)

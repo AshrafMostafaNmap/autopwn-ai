@@ -82,6 +82,12 @@ def _pace(governor, tool: str) -> list[str]:
     return gov.scanner_flags(tool)
 
 
+def _limit(governor, tool: str) -> float:
+    """Wall-clock timeout for one `tool` run (rule B1)."""
+    gov = governor if governor is not None else RateGovernor()
+    return gov.timeout(tool)
+
+
 def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, redactor=None,
                            target_model=None, pipeline=None, governor=None) -> None:
     guard = lambda: registry.guard  # noqa: E731 — read at call time (set after registration)
@@ -109,7 +115,7 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
         res = run("httpx", ["-silent", "-json", "-title", "-tech-detect", "-status-code", "-web-server",
                             "-ip", "-cdn", "-follow-redirects", *_pace(governor, "httpx"), "-timeout", "10",
                             "-no-color", "-disable-update-check"],
-                  input_text="\n".join(targets) + "\n", timeout=300, vault=vault)
+                  input_text="\n".join(targets) + "\n", timeout=_limit(governor, "httpx"), vault=vault)
         rows = _jsonl(res.stdout)
         if not rows and not res.ok:
             return _failed(res)
@@ -145,7 +151,7 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
         if not available("subfinder"):
             return _missing("subfinder")
         res = run("subfinder", ["-d", domain, "-silent", "-oJ", "-timeout", "30", "-max-time", "3",
-                                "-disable-update-check"], timeout=240, vault=vault)
+                                "-disable-update-check"], timeout=_limit(governor, "subfinder"), vault=vault)
         hosts = sorted({r.get("host", "").lower() for r in _jsonl(res.stdout) if r.get("host")})
         if not hosts and not res.ok:
             return _failed(res)
@@ -172,7 +178,7 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
             return _missing("dnsx")
         res = run("dnsx", ["-silent", "-json", "-a", "-aaaa", "-cname", "-mx", "-ns", "-txt", "-resp",
                            "-retry", "2", "-disable-update-check"],
-                  input_text="\n".join(host_of(h) or h for h in hosts) + "\n", timeout=120, vault=vault)
+                  input_text="\n".join(host_of(h) or h for h in hosts) + "\n", timeout=_limit(governor, "dnsx"), vault=vault)
         rows = _jsonl(res.stdout)
         if not rows and not res.ok:
             return _failed(res)
@@ -194,7 +200,7 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
         if not available("gau"):
             return _missing("gau")
         res = run("gau", ["--threads", "2", "--timeout", "30", "--blacklist",
-                          "png,jpg,jpeg,gif,svg,css,woff,woff2,ttf,ico,mp4", domain], timeout=240, vault=vault)
+                          "png,jpg,jpeg,gif,svg,css,woff,woff2,ttf,ico,mp4", domain], timeout=_limit(governor, "gau"), vault=vault)
         urls = list(dict.fromkeys(u.strip() for u in res.stdout.splitlines() if u.strip().startswith("http")))
         if not urls and not res.ok:
             return _failed(res)
@@ -220,7 +226,7 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
         depth = str(max(1, min(int(args.get("depth") or 2), 3)))
         res = run("katana", ["-u", url, "-d", depth, "-jsonl", "-silent", "-nc", *_pace(governor, "katana"),
                              "-timeout", "10", "-ct", "120", "-fs", "fqdn", "-disable-update-check"],
-                  timeout=200, vault=vault)
+                  timeout=_limit(governor, "katana"), vault=vault)
         rows = _jsonl(res.stdout)
         if not rows and not res.ok:
             return _failed(res)
@@ -250,7 +256,7 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
             return _missing("ffuf")
         res = run("ffuf", ["-u", f"{url}/FUZZ", "-w", wordlist_path(), "-mc", "200,204,301,302,307,401,403",
                            *_pace(governor, "ffuf"), "-maxtime", "120", "-timeout", "10", "-s", "-json",
-                           "-noninteractive"], timeout=180, vault=vault)
+                           "-noninteractive"], timeout=_limit(governor, "ffuf"), vault=vault)
         rows = _jsonl(res.stdout)
         if not rows and not res.ok and res.returncode not in (0, None):
             return _failed(res)
@@ -286,7 +292,7 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
             argv += ["-tags", ",".join(tags) if isinstance(tags, list) else str(tags)]
         elif not args.get("full"):
             argv += ["-tags", NUCLEI_DEFAULT_TAGS]
-        res = run("nuclei", argv, input_text="\n".join(targets) + "\n", timeout=900, vault=vault)
+        res = run("nuclei", argv, input_text="\n".join(targets) + "\n", timeout=_limit(governor, "nuclei"), vault=vault)
         rows = _jsonl(res.stdout)
         if not rows and not res.ok:
             return _failed(res)
@@ -363,7 +369,7 @@ def port_discovery_naabu(host: str, *, ports: str = "100", vault=None, governor=
     if not available("naabu"):
         return None
     res = run("naabu", ["-host", host, "-top-ports", ports, "-scan-type", "c", *_pace(governor, "naabu"), "-json",
-                        "-silent", "-disable-update-check"], timeout=180, vault=vault)
+                        "-silent", "-disable-update-check"], timeout=_limit(governor, "naabu"), vault=vault)
     rows = _jsonl(res.stdout)
     if not rows and not res.ok:
         return None

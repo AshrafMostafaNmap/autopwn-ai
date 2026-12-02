@@ -20,6 +20,9 @@
   - **Choosing it:** `--rate` on `run` / `mcp-serve`, the `/scope` dialog, or `rate = …` in a config profile. `rate_limit_rps` now works as an override.
   - **Verification:** never confirms from a throttled response, and time-based checks are timed with `response.elapsed`, so pacing can't fake a delay.
   - **nmap** honours an explicit port list.
+- **Configurable timeouts:** every scanner run and network operation is time-boxed, with defaults that can be changed per profile.
+  - Set them in `[profiles.<name>.timeouts]`; the `quiet` profile doubles the whole-scanner defaults.
+  - A test makes sure no scanner call can be added without a timeout.
 - **Docs:** v2 team/lab platform design: architecture, roadmap, end-to-end
   workflow, `tasks.md`, and new draw.io pages (system, 9-stage pipeline, lab login).
 
