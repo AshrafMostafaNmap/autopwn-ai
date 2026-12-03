@@ -19,10 +19,46 @@ from collections.abc import Callable
 
 from ...core.findings import Finding, Status
 from ..base import Stage, StageContext, StageOutput, register_stage
-from ..validators import pick
+from ..validators import Validator, pick
 
 # approve(finding, recipe) -> who approved (str), True, or False / None to refuse
 Approver = Callable[[Finding, dict], "str | bool | None"]
+
+
+def check_one(f: Finding, v: Validator | None, ctx: StageContext, approve: Approver | None, *,
+              proposed: dict | None = None) -> str:
+    """Run one safe check on one finding, through the approval gate.
+    `proposed` records who chose the check and why (the agent, T5.5).
+    Returns the outcome key: confirmed / unconfirmed / inconclusive /
+    not approved."""
+    if v is None:
+        f.status = Status.INCONCLUSIVE
+        f.validation = {**f.validation, "outcome": "inconclusive",
+                        "note": "no safe automatic check for this issue: verify it by hand"}
+        return "inconclusive"
+    recipe = {"validator": v.name, "params": v.params(f)}
+    extra = {"proposed": proposed} if proposed else {}
+    approved_by = "rules of engagement"
+    if ctx.roe.validation_needs_approval:
+        decision = approve(f, recipe) if approve is not None else None
+        if not decision:
+            f.validation = {**f.validation, "recipe": recipe, **extra,
+                            "note": "awaiting approval" if decision is None else "validation declined"}
+            return "not approved"
+        approved_by = decision if isinstance(decision, str) else "approved"
+    ctx.emit("validate.check", finding=f.id, validator=v.name, **({"proposed_by": proposed["by"]} if proposed else {}))
+    res = v.check(f, {**recipe["params"], "_name": v.name}, ctx)
+    f.status = Status(res.outcome)
+    f.validation = {**f.validation, "recipe": recipe, "method": res.method, "outcome": res.outcome,
+                    "note": res.note, "approved_by": approved_by, "at": round(ctx.clock(), 3), **extra}
+    if res.verified:
+        f.confidence = max(f.confidence, 0.95)
+        f.safe_poc = res.note
+        if res.request:
+            f.evidence.request = res.request
+        if res.response:
+            f.evidence.response = res.response
+    return res.outcome
 
 
 @register_stage
@@ -45,34 +81,6 @@ class ValidateStage(Stage):
             if f.target.host not in allowed:
                 f.validation = {**f.validation, "note": "target not in scope: not checked"}
                 continue
-            v = pick(f)
-            if v is None:
-                f.status = Status.INCONCLUSIVE
-                f.validation = {**f.validation, "outcome": "inconclusive",
-                                "note": "no safe automatic check for this issue: verify it by hand"}
-                counts["inconclusive"] = counts.get("inconclusive", 0) + 1
-                continue
-            recipe = {"validator": v.name, "params": v.params(f)}
-            approved_by = "rules of engagement"
-            if ctx.roe.validation_needs_approval:
-                decision = self.approve(f, recipe) if self.approve is not None else None
-                if not decision:
-                    f.validation = {**f.validation, "recipe": recipe,
-                                    "note": "awaiting approval" if decision is None else "validation declined"}
-                    counts["not approved"] = counts.get("not approved", 0) + 1
-                    continue
-                approved_by = decision if isinstance(decision, str) else "approved"
-            ctx.emit("validate.check", finding=f.id, validator=v.name)
-            res = v.check(f, {**recipe["params"], "_name": v.name}, ctx)
-            f.status = Status(res.outcome)
-            f.validation = {**f.validation, "recipe": recipe, "method": res.method, "outcome": res.outcome,
-                            "note": res.note, "approved_by": approved_by, "at": round(ctx.clock(), 3)}
-            if res.verified:
-                f.confidence = max(f.confidence, 0.95)
-                f.safe_poc = res.note
-                if res.request:
-                    f.evidence.request = res.request
-                if res.response:
-                    f.evidence.response = res.response
-            counts[res.outcome] = counts.get(res.outcome, 0) + 1
+            key = check_one(f, pick(f), ctx, self.approve)
+            counts[key] = counts.get(key, 0) + 1
         return StageOutput(findings, note=", ".join(f"{n} {k}" for k, n in counts.items()) or "nothing to validate")

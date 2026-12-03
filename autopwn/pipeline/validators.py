@@ -275,8 +275,29 @@ VALIDATORS: list[Validator] = [
 BY_NAME = {v.name: v for v in VALIDATORS}
 
 
+# what each check does, in words an operator approves (T5.5)
+DOES = {
+    "ml-hint": "nothing is sent: a model's hint is never confirmed automatically",
+    "intel-passive": "nothing is sent to the indicator: checks feed listings and recorded traffic",
+    "anonymous-ftp": "logs in as 'anonymous' (a documented default), lists nothing, disconnects",
+    "redis-ping": "sends PING and INFO server without credentials, reads the reply",
+    "memcached-version": "sends 'version' and reads the reply",
+    "http-get": "one GET of the exposed path (e.g. /.git/HEAD), reads the reply",
+    "tls-certificate": "a TLS handshake that reads the certificate",
+    "ssh-kexinit": "reads the SSH server's key-exchange offer, then disconnects before login",
+    "nse-recheck": "re-runs the same safe nmap script that reported the issue",
+    "nuclei-recheck": "re-runs the same nuclei template that reported the issue",
+    "version-only": "nothing is sent: a version match can't be confirmed safely, so it stays inconclusive",
+}
+
+
 def pick(f: Finding) -> Validator | None:
     return next((v for v in VALIDATORS if v.applies(f)), None)
+
+
+def applicable(f: Finding) -> list[Validator]:
+    """Every safe check that fits this finding, the default (Stage 6's) first."""
+    return [v for v in VALIDATORS if v.applies(f)]
 
 
 def run_recipe(f: Finding, recipe: dict, ctx) -> VerifyResult:

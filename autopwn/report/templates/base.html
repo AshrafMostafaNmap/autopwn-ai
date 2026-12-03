@@ -56,6 +56,13 @@
   </div>
 
   <h2>Executive Summary</h2>
+  {% if data.meta.narrative %}
+  <div class="narrative">
+    {% for para in data.meta.narrative.split('\n\n') %}<p>{{ para }}</p>{% endfor %}
+    <p class="note">Summary written by the AI assistant ({{ data.meta.narrative_by or 'model' }}) from the
+       confirmed findings below; the figures and findings that follow are the record.</p>
+  </div>
+  {% endif %}
   <p><b>{{ data.total }}</b> confirmed finding(s). Highest severity:
      <span class="badge sev-{{ data.top_severity }}">{{ data.top_severity }}</span></p>
   <div class="cards">

@@ -40,14 +40,15 @@ TOOLSETS: dict[str, tuple[tuple[str, ...] | None, tuple[str, ...]]] = {
     "workflow": (("recon", "planning", "detection"), ("web_deep_scan",)),
     "detection": (("detection",), ("template_scan", "browser_audit", "browser_dom_xss", "detect_web",
                                    "detect_network", "detect_server", "detect_mobile")),
-    "verify": (("verify",), ("verify_findings",)),
-    "report": (("report",), ("generate_report",)),
+    "verify": (("detection", "verify"), ("verify_findings", "plan_validation", "validate_findings")),
+    "report": (("report",), ("generate_report", "write_executive_summary")),
 }
 LOADABLE = tuple(c for c in TOOLSETS if c != "core")
 
 # Read-only tools that share no state with each other (no browser, no
 # findings or phase changes): several in one step may run at the same time.
 PARALLEL_SAFE = frozenset({
+    "plan_validation",
     "recall_target", "lookup_technique", "get_playbook", "list_findings", "coverage_status", "scan_status",
     "list_assets", "read_output", "intel_lookup", "intel_matches", "intel_feed_status", "dns_lookup", "dns_records", "tls_inspect", "subdomain_discovery", "known_urls",
 })

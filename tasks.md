@@ -583,9 +583,9 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
 - [x] **T5.4 Network methodology** (Must · S)
   - A planner methodology + playbook that follows stages 1–9.
   - **Done:** the network playbook and the tool prompt start network, server and range work with `start_scan` (stages 1–8), then explain confirmed findings in risk order and reason about DETECTED/INCONCLUSIVE ones.
-- [ ] **T5.5 AI-assisted validation and narrative** (Should · M)
+- [x] **T5.5 AI-assisted validation and narrative** (Should · M)
   - The agent proposes which detected findings to validate and how, then writes the executive summary.
-
+  - **Done:** Three agent tools. `plan_validation` lists detected / inconclusive findings, highest risk first, each with only the safe checks that fit it, what each check sends, and whether the target is in scope; findings with no safe check are marked for a human. `validate_findings` runs the agent's plan `[{id, check, reason}]` through the same `check_one` path as Stage 6 (now factored out): a check that doesn't fit the finding, an out-of-scope target or a finding already validated is refused; parameters always come from the check itself, never from the model; the rules of engagement and the approval gate apply (in HITL the operator sees the agent's reason). Each finding records `proposed: {by: agent (model), reason}` and each run is audited. `write_executive_summary` stores the agent's narrative only if every CVE and IP address it names belongs to a confirmed finding (max 4,000 characters). JSON, Markdown and HTML reports print it under Executive Summary, labelled as written by the AI assistant (HTML-escaped). The system prompt now points the verify and report phases at these tools. 6 tests.
 ## Phase 6 — Team server (FastAPI)
 
 - [x] **T6.1 API skeleton** (Must · M)

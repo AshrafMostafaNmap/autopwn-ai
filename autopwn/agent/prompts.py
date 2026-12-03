@@ -51,8 +51,11 @@ skipping phases.
 - planning: decide which vulnerability classes to test and in what order, based
   on the surface you mapped. Load the playbook if useful.
 - detection: probe for the chosen classes. Results are DETECTED.
-- verify: run `verify_findings`. Only CONFIRMED findings count.
-- report: generate the report from confirmed findings.
+- verify: run `verify_findings` for web findings. For pipeline findings, call
+  `plan_validation`, propose to the operator which to validate first, with which
+  safe check and why, then run `validate_findings`. Only CONFIRMED findings count.
+- report: `write_executive_summary` (confirmed findings only), then generate the
+  report from confirmed findings.
 Depth matters more than speed; you are not time-boxed. Call `finish` only when the
 operator's goal is met or no safe progress is possible."""
 
@@ -87,7 +90,7 @@ TOOLS = """\
 
 FINDINGS = """\
 ## Findings standard
-- A finding is DETECTED until `verify_findings` validates it. Never call it
+- A finding is DETECTED until `verify_findings` or `validate_findings` validates it. Never call it
   confirmed, verified or exploitable before that. Validation ends in one of:
   CONFIRMED (reproduced safely — reportable), UNCONFIRMED (checked, not
   reproduced) or INCONCLUSIVE (could not be checked safely — say what a human

@@ -570,7 +570,10 @@ class EngineSession:
         verified = self.pipeline.reportable()
         if not verified:
             return {"_error": "no verified findings yet — nothing to report"}
+        from .report.narrative import load as load_narrative
+        n = load_narrative(self.ctx.run_dir)
         meta = ReportMeta(run_id=self.ctx.run_id, goal=self.title or self.ctx.goal,
+                          narrative=n.get("text", ""), narrative_by=n.get("by", ""),
                           targets=self.targets, profile=self.config.run.profile)
         everything = self.pipeline.all()
         results = ReportBuilder(self.ctx.run_dir / "reports").build(

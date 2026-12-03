@@ -28,6 +28,8 @@ def to_json(data: ReportData, *, indent: int = 2) -> str:
             "by_owasp": data.by_owasp,
             "suspected_not_reported": data.suspected_count,
             "by_risk": data.risk_counts if data.has_risk else {},
+            **({"narrative": {"text": data.meta.narrative, "written_by": data.meta.narrative_by or "AI assistant"}}
+               if data.meta.narrative else {}),
         },
         "findings": data.rows(),
         "not_confirmed": data.rows(data.not_confirmed),
@@ -51,6 +53,12 @@ def to_markdown(data: ReportData) -> str:
     L.append("")
     L.append("## Summary")
     L.append("")
+    if m.narrative:
+        L.append(m.narrative.strip())
+        L.append("")
+        L.append(f"_Summary written by the AI assistant ({m.narrative_by or 'model'}) from the confirmed "
+                 f"findings below; the figures and findings that follow are the record._")
+        L.append("")
     c = data.counts
     L.append(f"**{data.total} confirmed finding(s)** — "
              f"{c['critical']} critical · {c['high']} high · {c['medium']} medium · "

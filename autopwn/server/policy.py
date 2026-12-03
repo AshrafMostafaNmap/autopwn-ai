@@ -23,7 +23,9 @@ CATEGORY_TECHNIQUE = {"core": None, "intel": None, "recon": "discovery", "scanne
                       "workflow": "web", "detection": "vuln_scan", "verify": "validation", "report": "report_export",
                       "pipeline": "vuln_scan", "retest": "validation", "mcp": "mcp"}
 TOOL_TECHNIQUE = {"network_scan": "port_scan", "dns_lookup": "discovery", "dns_records": "discovery",
-                  "subdomain_discovery": "discovery", "known_urls": "discovery", "tls_inspect": "discovery"}
+                  "subdomain_discovery": "discovery", "known_urls": "discovery", "tls_inspect": "discovery",
+                  "plan_validation": None, "write_executive_summary": None,      # read-only / writes text only
+                  "validate_findings": "validation"}
 TECHNIQUES = ("discovery", "port_scan", "vuln_scan", "web", "browser", "validation", "report_export", "mcp")
 VIOLATIONS_ALERT = 3                    # scope violations …
 VIOLATIONS_WINDOW = 600                 # … within 10 minutes → alert

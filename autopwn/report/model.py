@@ -50,6 +50,8 @@ class ReportMeta:
     tool: str = "AutoPwn AI"
     version: str = __version__
     generated_at: str = ""
+    narrative: str = ""                           # executive summary written by the AI assistant (T5.5)
+    narrative_by: str = ""                        # which model wrote it
 
     def __post_init__(self):
         if not self.generated_at:

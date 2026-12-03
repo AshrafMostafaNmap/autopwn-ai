@@ -13,8 +13,11 @@ def register_report_tools(registry: ToolRegistry, *, ctx=None, pipeline) -> None
 
     def _meta() -> ReportMeta:
         if ctx is not None:
+            from .narrative import load
+            n = load(ctx.run_dir)
             return ReportMeta(run_id=ctx.run_id, goal=ctx.goal, targets=list(ctx.targets),
-                              profile=ctx.config.run.profile)
+                              profile=ctx.config.run.profile, narrative=n.get("text", ""),
+                              narrative_by=n.get("by", ""))
         return ReportMeta()
 
     def generate_report(args: dict[str, Any], _ctx) -> ToolResult:
