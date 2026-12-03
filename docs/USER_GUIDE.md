@@ -556,7 +556,7 @@ the first time it connects; after that the client refuses a server whose certifi
 
 **Without Redis**, the API server runs scans itself on two threads. That is fine for one class on one machine.
 
-**Labs** (supervisor API, later the dashboard): scope, rules of engagement (time windows, allowed techniques, rate
+**Labs** (the dashboard, or the supervisor API): scope, rules of engagement (time windows, allowed techniques, rate
 profile, whether validation needs approval), members, and for each member permissions and a scope slice.
 
 **Students** open a lab with their **username + PIN** at every launch.
@@ -595,6 +595,35 @@ Three out-of-scope attempts in 10 minutes raise an alert.
 
 The API is documented at `https://<server>:8443/api/docs`.
 
+### For supervisors: the web dashboard
+
+Open `https://<server>:8443/` in a browser and sign in with your username and password. Supervisors and viewers use
+only the dashboard; viewers see everything but change nothing. You stay signed in for that tab only: reloading it
+signs you out, and so does the server's 15-minute idle timeout (pages that refresh themselves, such as Approvals,
+count as activity).
+
+- **Labs:** create a lab with its scope; open it for:
+  - *Live sessions*: each student's state (online, running, paused), model, turns and findings; their agent's
+    transcript; **pause** (they can read but not act) and **stop** (their agent is saved and they are signed out of the lab);
+  - *Members*: add, remove, unlock after wrong PINs, reset a PIN, and per-student permissions and scope slice;
+  - *Scans*, *Findings*, *Reports*, and *Scope & rules* (techniques, rate, validation approval, testing windows, open/close).
+- **Findings:** every lab or one. Statistics (click a severity or an asset to filter), filters by severity, status,
+  remediation, sign-off, student, asset or text, and sortable columns. A finding's page shows what and where,
+  its validation, the proof, its **evidence files with their SHA-256** (checked each time you open it; a file that was
+  changed shows "missing or changed" and can no longer be downloaded), fix and detection guidance, and its history.
+  - **Sign off** a confirmed finding (with a note); you can withdraw it.
+  - **Remediation:** Open → In progress → Fixed; Fixed → Reopened. A later check that still reproduces a fixed finding
+    reopens it by itself.
+  - **Retest** replays the finding's stored safe check, inside the student's scope and the lab's rules (your click is
+    the approval): *still vulnerable* reopens it, *fixed* closes it, *cannot confirm* changes nothing.
+  - Each student's findings are their own: two students who find the same issue each have a row.
+- **Reports** (per lab): technical or executive, HTML or PDF (PDF needs the `pdf` extra), for the whole lab or one
+  student, optionally only signed-off findings; the numbers (severity × status, per student, per asset, fix rate);
+  CSV of any findings list with its filters. Everything is made on the server and downloaded; nothing is sent elsewhere.
+- **Approvals** (answer with a note), **Alerts** (acknowledge), **Audit** (filter, see each entry's data and hashes,
+  verify the chain, export JSONL/CSV) and **Users** (add, import a roster and download its one-time PINs, reset PINs,
+  disable).
+
 ### For students: opening a lab
 
 ```bash
@@ -617,6 +646,9 @@ autopwnai servers                            # servers on the LAN and the certif
   reconnects by itself and shows the conversation again. Your agent keeps working on the server meanwhile.
 - **Idle for 15 minutes** (or signed out by the server), the app locks: enter your PIN to continue where you were.
 - Supervisor accounts are told to use the web dashboard.
+- **In a browser**, `https://<server>:8443/` → *Student*: your username, the lab, your PIN. You see your scope,
+  the lab's rules and your AI budget; your scans (and can start one); your findings with their evidence; your
+  validation requests and the answers; and your report, if you may export. Nothing of other students is shown.
 
 ## 10. Container (zero host dependencies)
 

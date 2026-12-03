@@ -149,8 +149,15 @@ def setup(app: FastAPI, ctx) -> None:
             from ..permissions import effective, student_scope
             lab = ctx.labs.require(p.lab_id)
             out["membership"] = m.public()
-            out["permissions"] = effective(lab, m.data).to_dict()
+            perms = effective(lab, m.data)
+            out["permissions"] = perms.to_dict()
             out["scope"] = to_dict(student_scope(lab, m.data))
+            # the student view (T8.6): the rules they work under, and what is left of their budget
+            out["lab"] = {"id": lab.id, "name": lab.name, "open": lab.open, "window_open": lab.roe.is_open(),
+                          "roe": {"windows": to_dict(lab.roe.windows), "allowed": list(lab.roe.allowed),
+                                  "rate": lab.roe.rate, "notes": lab.roe.notes,
+                                  "validation_needs_approval": lab.roe.validation_needs_approval}}
+            out["budget"] = ctx.llm.budget(lab_id=lab.id, user_id=p.user.id, token_budget=perms.token_budget)
         return out
 
     app.include_router(r)

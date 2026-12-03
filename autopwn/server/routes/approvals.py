@@ -38,6 +38,7 @@ def setup(app: FastAPI, ctx) -> None:
     @r.get("")
     def inbox(lab_id: str | None = None, status: str | None = "pending", p: Principal = Depends(principal)
               ) -> list[dict]:
+        status = None if status in ("", "all") else status            # "all": every request, answered or not
         if p.role == "student":                                   # a student sees their own requests
             return ctx.approvals.list(lab_id=p.lab_id, status=status, requested_by=p.user.username)
         return ctx.approvals.list(lab_id=lab_id, status=status)

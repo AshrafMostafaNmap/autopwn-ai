@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Web dashboard (Phase 8):** served by the team server at `https://<server>:8443/`.
+  - **Supervisors and viewers:** labs (live sessions with transcript, pause and stop; members and per-student
+    permissions; scans; scope and rules), the approval inbox, alerts, the audit trail (verify, export) and users
+    (roster import with one-time PINs).
+  - **Findings:** per student, from scans and from agents; statistics, filters and sorting; detail with evidence
+    files whose SHA-256 is checked on every view; supervisor sign-off; remediation Open → In progress → Fixed /
+    Reopened with history; Retest replays the stored safe check.
+  - **Reports:** technical and executive, HTML and PDF, per lab or student; aggregates and CSV with pandas.
+  - **Students:** their lab's rules, scope and AI budget; their scans, findings, requests and report.
+  - Security: CSP `'self'` only, tokens never stored in the browser, everything audited.
 - **Student client (Phase 7):** `autopwnai login`, `autopwnai run --lab`, `autopwnai servers`, `autopwnai forget-server`.
   - **Discovery and pinning:** the server is found on the LAN (or typed); its certificate is confirmed by fingerprint the first time, then pinned. A changed certificate is refused before any credential is sent.
   - **Lab login:** every open lab is listed, the ones you're not in greyed out; username + PIN at every launch (always prompted); a one-time PIN must be changed first; nothing secret is stored on the client.

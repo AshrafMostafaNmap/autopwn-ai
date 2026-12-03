@@ -5,21 +5,15 @@ import Audit from "./pages/Audit";
 import FindingDetail from "./pages/findings/FindingDetail";
 import Findings from "./pages/Findings";
 import LabDetail from "./pages/LabDetail";
+import Student from "./pages/student/Student";
 import Labs from "./pages/Labs";
 import Users from "./pages/Users";
-import { Empty, Page } from "./ui";
 
 export interface AppRoute {
   path: string;
   element: ReactNode;
   staff?: boolean; // true: supervisors and viewers; false: students; undefined: anyone signed in
 }
-
-const soon = (title: string) => (
-  <Page title={title}>
-    <Empty>coming in the next step</Empty>
-  </Page>
-);
 
 export const routes: AppRoute[] = [
   { path: "/labs", element: <Labs />, staff: true },
@@ -30,5 +24,5 @@ export const routes: AppRoute[] = [
   { path: "/alerts", element: <Alerts />, staff: true },
   { path: "/audit", element: <Audit />, staff: true },
   { path: "/users", element: <Users />, staff: true },
-  { path: "/student", element: soon("My lab"), staff: false },
+  { path: "/student", element: <Student />, staff: false },
 ];

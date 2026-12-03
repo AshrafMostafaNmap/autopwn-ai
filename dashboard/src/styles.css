@@ -56,6 +56,9 @@ button.link { background: none; border: none; padding: 0; color: var(--gray); te
 tr.selected { background: var(--panel-2); }
 tr.selected td:first-child { box-shadow: inset 2px 0 var(--green); }
 input.wide { width: 100%; }
+input.grow { flex: 1; min-width: 200px; }
+ul.plain { list-style: none; margin: 0; padding: 0; }
+ul.plain li { padding: 4px 0; }
 p.pre { white-space: pre-wrap; }
 td.hash { word-break: break-all; font-size: 11.5px; max-width: 280px; }
 table.bars td { border: none; padding: 3px 6px; vertical-align: middle; }

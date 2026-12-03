@@ -259,6 +259,9 @@ Checked in this order before every job or tool call; the first failure refuses i
 | Audit | `audit.py` | one SHA-256 chain in `audit_events`; advisory lock on PostgreSQL; JSONL/CSV export |
 | Live events | `events.py` | per-lab gap-free sequence numbers in `events`; Redis pub/sub; WebSocket with resync |
 | Lab workspaces | `workspace.py`, `routes/workspace.py` | one engine session per (lab, student) behind the T5.2 service; `wss://…/api/workspace`; model via the gateway, tool calls through `Policy.check`, validation through the lab's rule; student command list only |
+| Lab findings | `findings.py`, `routes/findings.py` | `lab_findings` per (lab, student, finding) from scans (a sink beside the store) and agents (synced per turn); `finding_events` history; sign-off; remediation steps; retest on the dispatcher |
+| Reports | `reports.py`, `routes/reports.py` | lab reports with the existing templates (HTML/PDF); pandas aggregates and CSV (formula cells neutralised) |
+| Supervision | `routes/workspace.py` | list workspaces per lab, transcript, pause (read-only), stop |
 
 ### Client (Phase 7)
 | Piece | Module | Notes |
@@ -270,6 +273,18 @@ Checked in this order before every job or tool call; the first failure refuses i
 | Approvals | `approvals.py` | supervisor inbox; who decided and when; expiry |
 | LLM gateway | `llm.py` | server-held keys; per-student and per-lab budgets with reservation; cost per call |
 | TLS, discovery | `tls.py`, `mdns.py` | self-made ECDSA certificate + fingerprint; our own mDNS responder (no LGPL zeroconf) |
+
+### Dashboard (Phase 8)
+| Piece | Where | Notes |
+|---|---|---|
+| Build | `dashboard/` → `autopwn/server/web/` | React 19 + TypeScript + Vite; the built files are committed and shipped in the package; `npm run build` after a change |
+| Serving | `server/web.py` | static assets, the SPA fallback, and headers: CSP `'self'` only, nosniff, frame DENY, no referrer |
+| API client | `dashboard/src/api.ts` | tokens in memory (a reload signs out); a random client id per tab; one rotating refresh on 401 |
+| Live | `dashboard/src/events.ts` | `/api/events` per lab, resume from the last sequence number, back-off |
+| Pages | `dashboard/src/pages/` | staff: labs (sessions, members, scans, findings, reports, rules), findings, approvals, alerts, audit, users; student: `/student` |
+
+Develop with `cd dashboard && npm install && npm run dev` (proxies `/api` to `AUTOPWN_SERVER`, default
+`https://127.0.0.1:8443`); `npm test` runs Vitest.
 
 ---
 

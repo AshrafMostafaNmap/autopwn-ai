@@ -51,3 +51,12 @@ describe("reports", () => {
     expect(percent(0.333)).toBe("33%");
   });
 });
+
+import { allowedList } from "./pages/student/Student";
+
+describe("student view", () => {
+  it("lists what the student may do", () => {
+    expect(allowedList({})).toContain("port scans");
+    expect(allowedList({ vuln_scan: false, mcp: false })).not.toContain("vulnerability scans");
+  });
+});
