@@ -58,7 +58,8 @@ version = { attr = "autopwn.__version__" }
 
 [tool.setuptools.package-data]
 autopwn = ["report/templates/*.html", "playbooks/*.md", "intel/*.json", "tui/*.tcss", "recon/wordlists/*.txt",
-           "db/migrations/*.py", "db/migrations/*.mako", "db/migrations/versions/*.py"]
+           "db/migrations/*.py", "db/migrations/*.mako", "db/migrations/versions/*.py",
+           "server/web/*", "server/web/assets/*"]
 
 [project.scripts]
 autopwnai = "autopwn.cli:main"

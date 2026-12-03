@@ -75,4 +75,6 @@ def create_app(settings: ServerSettings | None = None, *, ctx: ServerContext | N
 
     from .routes import register
     register(app, ctx)
+    from . import web
+    web.setup(app)                                  # the dashboard: last, it answers every other path
     return app
