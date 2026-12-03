@@ -1,5 +1,11 @@
 import type { ReactNode } from "react";
-import { Page, Empty } from "./ui";
+import Alerts from "./pages/Alerts";
+import Approvals from "./pages/Approvals";
+import Audit from "./pages/Audit";
+import LabDetail from "./pages/LabDetail";
+import Labs from "./pages/Labs";
+import Users from "./pages/Users";
+import { Empty, Page } from "./ui";
 
 export interface AppRoute {
   path: string;
@@ -14,11 +20,12 @@ const soon = (title: string) => (
 );
 
 export const routes: AppRoute[] = [
-  { path: "/labs", element: soon("Labs"), staff: true },
+  { path: "/labs", element: <Labs />, staff: true },
+  { path: "/labs/:labId", element: <LabDetail />, staff: true },
   { path: "/findings", element: soon("Findings"), staff: true },
-  { path: "/approvals", element: soon("Approvals"), staff: true },
-  { path: "/alerts", element: soon("Alerts"), staff: true },
-  { path: "/audit", element: soon("Audit"), staff: true },
-  { path: "/users", element: soon("Users"), staff: true },
+  { path: "/approvals", element: <Approvals />, staff: true },
+  { path: "/alerts", element: <Alerts />, staff: true },
+  { path: "/audit", element: <Audit />, staff: true },
+  { path: "/users", element: <Users />, staff: true },
   { path: "/student", element: soon("My lab"), staff: false },
 ];

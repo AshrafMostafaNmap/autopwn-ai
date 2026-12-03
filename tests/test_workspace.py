@@ -261,3 +261,37 @@ async def test_the_app_in_team_mode(live, tmp_path, monkeypatch):
         await pilot.press("enter")
         assert await until(pilot, lambda: not app._locked and app.transport.online)
         assert app.client.turns == 1                                             # the same session on the server
+
+
+def test_supervisor_sees_pauses_and_stops_a_workspace(live, tmp_path):
+    llm = ScriptedLLM([say("first answer"), say("second answer")])
+    _gateway(live.srv, models=(MODEL,), student=1_000_000)
+    live.srv.ctx.llm._provider_factory = lambda m: llm
+    api, t, client = live.student(tmp_path)
+    events = []
+    client.subscribe(events.append)
+    client.start()
+    client.chat("what is in scope?")
+    lab, sup = live.lab["id"], live.sup
+    rows = live.srv.call("GET", f"/api/labs/{lab}/workspaces", sup).json()
+    ali = next(r for r in rows if r["username"] == "ali")
+    assert ali["workspace"]["online"] and ali["workspace"]["turns"] == 1 and ali["sessions"]
+    view = live.srv.call("GET", f"/api/labs/{lab}/workspaces/ali", sup).json()
+    assert [m["role"] for m in view["messages"]] == ["user", "assistant"]
+    assert view["messages"][1]["content"] == "first answer"
+
+    r = live.srv.call("POST", f"/api/labs/{lab}/workspaces/ali/pause", sup, json={"paused": True})
+    assert r.json()["paused"]["by"] == "doctor"
+    with pytest.raises(PermissionError, match="paused by your supervisor"):
+        client.chat("keep going")
+    assert client.chat_entries() is not None                                    # reading still works
+    assert _wait(lambda: any(e.get("kind") == "notice" and "paused" in e.get("text", "") for e in events))
+    live.srv.call("POST", f"/api/labs/{lab}/workspaces/ali/pause", sup, json={"paused": False})
+    assert client.chat("keep going").final == "second answer"
+
+    out = live.srv.call("POST", f"/api/labs/{lab}/workspaces/ali/stop", sup).json()
+    assert out["closed"] and out["sessions_ended"] >= 1
+    with pytest.raises(Exception, match="lost|paused"):
+        client.state()
+    assert _wait(lambda: {"kind": "connection.signed_out"} in events)
+    assert live.srv.call("POST", f"/api/labs/{lab}/workspaces/ali/pause", sup, json={"paused": True}).status_code == 409

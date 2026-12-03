@@ -51,6 +51,9 @@ button.link { background: none; border: none; padding: 0; color: var(--gray); te
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row.end { justify-content: flex-end; }
 .grow { flex: 1; }
+.gap-below { margin-bottom: 12px; }
+.gap-above { margin-top: 16px; }
+tr.selected { background: var(--panel-2); }
 .muted { color: var(--gray); }
 .faint { color: var(--faint); }
 

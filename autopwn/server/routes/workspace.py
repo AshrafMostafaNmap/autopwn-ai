@@ -16,9 +16,10 @@ from __future__ import annotations
 import asyncio
 import json
 
-from fastapi import APIRouter, FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 
-from ..sessions import AuthError
+from ..deps import staff, supervisor
+from ..sessions import AuthError, Principal
 
 SIGNED_OUT, FORBIDDEN = 4401, 4403
 
@@ -100,5 +101,58 @@ def setup(app: FastAPI, ctx) -> None:
                     await ws.close(code=SIGNED_OUT, reason="signed out")
                 except RuntimeError:
                     pass
+
+    # ── supervision (T8.2): who is working, what their agent did, pause / stop ──
+    def member_or_404(lab_id: str, username: str):
+        lab = ctx.labs.get(lab_id)
+        u = ctx.accounts.by_username(username)
+        if lab is None or u is None or ctx.labs.member(lab.id, u.id) is None:
+            raise HTTPException(404, f"{username} is not a member of {lab_id}")
+        return lab, u
+
+    @r.get("/labs/{lab_id}/workspaces")
+    def workspaces(lab_id: str, _: Principal = Depends(staff)) -> list[dict]:
+        lab = ctx.labs.get(lab_id)
+        if lab is None:
+            raise HTTPException(404, "no such lab")
+        signed_in: dict[str, list] = {}
+        for s in ctx.sessions.active(lab_id=lab.id):
+            signed_in.setdefault(s["user_id"], []).append(s)
+        out = []
+        for m in ctx.labs.members(lab.id):
+            ws = ctx.workspaces.find(lab.id, m.user.id)
+            out.append({"username": m.user.username, "display_name": m.user.display_name, "active": m.user.active,
+                        "sessions": signed_in.get(m.user.id, []),
+                        "workspace": ws.summary() if ws is not None else None})
+        return out
+
+    @r.get("/labs/{lab_id}/workspaces/{username}")
+    def transcript(lab_id: str, username: str, limit: int = 400, p: Principal = Depends(staff)) -> dict:
+        lab, u = member_or_404(lab_id, username)
+        ws = ctx.workspaces.find(lab.id, u.id)
+        ctx.audit.record("workspace.view", **p.tags() | {"lab_id": lab.id}, student=u.username)
+        return {"workspace": ws.summary() if ws else None,
+                "messages": ws.transcript(max(1, min(limit, 2000))) if ws else []}
+
+    @r.post("/labs/{lab_id}/workspaces/{username}/pause")
+    def pause(lab_id: str, username: str, paused: bool = Body(..., embed=True),
+              p: Principal = Depends(supervisor)) -> dict:
+        lab, u = member_or_404(lab_id, username)
+        ws = ctx.workspaces.find(lab.id, u.id)
+        if ws is None:
+            raise HTTPException(409, f"{username} has no workspace open")
+        (ws.pause if paused else ws.resume)(p.user.username)
+        ctx.events.publish(lab.id, "workspace.paused" if paused else "workspace.resumed", username=u.username,
+                           by=p.user.username)
+        return ws.summary()
+
+    @r.post("/labs/{lab_id}/workspaces/{username}/stop")
+    def stop(lab_id: str, username: str, p: Principal = Depends(supervisor)) -> dict:
+        """Stop the agent, save and close the workspace, and sign the student out of this lab."""
+        lab, u = member_or_404(lab_id, username)
+        closed = ctx.workspaces.close(lab.id, u.id)
+        ended = ctx.sessions.end_all(u.id, lab_id=lab.id)
+        ctx.events.publish(lab.id, "workspace.stopped", username=u.username, by=p.user.username)
+        return {"closed": bool(closed), "sessions_ended": ended}
 
     app.include_router(r)

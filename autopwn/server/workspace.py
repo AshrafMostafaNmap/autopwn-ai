@@ -34,6 +34,12 @@ STUDENT_COMMANDS = frozenset({
     "approval.answer", "set_mode", "set_model", "tools_info", "context_stats", "findings", "chat_entries",
     "chat_meta", "conversation", "answer_count", "compact", "memory_overview", "sessions", "audit",
     "provider_status", "connected_providers", "mcp_configs", "mcp_status", "export_chat", "generate_report"})
+# what a paused student may still do: look, not act
+READ_ONLY = frozenset({"state", "ready", "wait_idle", "cancel", "tools_info", "context_stats", "findings",
+                       "chat_entries", "chat_meta", "conversation", "answer_count", "memory_overview", "sessions",
+                       "audit", "provider_status", "connected_providers", "mcp_configs", "mcp_status",
+                       "approval.answer"})
+PAUSED = "paused by your supervisor"
 MAX_DOWNLOAD = 25 * 1024 * 1024
 APPROVAL_TIMEOUT = 15 * 60
 
@@ -56,6 +62,8 @@ class GatewayProvider:
     def complete(self, messages, tools=None, **extra) -> LLMResponse:
         from .llm import BudgetExceeded, GatewayError
         ws, ctx = self.ws, self.ws.ctx
+        if ws.paused:
+            raise LLMError(PAUSED, kind="Paused")
         d = ws.decide(model=self.model)
         if not d.allowed:
             raise LLMError(f"refused by the lab policy: {d.reason}")
@@ -96,6 +104,7 @@ class Workspace:
         self.last_seen = time.time()
         self.service = EngineService(self._factory)
         self._lock = threading.Lock()
+        self.paused: dict | None = None             # {"by", "at"} while the supervisor holds it
 
     # ── who and what ───────────────────────────────────────────────────
     def principal(self) -> Principal | None:
@@ -147,6 +156,8 @@ class Workspace:
 
     def _tool_policy(self, tool, args: dict) -> str | None:
         from ..govern.scope import targets_in
+        if self.paused:
+            return PAUSED
         technique = technique_for_tool(tool.name, getattr(tool, "category", ""))
         targets = targets_in(args) if getattr(tool, "scoped", False) else None
         d = self.decide(technique=technique, targets=targets)
@@ -189,9 +200,42 @@ class Workspace:
             self.clients = max(0, self.clients - 1)
             self.last_seen = time.time()
 
+    # ── supervision (T8.2) ─────────────────────────────────────────────
+    def summary(self) -> dict:
+        s = self.service.session
+        out = {"username": self.username, "user_id": self.user_id, "online": self.clients > 0,
+               "last_seen": self.last_seen, "paused": self.paused, "session_id": self.session_id, "ip": self.ip,
+               "started": s is not None and not getattr(s, "_closed", False)}
+        if out["started"]:
+            st = self.service.handle("state", {})
+            out |= {k: st[k] for k in ("model", "mode", "turns", "busy", "title")}
+            out["findings"] = len(s.findings())
+        return out
+
+    def transcript(self, limit: int = 400) -> list[dict]:
+        s = self.service.session
+        if s is None:
+            return []
+        msgs = [m for m in self.service.handle("conversation", {}) if m.get("role") != "system"]
+        return msgs[-limit:]
+
+    def pause(self, by: str) -> None:
+        self.paused = {"by": by, "at": time.time()}
+        s = self.service.session
+        if s is not None and not getattr(s, "_closed", False) and s.busy:
+            s.cancel()
+        self.service._emit({"kind": "notice", "level": "warning",
+                            "text": f"your supervisor ({by}) paused this workspace: you can read, not act"})
+
+    def resume(self, by: str) -> None:
+        self.paused = None
+        self.service._emit({"kind": "notice", "level": "success", "text": f"{by} resumed this workspace"})
+
     def handle(self, cmd: str, args: dict) -> Any:
         if cmd not in STUDENT_COMMANDS:
             raise PermissionError(f"{cmd} is not available in a lab workspace")
+        if self.paused and cmd not in READ_ONLY and cmd != "session.start":
+            raise PermissionError(PAUSED)
         svc = self.service
         if cmd == "session.start":
             with self._lock:
@@ -276,8 +320,8 @@ class Workspaces:
     def find(self, lab_id: str, user_id: str) -> Workspace | None:
         return self._all.get((lab_id, user_id))
 
-    def list(self) -> list[Workspace]:
-        return list(self._all.values())
+    def list(self, lab_id: str | None = None) -> list[Workspace]:
+        return [w for w in self._all.values() if lab_id is None or w.lab_id == lab_id]
 
     def close(self, lab_id: str | None = None, user_id: str | None = None) -> int:
         with self._lock:
