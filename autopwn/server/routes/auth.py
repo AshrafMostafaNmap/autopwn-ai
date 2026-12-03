@@ -53,9 +53,22 @@ def setup(app: FastAPI, ctx) -> None:
         return cid
 
     @r.get("/labs/public")
-    def public_labs() -> list[dict]:
-        """Open labs, for the client's lab list: id and name only."""
-        return [lab_summary(lab) for lab in ctx.labs.list(open_only=True)]
+    def public_labs(request: Request, username: str | None = None) -> list[dict]:
+        """Open labs, for the client's lab list: id and name only. With
+        `username`, each lab also says whether that student is a member, so
+        the client can grey out the others (T7.3). An unknown username looks
+        like a student in no lab. Rate-limited per address."""
+        labs = ctx.labs.list(open_only=True)
+        if username is None:
+            return [lab_summary(lab) for lab in labs]
+        try:
+            ctx.limiter.hit(f"labs:{client_ip(request)}")
+        except RateLimited as e:
+            raise HTTPException(429, str(e), headers={"Retry-After": str(e.retry_after)}) from e
+        user = ctx.accounts.by_username(username.strip()[:64])
+        mine = {lab.id for lab in ctx.labs.labs_of(user.id)} if user and user.role == "student" and user.active \
+            else set()
+        return [{**lab_summary(lab), "member": lab.id in mine} for lab in labs]
 
     @r.post("/auth/lab")
     def open_lab(body: LabLogin, request: Request) -> dict:
@@ -64,6 +77,14 @@ def setup(app: FastAPI, ctx) -> None:
         try:
             lab, user = ctx.labs.authenticate(body.lab_id, body.username, body.pin)
         except LabAuthError as e:
+            staff = ctx.accounts.by_username(body.username)
+            if staff is not None and staff.role in ("supervisor", "viewer") and \
+                    ctx.accounts.check(body.username, body.pin, kind="password") is not None:
+                # the right password, the wrong app: no token, no failure counted (T7.6)
+                ctx.audit.record("auth.lab_open", actor=staff.username, ip=ip, result="staff",
+                                 reason="supervisor account in the student client")
+                raise HTTPException(403, "supervisor and viewer accounts use the web dashboard, not the student "
+                                         "client") from e
             left = ctx.guard.failure(body.username, body.lab_id, ip=ip)
             ctx.audit.record("auth.lab_open", actor=body.username.lower()[:64], lab_id=body.lab_id.upper()[:32],
                              ip=ip, result="locked" if left == 0 else "denied", reason=str(e))

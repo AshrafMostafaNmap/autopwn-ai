@@ -146,24 +146,45 @@ class Connection:
     first_time: bool
 
 
-def open_connection(address: str, *, confirm: Callable[[str, str], bool], known: KnownServers | None = None,
-                    name: str = "") -> Connection:
-    """Check the certificate before anything else. `confirm(fingerprint,
-    address)` is asked only for a server never seen before."""
+@dataclass
+class Probe:
+    """What the server presented, compared with the pin (no credentials sent)."""
+    address: str
+    host: str
+    port: int
+    pem: str
+    fingerprint: str
+    pinned: bool                     # False = never seen: the student must confirm it
+
+
+def probe(address: str, known: KnownServers | None = None) -> Probe:
+    """Fetch the certificate; raise PinMismatch if it isn't the pinned one."""
     known = known or KnownServers()
     host, port = split_address(address)
     address = address_of(host, port)
     pem, fp = fetch_certificate(host, port)
     pin = known.get(address)
-    first = pin is None
     if pin is not None and pin.get("fingerprint") != fp:
         raise PinMismatch(address, pin.get("fingerprint", ""), fp)
-    if first:
-        if not confirm(fp, address):
-            raise NotConfirmed(f"{address}: certificate not confirmed, nothing was sent")
-        known.pin(address, pem=pem, fp=fp, name=name)
-    else:
-        pem = pin["pem"]
-    url_host = f"[{host}]" if ":" in host else host
-    return Connection(address=address, base_url=f"https://{url_host}:{port}", ssl=pinned_context(pem),
-                      fingerprint=fp, first_time=first)
+    return Probe(address, host, port, pin["pem"] if pin else pem, fp, pinned=pin is not None)
+
+
+def accept(pr: Probe, known: KnownServers | None = None, *, name: str = "") -> Connection:
+    """Pin a confirmed certificate (if new) and connect with it only."""
+    known = known or KnownServers()
+    if not pr.pinned:
+        known.pin(pr.address, pem=pr.pem, fp=pr.fingerprint, name=name)
+    url_host = f"[{pr.host}]" if ":" in pr.host else pr.host
+    return Connection(address=pr.address, base_url=f"https://{url_host}:{pr.port}", ssl=pinned_context(pr.pem),
+                      fingerprint=pr.fingerprint, first_time=not pr.pinned)
+
+
+def open_connection(address: str, *, confirm: Callable[[str, str], bool], known: KnownServers | None = None,
+                    name: str = "") -> Connection:
+    """Check the certificate before anything else. `confirm(fingerprint,
+    address)` is asked only for a server never seen before."""
+    known = known or KnownServers()
+    pr = probe(address, known)
+    if not pr.pinned and not confirm(pr.fingerprint, pr.address):
+        raise NotConfirmed(f"{pr.address}: certificate not confirmed, nothing was sent")
+    return accept(pr, known, name=name)
