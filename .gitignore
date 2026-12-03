@@ -26,7 +26,16 @@ credentials.key
 memory.key
 *.db
 
+# private working documents (kept locally, never published)
+docs/INSTRUCTOR_TASKS.md
+docs/PROJECT_DESCRIPTION.md
+
+# screenshot sources: tools/preview.py writes SVGs, the README uses the PNGs
+docs/preview/*.svg
+
 # editors / OS
+*.bkp
+.$*
 .idea/
 .vscode/
 .DS_Store

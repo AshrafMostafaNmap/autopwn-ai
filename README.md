@@ -68,24 +68,25 @@ tool bundled, and connects to **any** LLM provider you choose.
 
 ## Status
 
-**v2 in progress — team / lab platform.** AutoPwn is being extended into a
-multi-user platform for university labs and security teams, following the
-supervisor's specification:
+**v2 — team / lab platform.** AutoPwn is a multi-user platform for university
+labs and security teams, built from the supervisor's specification. Built today:
 - a **9-stage pipeline** (scope → discovery → enumeration → vulnerability scanning
-  → normalization → safe validation → risk → evidence → dashboard);
-- a **FastAPI team server** with PostgreSQL and Celery/Redis workers, where all
-  tools run;
-- a **supervisor** who sets scope and per-student permissions and monitors every
-  action;
-- **students who open labs with username + PIN**;
-- a **React dashboard**.
+  → normalization → safe validation → risk → evidence → dashboard), with
+  **threat intelligence** matched passively;
+- a **FastAPI team server** (PostgreSQL or SQLite, Celery/Redis workers or a
+  thread pool) where all tools run: `autopwnai server init|run|worker|roster`;
+- a **supervisor** who sets scope and per-student permissions, approves
+  validations and monitors every action in the **web dashboard**;
+- **students who open labs with username + PIN** (`autopwnai login`), with
+  their own web view of their scans and findings.
 
-See [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/WORKFLOW.md`](docs/WORKFLOW.md)
-and the full task list in [`tasks.md`](tasks.md).
+Still to come: the one-command docker compose deployment (Phase 9) and the
+cyber-range evaluation and demo (Phase 10). See [`docs/ROADMAP.md`](docs/ROADMAP.md),
+[`docs/WORKFLOW.md`](docs/WORKFLOW.md) and the task list in [`docs/TASKS.md`](docs/TASKS.md).
 
 ![AutoPwn AI v2 architecture](docs/diagrams/v2-system.png)
 
-**v0.1 — production-ready engine (solo mode).** The full methodology-driven agent is implemented and
+**Solo mode (v1).** The full methodology-driven agent is implemented and
 tested end-to-end: config/state foundation, the think→act→observe loop with a
 native + MCP tool harness, cross-domain recon, detection + **safe verification**
 (the false-positive filter), professional reporting, cross-run memory, a live
@@ -118,6 +119,7 @@ curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/i
 | `--no-system` | never use sudo (scanners only) |
 | `--no-tools` | the app only; scanners later with `autopwnai tools install` |
 | `--with-pdf` | PDF reports (needs pango/cairo) |
+| `--no-setup` | don't open the setup wizard afterwards |
 | `--ref v0.1.0` | a specific release or branch |
 | `--uninstall` | remove it (settings and keys are kept) |
 
@@ -213,7 +215,8 @@ docker run --rm -e ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY autopwn \
 - [Architecture](docs/ARCHITECTURE.md) — identity, scope, agent flow, governance.
 - [Roadmap](docs/ROADMAP.md) — v1 history and the v2 phases.
 - [Workflow](docs/WORKFLOW.md) — v2 end to end: supervisor, student, server, pipeline.
-- [Tasks](tasks.md) — every agreed v2 task with ID, priority, size and status.
+- [Benchmarks](benchmarks/README.md) — the evaluation targets and how to run them.
+- [Tasks](docs/TASKS.md) — every agreed v2 task with ID, priority, size and status.
 - [Diagrams](docs/diagrams/AutoPwn-AI.drawio) — draw.io source (v1 + v2 pages) and PNG exports.
 - [Security policy](SECURITY.md) — reporting issues, responsible use, key handling.
 

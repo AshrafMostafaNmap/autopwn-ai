@@ -30,8 +30,8 @@ The installer:
 5. offers to open the setup wizard.
 
 Options after `sh -s --`: `--yes` (system packages without asking), `--no-system`
-(never use sudo), `--no-tools` (app only), `--with-pdf`,
-`--ref <tag>`, `--uninstall`. Run it again to update.
+(never use sudo), `--no-tools` (app only), `--with-pdf`, `--no-setup` (don't open
+the wizard), `--ref <tag>`, `--uninstall`. Run it again to update.
 
 From a checkout instead: `sh install.sh --from .`, or for development
 `python -m venv .venv && . .venv/bin/activate && pip install -e ".[dev]"`.
@@ -43,11 +43,12 @@ Optional extras:
 | Extra | Adds | For |
 |---|---|---|
 | `pdf` | WeasyPrint | PDF reports (also needs pango/cairo system libraries) |
-| `browser` | Playwright | browser recon of client-side apps (`playwright install chromium`) |
+| `server` | FastAPI, SQLAlchemy/Alembic, Celery + Redis client, argon2, PostgreSQL driver, pandas | the team server (§9d) |
 
-MCP support is built in. Recon/detection work with no external binaries;
+MCP support and Playwright (the browser tools) are built in; `autopwnai tools install`
+also fetches headless Chromium (or an installed Chrome/Chromium/Edge is used). Recon/detection work with no external binaries;
 `nmap`, `nuclei`, `ffuf`, `httpx`, `subfinder` are used automatically when
-installed. The Docker image bundles all of them (§9).
+installed. The Docker image bundles all of them (§10).
 
 ## 2. Open the app
 
@@ -485,7 +486,7 @@ The machines have no internet route and nothing is published on the host.
 
 ```bash
 docker compose -f deploy/lab/docker-compose.yml up -d --build
-AUTOPWN_LAB=1 pytest tests/test_lab.py -v      # stages 1–4 against it
+AUTOPWN_LAB=1 pytest tests/pipeline/test_cyber_range.py -v      # stages 1–4 against it
 docker compose -f deploy/lab/docker-compose.yml down
 ```
 

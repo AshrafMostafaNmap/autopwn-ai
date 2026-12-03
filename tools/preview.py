@@ -1,6 +1,9 @@
 """Capture screenshots of the real app (headless, scripted model) into docs/preview/.
 
     python tools/preview.py
+    for f in docs/preview/*.svg; do rsvg-convert "$f" -o "${f%.svg}.png"; done
+
+The SVGs are not committed (.gitignore); the README shows the PNGs.
 """
 from __future__ import annotations
 

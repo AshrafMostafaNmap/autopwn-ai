@@ -1,10 +1,11 @@
 # AutoPwn AI v2 — End-to-End Workflow
 
 How one engagement runs, from the people at the keyboards to the server and back.
-This describes the **v2 target design**; tasks are tracked in [`tasks.md`](../tasks.md).
+Steps 1–7 describe what the code does today (Phases 1–8). The one-command docker compose server in
+Step 0 is Phase 9 and still to come. Tasks are tracked in [`TASKS.md`](TASKS.md).
 
 **Running example:**
-- Lab **LAB-7K2Q, "Network Pentest 101"**, scope `10.10.0.0/24`.
+- Lab **LAB-7K2Q9M, "Network Pentest 101"**, scope `10.10.0.0/24`.
 - The supervisor (the doctor) and one student, `ahmed.s`.
 
 ---
@@ -29,13 +30,15 @@ Clients never run scanners or hold API keys. Everything runs on the server's wor
 
 ## Step 0 — Server setup (once, by the admin)
 
-1. Run `docker compose up` (or `install.sh --server`).
-2. The containers start. The worker image already contains:
+1. Today: `pip install 'autopwn-ai[server]'`, then `autopwnai server init` and `autopwnai server run`
+   (plus `autopwnai server worker` when Redis is configured). **Planned (Phase 9):** `docker compose up`
+   or `install.sh --server`.
+2. In the planned compose deployment, the worker image already contains:
    - nmap, with only the raw-socket capability it needs for SYN scans;
    - nuclei and its templates;
    - Chromium;
    - the offline CVE data (NVD, KEV, EPSS).
-3. The first run creates the **supervisor account** (username + password).
+3. `server init` creates the **supervisor account** (username + password).
 4. The server generates a TLS certificate and prints its **fingerprint**.
 5. LLM provider keys are entered **on the server only**.
 6. The server starts announcing itself on the LAN over mDNS (`_autopwn._tcp`).
@@ -44,7 +47,7 @@ Clients never run scanners or hold API keys. Everything runs on the server's wor
 
 ## Step 1 — The supervisor prepares the lab (Stage 1 input)
 
-**Creating the lab.** In the dashboard, the supervisor creates a lab, and the server generates its ID, **LAB-7K2Q**.
+**Creating the lab.** In the dashboard, the supervisor creates a lab, and the server generates its ID, **LAB-7K2Q9M**.
 
 | Field | Example |
 |---|---|
@@ -59,7 +62,7 @@ Clients never run scanners or hold API keys. Everything runs on the server's wor
 **Enrolling students:**
 - The supervisor imports the **class roster (CSV)**.
 - Each student gets an account and a **one-time PIN**, which must be changed at first login.
-- The supervisor adds `ahmed.s` to LAB-7K2Q and sets:
+- The supervisor adds `ahmed.s` to LAB-7K2Q9M and sets:
   - **Scope slice:** `10.10.0.0/25`. It must fit inside the lab's scope, or the server refuses it.
   - **Permissions:** discovery ✅ · port scan ✅ · vulnerability scan ✅ · validation ⚠️ *needs supervisor approval* · report export ❌.
   - **Token budget:** 300k.
@@ -76,15 +79,15 @@ Clients never run scanners or hold API keys. Everything runs on the server's wor
 ![opening a lab](diagrams/v2-lab-login.png)
 
 ```
-$ autopwn
+$ autopwnai login
   ● Cyber Lab Server  10.10.0.5  ✓ trusted            ← found automatically on the LAN
 
 ┌─ Labs ──────────────────────────────────────────────────────┐
-│  LAB-7K2Q  Network Pentest 101   Dr. Mona   ● active        │
-│  LAB-M3XA  Web App Security      Dr. Mona   ● active  (not a member) │
+│  LAB-7K2Q9M  Network Pentest 101   Dr. Mona   ● active        │
+│  LAB-M3XA4P  Web App Security      Dr. Mona   ● active  (not a member) │
 └─────────────────────────────────────────────────────────────┘
           Enter ▸
-┌─ Open LAB-7K2Q ─────────────────┐
+┌─ Open LAB-7K2Q9M ─────────────────┐
 │  Username  [ ahmed.s       ]    │
 │  PIN       [ • • • • • •   ]    │
 └─────────────────────────────────┘
@@ -99,17 +102,17 @@ sequenceDiagram
     S-->>C: mDNS announce (name, port, cert fingerprint)
     C->>S: TLS connect
     Note over C: fingerprint must match the pinned one,<br/>else stop — no credentials are sent
-    C->>S: GET /labs (public list: id, name, status)
-    C->>S: POST /labs/7K2Q/open {username, PIN}
+    C->>S: GET /api/labs/public (id, name, status)
+    C->>S: POST /api/auth/lab {lab_id, username, pin}
     S->>DB: user exists? member of lab? lab open now?
     S->>S: verify PIN hash (argon2id), failure counter
     alt wrong PIN (5th time)
         S-->>C: 423 locked for 15 min
         S->>DB: audit lab.lockout + alert supervisor
     else correct
-        S-->>C: access token (15 min) + refresh token, scoped to LAB-7K2Q
+        S-->>C: access token (10 min) + refresh token, scoped to LAB-7K2Q9M
         S->>DB: audit lab.open {user, lab, session, ip}
-        C->>S: WebSocket /labs/7K2Q/events (from last seq)
+        C->>S: WebSocket /api/events (lab, from last seq)
     end
 ```
 
@@ -124,12 +127,12 @@ sequenceDiagram
 ## Step 3 — The student starts a scan
 
 There are two ways to start, and both use the same API:
-- **A, the pipeline:** New scan → targets `10.10.0.0/25` → profile `full`.
+- **A, the pipeline:** New scan → targets `10.10.0.0/25` → all stages.
 - **B, the AI:** *"scan my range and find what's exploitable"*. The agent calls `start_scan(targets=[…])`.
 
 ```
-POST /labs/7K2Q/scans  {targets:["10.10.0.0/25"], profile:"full"}
- 1. Token valid?            → user ahmed.s, lab LAB-7K2Q, session s-91
+POST /api/labs/LAB-7K2Q9M/scans  {targets:["10.10.0.0/25"], stop_after:"evidence"}
+ 1. Token valid?            → user ahmed.s, lab LAB-7K2Q9M, session s-91
  2. Permissions             → discovery + port scan + vuln scan? yes
  3. Rules of Engagement     → inside 09:00–17:00? yes
  4. Scope                   → /25 ⊆ student slice ⊆ lab scope? yes · minus excluded 10.10.0.1
@@ -211,7 +214,7 @@ sequenceDiagram
 
 ```
 worker ─event─▶ Redis pub/sub ─▶ FastAPI WebSocket ─▶ dashboard / TUI
-   {seq: 1042, lab: "LAB-7K2Q", scan: 88, stage: "enumeration",
+   {seq: 1042, lab: "LAB-7K2Q9M", scan: 88, stage: "enumeration",
     host: "10.10.0.20", progress: "3/5", user: "ahmed.s"}
 ```
 
@@ -251,7 +254,7 @@ worker ─event─▶ Redis pub/sub ─▶ FastAPI WebSocket ─▶ dashboard / 
 
 ```
 Supervisor ─▶ create lab + scope + RoE + roster + permissions         [Stage 1 input]
-Student    ─▶ autopwn ─▶ server found ─▶ pick lab ─▶ username + PIN
+Student    ─▶ autopwnai ─▶ server found ─▶ pick lab ─▶ username + PIN
 FastAPI    ─▶ token → permissions → time window → scope → save → queue [Stage 1]
 Workers    ─▶ discovery → enumeration → vulnerability scanning         [Stages 2–4]
            ─▶ normalize + SHA-256 dedup                                [Stage 5]

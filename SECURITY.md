@@ -26,5 +26,9 @@ and every session keeps a tamper-evident audit log.
   owner-only permissions) and are never written to logs or sent to the model.
 - Secrets that tools encounter are replaced with `«secret:…»` placeholders
   before anything reaches the model.
+- On a team server, model keys and the vault live on the server only; student
+  clients hold no secrets, and PINs and tokens are never saved on disk.
 - Nothing is sent anywhere except to the model provider you choose and the
-  targets you authorize.
+  targets you authorize. Threat-intelligence and vulnerability feeds are only
+  downloaded; external lookup services are off unless a supervisor enables them
+  for a lab.

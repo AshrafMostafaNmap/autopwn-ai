@@ -1,11 +1,11 @@
 # AutoPwn AI v2 — Tasks
 
 Every task we agreed on for v2, the team/lab platform built from the doctor's
-specification ([`Automated pentest instractor tasks.md`](Automated%20pentest%20instractor%20tasks.md)).
+specification (kept privately, not in this repository).
 
-- **Phases and goals:** [`docs/ROADMAP.md`](docs/ROADMAP.md)
-- **Design:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-- **End-to-end flow:** [`docs/WORKFLOW.md`](docs/WORKFLOW.md)
+- **Phases and goals:** [`ROADMAP.md`](ROADMAP.md)
+- **Design:** [`ARCHITECTURE.md`](ARCHITECTURE.md)
+- **End-to-end flow:** [`WORKFLOW.md`](WORKFLOW.md)
 
 **Legend:**
 - `[x]` done · `[~]` in progress · `[ ]` to do
@@ -316,7 +316,7 @@ Works in today's solo mode and doesn't depend on the server.
     - `deploy/lab` is an isolated (`internal: true`) network 172.30.66.0/24 built from one Alpine 3.12 image;
     - machines: nginx 1.18 with `.git`, anonymous vsftpd, SSH with weak algorithms, Redis without auth, MariaDB;
     - `ground_truth.json` lists the expected results; MariaDB has a healthcheck;
-    - `tests/test_lab.py` (`AUTOPWN_LAB=1`) waits for the services, runs stages 1–4 through the database sink, and **passes**: all 5 hosts, all 5 ports, and anonymous FTP, weak SSH and unauthenticated Redis found;
+    - `tests/pipeline/test_cyber_range.py` (`AUTOPWN_LAB=1`) waits for the services, runs stages 1–4 through the database sink, and **passes**: all 5 hosts, all 5 ports, and anonymous FTP, weak SSH and unauthenticated Redis found;
     - the nuclei `.git` check and the nginx CVE are checked automatically once nuclei templates or NVD data are installed;
     - fixed along the way: Alpine's MariaDB config disables networking.
 
@@ -386,7 +386,7 @@ Works in today's solo mode and doesn't depend on the server.
       - cannot confirm → INCONCLUSIVE;
     - same scope, rules-of-engagement, testing-window and approval rules as Stage 6;
     - each finding keeps its retest history (last 20) and the result is saved through the sink;
-    - 2 tests (fixed, then reopened, against a real local FTP server). Agent tool and `/retest` come with T5.3.
+    - 2 tests (fixed, then reopened, against a real local FTP server). The agent tool `retest_findings` came with T5.3; supervisors retest from the dashboard (T8.4).
 - [x] **T4.6 Reports v2** (Must · M · Stage 9)
   - Detected and validated findings shown separately; risk ranking; evidence index with hashes; scanner sources; per-asset view.
   - Technical + executive styles; PDF / HTML / JSON / MD / SARIF.

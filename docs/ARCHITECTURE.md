@@ -8,11 +8,11 @@ This document is the single source of truth for the system design.
 | Release | What it is |
 |---|---|
 | **v1** (done) | A solo, chat-driven agent in the terminal. |
-| **v2** (in progress) | A **team/lab platform**, built from the doctor's specification ([`Automated pentest instractor tasks.md`](../Automated%20pentest%20instractor%20tasks.md)). |
+| **v2** (in progress) | A **team/lab platform**, built from the doctor's specification. Phases 1–8 and the threat-intelligence phase are built; Phase 9 (deployment) and Phase 10 (evaluation and demo) are open. |
 
-Sections marked **(v2, planned)** describe the target design; everything else exists today.
+Section headings say which phase built each part. Anything still to come is marked **(planned)**.
 
-- **Tasks:** [`tasks.md`](../tasks.md)
+- **Tasks:** [`TASKS.md`](TASKS.md)
 - **Phases:** [`ROADMAP.md`](ROADMAP.md)
 - **End-to-end flow:** [`WORKFLOW.md`](WORKFLOW.md)
 
@@ -67,7 +67,7 @@ Sections marked **(v2, planned)** describe the target design; everything else ex
 
 ---
 
-## 3. System architecture (v2, planned)
+## 3. System architecture (v2)
 
 ![v2 system architecture](diagrams/v2-system.png)
 
@@ -127,11 +127,15 @@ flowchart LR
 3. **The LLM sees placeholders, never secrets** (§10).
 4. **Each stage saves its output as soon as it finishes,** so a failure never loses earlier results.
 
+**Today the server runs** with `autopwnai server init`, `autopwnai server run` and, when Redis is
+configured, `autopwnai server worker` (Celery); without Redis, scans run on a thread pool inside the API
+process. The one-command **docker compose** deployment shown above is Phase 9 **(planned)**.
+
 **Solo mode** keeps working: `autopwnai` starts an embedded local server with SQLite and an in-process job runner. It is the same API and the same code path.
 
 ---
 
-## 4. The 9-stage pipeline (v2, planned)
+## 4. The 9-stage pipeline (v2, built: Phases 3–4)
 
 See also the diagram [`diagrams/v2-pipeline.png`](diagrams/v2-pipeline.png).
 
@@ -147,7 +151,7 @@ flowchart TD
     S8 -->|evidence + risk records| S9[9 · Dashboard & reporting]
 ```
 
-| # | Stage | Algorithms / techniques | Tools | Module (planned) | Reuses |
+| # | Stage | Algorithms / techniques | Tools | Module | Reuses |
 |---|---|---|---|---|---|
 | 1 | Authorization & scope | CIDR validation, allowlist matching, rule-based access control | `ipaddress`, FastAPI | `pipeline/stages/scope.py`, `server/policy.py` | `govern/scope.py` |
 | 2 | Asset discovery | ICMP echo, ARP, TCP probing, CIDR iteration | nmap `-sn`, Python fallback | `pipeline/stages/discovery.py` | — |
@@ -157,11 +161,11 @@ flowchart TD
 | 6 | Safe validation | Response / configuration verification, rule-based validators | nuclei safe templates, Python checks | `pipeline/stages/validate.py` | `detect/verify.py` |
 | 7 | Risk assessment | CVSS, weighted risk, rule-based priority | CVSS v3.1 (v4.0 optional) | `pipeline/stages/risk.py` | `detect/signatures.py` |
 | 8 | Evidence | SHA-256, UTC timestamps, structured records | `hashlib`, JSON | `pipeline/stages/evidence.py` | `govern/audit.py` |
-| 9 | Dashboard & reporting | Aggregation, filtering, sorting, severity classes | React, FastAPI, Pandas, PDF | `web/`, `report/` | `report/*` |
+| 9 | Dashboard & reporting | Aggregation, filtering, sorting, severity classes | React, FastAPI, Pandas, PDF | `dashboard/`, `server/reports.py`, `server/findings.py` | `report/*` |
 
 **Stage contract:**
 - `Stage.run(input, ctx) → output`. The inputs and outputs are typed models (§7) that match the doctor's §3 exactly.
-- **Adapter contract** (doctor's rule B2): `ScannerAdapter` provides `name`, `capabilities`, `available()`, `build_argv(job)`, `parse(raw)`, `timeout`, `rate_flags(profile)`. Adding a scanner means adding one adapter.
+- **Adapter contract** (doctor's rule B2): `ScannerAdapter` (`adapters/base.py`) declares `name`, `capabilities` and `timeout_key`, and implements `available()`, `build_argv(job, governor)` (the rate profile's flags go in here) and `parse(result, job)`; `run()` does the rest. Adding a scanner means adding one adapter.
 
 ---
 
@@ -223,7 +227,7 @@ autopwn → mDNS finds server → TLS fingerprint pinned (first use) → lab lis
 **Lockout:** 5 failures (per user, per lab) → locked for 15 minutes + an alert to the supervisor.
 
 **Tokens:**
-- a 15-minute access token + a refresh token, held in memory only;
+- a 10-minute access token + a rotating refresh token (12 hours), held in memory only;
 - the screen locks after 15 minutes idle;
 - if the server's fingerprint changes, the client refuses to connect **before** sending any credential.
 
@@ -242,10 +246,12 @@ autopwn → mDNS finds server → TLS fingerprint pinned (first use) → lab lis
 ### Policy at dispatch
 Checked in this order before every job or tool call; the first failure refuses it, and the refusal is audited:
 1. valid token → user, lab, session
-2. permission for this action
-3. lab open and inside the Rules of Engagement time window
-4. **scope:** every target inside (lab scope ∩ student slice); ranges fully covered and not overlapping exclusions; at most 65,536 addresses per target
-5. rate profile and budget
+2. the lab exists, is open, and the user is a member
+3. permission for this action
+4. inside the Rules of Engagement time window
+5. **scope:** every target inside (lab scope ∩ student slice); ranges fully covered and not overlapping exclusions; at most 65,536 addresses per target
+
+An allowed job carries the lab's rate profile to the worker. Token budgets are enforced by the LLM gateway.
 
 ### Server internals (Phase 6)
 | Piece | Module | Notes |
@@ -288,7 +294,7 @@ Develop with `cd dashboard && npm install && npm run dev` (proxies `/api` to `AU
 
 ---
 
-## 7. Data model (v2, planned)
+## 7. Data model (v2, built: Phase 2, extended in Phases 6 and 8)
 
 ```mermaid
 erDiagram
@@ -308,6 +314,10 @@ erDiagram
     FINDING ||--o| RISK : has
     LAB ||--o{ AUDIT_EVENT : records
 ```
+
+The tables are in `db/tables.py`, with Alembic migrations in `db/migrations/`. The team server adds `users`,
+`lab_members`, `sessions`, `lockouts`, `approvals`, `events`, `alerts` and `llm_usage` (Phase 6), and
+`lab_findings` with its `finding_events` history (Phase 8).
 
 **Finding v2:**
 
@@ -332,7 +342,7 @@ erDiagram
 
 ---
 
-## 8. Risk model (v2, planned)
+## 8. Risk model (v2, built: Stage 7)
 
 `Risk = CVSS base × asset criticality × exposure`, giving a 0–10 score.
 
@@ -409,7 +419,7 @@ finding class `ioc_match` → passive confirmation → risk rules → evidence (
 
 ## 9. Evidence & audit
 
-**Evidence (v2, planned):**
+**Evidence (v2, built: Stage 8):**
 - Captured **during** scanning and validation: raw scanner output, request/response pairs, screenshots.
 - Each record holds: SHA-256, UTC timestamp, source scanner, stage, asset and finding.
 - Each evidence hash is appended to the audit chain.
@@ -465,7 +475,7 @@ finding class `ioc_match` → passive confirmation → risk rules → evidence (
 
 ## 13. Tech stack
 
-| Layer | v1 (now) | v2 (planned) |
+| Layer | v1 (solo) | v2 (team server) |
 |---|---|---|
 | Language | Python 3.12+ | same |
 | API | — (MCP server only) | **FastAPI** |
@@ -478,7 +488,7 @@ finding class `ioc_match` → passive confirmation → risk rules → evidence (
 | Scanners | nmap, nuclei, httpx, subfinder, katana, dnsx, naabu, ffuf, gau | + nmap NSE `safe`, offline NVD/KEV/EPSS, **OpenVAS** (Greenbone containers, GMP, safe checks) |
 | Crypto | `cryptography`, SHA-256 | + argon2id (passwords/PINs), TLS with certificate pinning |
 | Reports | Jinja2 + WeasyPrint | same + dashboard exports |
-| Packaging | install.sh, Docker image | **docker compose** (api, worker, postgres, redis, web, openvas; `lab` profile). Server minimum about 4 CPU / 8 GB RAM / 40 GB disk |
+| Packaging | install.sh, Docker image | the same package (`pip install 'autopwn-ai[server]'`); **docker compose** (Phase 9, planned: (api, worker, postgres, redis, web, openvas; `lab` profile). server minimum about 4 CPU / 8 GB RAM / 40 GB disk) |
 
 ---
 
@@ -486,35 +496,40 @@ finding class `ioc_match` → passive confirmation → risk rules → evidence (
 
 ```
 AutoPwn AI/
-├── tasks.md                 # every v2 task (IDs, priority, size, status)
-├── autopwn/
-│   ├── cli.py               # `autopwnai`: app · run · doctor · providers · tools · mcp-serve · eval · export
-│   ├── engine.py            # EngineSession: the one place the engine is assembled
-│   ├── core/                # run context, logger, store, findings model
-│   ├── llm/                 # LiteLLM adapter, catalog, tokens, key checks
-│   ├── mcp/                 # MCP client + server
-│   ├── agent/               # loop, tools, planner, conversation, modes, prompts, builtins
-│   ├── govern/              # scope gate, vault, redaction, audit
+├── autopwn/                 # the Python package (`autopwnai` → autopwn/cli.py)
+│   ├── cli.py               # every `autopwnai` command; `python -m autopwn` runs it too
+│   ├── core/                # config + settings, run context and log, findings model, per-run store
+│   ├── session/             # EngineSession (the one place the engine is assembled), chat transcript
+│   ├── setup/               # first-run setup wizard logic, what this machine has
+│   ├── agent/               # loop, tools, planner, conversation, modes, prompts, envelope, loop guard
+│   ├── llm/                 # LiteLLM adapter, model catalog, tokens, key checks, failover
+│   ├── mcp/                 # MCP client, presets, and `mcp-serve`
+│   ├── govern/              # scope gate, rate governor, vault, redaction, audit chain
 │   ├── browser/             # Playwright engine, DevTools tools, web_deep_scan
-│   ├── recon/               # runner (allowlist), scanners, installer, network, target model
-│   ├── detect/              # signatures, verify, pipeline, coverage
-│   ├── report/              # JSON/MD/HTML/PDF/SARIF renderers
-│   ├── memory/ eval/ playbooks/ tui/ ui/
-│   │
-│   ├── models/              # (v2) typed domain models: lab, asset, service, finding v2, evidence, risk
-│   ├── pipeline/            # (v2) base.py (Stage), orchestrator.py, stages/{scope,discovery,enumeration,
-│   │                        #      vulnscan,normalize,validate,risk,evidence}.py
-│   ├── adapters/            # (v2) base.py (ScannerAdapter), nmap, nuclei, naabu, httpx, katana, ffuf,
-│   │                        #      subfinder, dnsx, gau, nse, cve_matcher, openvas
-│   ├── vulndb/              # (v2) offline NVD / KEV / EPSS mirror + updater
-│   ├── intel/               # (v2) threat-intel feeds, normalizer, store, matcher, traffic-log ingest
-│   ├── server/              # (v2) FastAPI app, auth, rbac, labs, policy, events, llm_gateway, mdns, tls
-│   ├── worker/              # (v2) Celery app + stage tasks
-│   └── client/              # (v2) API client, server discovery, certificate pinning
-├── web/                     # (v2) React dashboard
-├── deploy/                  # (v2) docker-compose.yml, api/worker images, lab/ (cyber range)
-├── tests/ benchmarks/ tools/ docs/
-├── install.sh  Dockerfile  pyproject.toml
+│   ├── recon/               # allowlisted runner, scanners, installer, network/TLS, target model
+│   ├── detect/              # signatures, safe verification, findings pipeline, coverage
+│   ├── models/              # typed v2 records: scope, assets, services, findings, evidence
+│   ├── adapters/            # ScannerAdapter + nmap XML, NSE, OpenVAS, web and passive adapters
+│   ├── pipeline/            # Stage base, orchestrator, stages/ (1–8), evidence store, validators, retest
+│   ├── vulndb/              # offline NVD / KEV / EPSS mirror and CPE matcher
+│   ├── intel/               # threat-intel feeds, store, matcher, traffic ingest, classifier
+│   ├── db/                  # SQLAlchemy tables, Alembic migrations, the v2 store
+│   ├── service/             # the command/event API between the UIs and the engine (T5.2)
+│   ├── server/              # FastAPI team server: accounts, labs, policy, jobs, audit, events,
+│   │                        #   LLM gateway, workspaces, findings, reports; routes/; web/ (built dashboard)
+│   ├── client/              # team-server client: discovery, certificate pinning, API, remote workspace
+│   ├── report/              # JSON / MD / HTML / PDF / SARIF renderers and templates
+│   ├── memory/ eval/        # per-target memory and compaction; benchmark harness
+│   ├── playbooks/           # methodology notes per domain
+│   └── tui/ ui/             # the Textual app; banner and theme
+├── dashboard/               # React + TypeScript + Vite source of the web dashboard
+├── tests/                   # pytest, one folder per package (tests/server/ ↔ autopwn/server/)
+├── deploy/                  # lab/ (the isolated cyber range), openvas/ (Greenbone services)
+├── benchmarks/              # external evaluation targets
+├── docs/                    # this file, user guide, roadmap, workflow, TASKS.md, diagrams, previews
+├── tools/                   # make_logo.py (README banner), preview.py (screenshots)
+├── assets/brand/            # the README banner
+├── install.sh  Dockerfile  pyproject.toml  config.toml
 └── .github/workflows/       # CI: lint + tests (3.12–3.14), installer smoke test, release
 ```
 
@@ -523,7 +538,7 @@ AutoPwn AI/
 ```
 autopwnai ──▶ tui.AutoPwnApp ──┐                      ┌──▶ LLMProvider ─▶ LiteLLM ─▶ any provider
 autopwnai run ─────────────────┴──▶ EngineSession ────┼──▶ ToolRegistry: native tools + MCP
-                                     (engine.py)      ├──▶ ScopeGuard · Vault · Redactor · AuditLog
+                             (session/engine.py)      ├──▶ ScopeGuard · Vault · Redactor · AuditLog
                                                       ├──▶ FindingsPipeline · SafeVerifier · Coverage
                                                       └──▶ TargetMemory · KnowledgeBase · Conversation
 ```

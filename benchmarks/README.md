@@ -31,7 +31,7 @@ harness against it. Example:
 
 ```bash
 docker run -p 3000:3000 bkimminich/juice-shop   # then:
-# autopwn eval --target "OWASP Juice Shop"
+autopwnai eval --target "OWASP Juice Shop"
 ```
 
 Network and mobile targets are evaluated through the same pipeline via the recon

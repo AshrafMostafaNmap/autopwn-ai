@@ -2,13 +2,13 @@
 
 > **v1** (the solo, chat-driven agent) is complete.
 > **v2** turns AutoPwn into a **team/lab platform** built from the doctor's
-> specification ([`Automated pentest instractor tasks.md`](../Automated%20pentest%20instractor%20tasks.md)):
+> specification:
 > - a 9-stage pipeline;
 > - a supervisor who controls scope and permissions and watches every action;
 > - students who open labs with username + PIN;
 > - all tools running on one server.
 >
-> - **Every task, with IDs:** [`tasks.md`](../tasks.md)
+> - **Every task, with IDs:** [`TASKS.md`](TASKS.md)
 > - **Design:** [`ARCHITECTURE.md`](ARCHITECTURE.md)
 > - **End-to-end flow:** [`WORKFLOW.md`](WORKFLOW.md)
 
@@ -32,6 +32,16 @@
 ---
 
 ## v2 — Team / lab platform
+
+### Status
+
+| Phase | State |
+|---|---|
+| P1 Safety · P2 Data model · P3 Stages 1–4 · P4 Stages 5–8 · TI Threat intel · P5 Orchestrator + agent | done |
+| P6 Team server · P7 Clients · P8 Dashboard | done |
+| TI.7 Threat-intel dashboard panel | open |
+| P9 Deployment & setup | open |
+| P10 Evaluation & demo | open |
 
 ### Guiding decisions
 - **The pipeline is the backbone; the AI sits on top.** The stages run in a fixed, testable order with typed inputs and outputs. The agent drives them as tools, chooses what to validate, and explains and writes up the results.
@@ -64,7 +74,7 @@ P2 Data model & contracts ┘        │                                        
 **Goal:** make today's engine safe and reliable before it becomes multi-user.
 
 **Covers:**
-- scope range checks (T1.1, done on a branch);
+- scope range checks (T1.1);
 - rate governor and timeouts (doctor rule B1);
 - untrusted-output envelope;
 - argument validation;
@@ -181,7 +191,7 @@ P2 Data model & contracts ┘        │                                        
 - offline pause and idle lock;
 - CLI with prompted secrets.
 
-**DoD:** on a fresh client, `autopwn` finds the server, logs in to a lab and runs a scan; a changed server certificate is refused before any credential is sent.
+**DoD:** on a fresh client, `autopwnai login` finds the server, logs in to a lab and runs a scan; a changed server certificate is refused before any credential is sent.
 
 ### Phase 8 — Dashboard (React) — Stage 9
 **Goal:** monitoring and reporting.

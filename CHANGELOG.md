@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Project layout:** the loose modules are grouped into `autopwn/core/` (config, settings),
+  `autopwn/session/` (engine, transcript) and `autopwn/setup/` (onboarding, system checks); dead code is removed.
+  Tests mirror the package (`tests/server/`, `tests/pipeline/`, …) with descriptive names, and the MCP server
+  tests no longer leave run folders in `./runs`. The task list moved to `docs/TASKS.md`; unused design mock-ups,
+  sample reports, logo variants and duplicate screenshot sources were removed. The docs were checked against the
+  code (commands, flags, environment variables, routes, paths).
 - **Web dashboard (Phase 8):** served by the team server at `https://<server>:8443/`.
   - **Supervisors and viewers:** labs (live sessions with transcript, pause and stop; members and per-student
     permissions; scans; scope and rules), the approval inbox, alerts, the audit trail (verify, export) and users
