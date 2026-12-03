@@ -145,3 +145,100 @@ export interface ScanRow {
   finished_at: number | null;
   targets: string[];
 }
+
+// ── findings (T8.3, T8.4) ─────────────────────────────────────────────
+export type Remediation = "open" | "in_progress" | "fixed" | "reopened";
+
+/** Allowed manual moves; a retest moves fixed ↔ reopened by itself. */
+export const REMEDIATION_STEPS: Record<Remediation, Remediation[]> = {
+  open: ["in_progress", "fixed"],
+  in_progress: ["open", "fixed"],
+  fixed: ["reopened"],
+  reopened: ["in_progress", "fixed"],
+};
+
+export const FINDING_STATUSES = ["detected", "confirmed", "unconfirmed", "inconclusive"] as const;
+
+export interface FindingRow {
+  id: number;
+  lab_id: string;
+  owner: string;
+  finding_id: string;
+  source: "scan" | "agent";
+  scan_id: string | null;
+  title: string;
+  address: string;
+  port: number | null;
+  status: string;
+  severity: string;
+  cvss: number;
+  risk_score: number | null;
+  remediation_status: Remediation;
+  signed_off_by: string | null;
+  signed_off_at: number | null;
+  created_at: number;
+  updated_at: number;
+  cve: string[];
+  url: string | null;
+  evidence_count: number;
+}
+
+export interface EvidenceRef {
+  id: string;
+  sha256: string;
+  kind: string;
+  path: string;
+  source: string;
+  stage: string;
+  size: number;
+  note: string;
+  created_at: number;
+  verified?: boolean;
+}
+
+export interface FindingEvent {
+  id: number;
+  ts: number;
+  actor: string;
+  kind: string;
+  data: Record<string, unknown>;
+}
+
+export interface FindingData {
+  description?: string;
+  owasp?: string;
+  cwe?: string;
+  cpe?: string;
+  safe_poc?: string;
+  remediation?: string;
+  detection_guidance?: string;
+  confidence?: number;
+  sources?: string[];
+  fingerprint?: string;
+  severity?: { cvss_score: number; cvss_vector: string; rating: string };
+  target?: { host: string; url?: string };
+  evidence?: { request?: string; response?: string; steps?: string[] };
+  validation?: { method?: string; note?: string; outcome?: string; approved_by?: string; at?: number; recipe?: Record<string, unknown>; retests?: { at: number; verdict: string; note: string }[] };
+  risk?: { score?: number; band?: string; criticality?: string; exposure?: string };
+}
+
+export interface FindingDetail extends FindingRow {
+  finding: FindingData;
+  evidence: EvidenceRef[];
+  history: FindingEvent[];
+}
+
+export interface FindingList {
+  total: number;
+  items: FindingRow[];
+}
+
+export interface FindingStats {
+  total: number;
+  severity: Record<string, number>;
+  status: Record<string, number>;
+  remediation: Record<string, number>;
+  signed_off: number;
+  assets: { address: string; findings: number; worst: string; confirmed: number }[];
+  owners: Record<string, number>;
+}

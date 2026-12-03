@@ -260,3 +260,45 @@ class LlmUsageRow(Base):
     prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)
     completion_tokens: Mapped[int] = mapped_column(Integer, default=0)
     cost: Mapped[float] = mapped_column(Float, default=0.0)
+
+
+class LabFindingRow(Base):
+    """A finding in a lab, per student (T8.3): from a server scan or from the
+    student's agent. One row per (lab, owner, finding id), so two students
+    who find the same issue keep their own; supervisor sign-off and
+    remediation status live here and survive later re-detections."""
+    __tablename__ = "lab_findings"
+    __table_args__ = (UniqueConstraint("lab_id", "owner", "finding_id"),
+                      Index("ix_lab_findings_lab_severity", "lab_id", "severity"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    lab_id: Mapped[str] = mapped_column(String(32), index=True)
+    owner: Mapped[str] = mapped_column(String(64), index=True)
+    finding_id: Mapped[str] = mapped_column(String(40))
+    source: Mapped[str] = mapped_column(String(16))                 # scan | agent
+    scan_id: Mapped[str | None] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(String(300))
+    address: Mapped[str] = mapped_column(String(255), default="")
+    port: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    severity: Mapped[str] = mapped_column(String(16))
+    cvss: Mapped[float] = mapped_column(Float, default=0.0)
+    risk_score: Mapped[float | None] = mapped_column(Float)
+    remediation_status: Mapped[str] = mapped_column(String(16), default="open")
+    signed_off_by: Mapped[str | None] = mapped_column(String(64))
+    signed_off_at: Mapped[float | None] = mapped_column(Float)
+    created_at: Mapped[float] = mapped_column(Float)
+    updated_at: Mapped[float] = mapped_column(Float)
+    data: Mapped[dict] = mapped_column(JSON)                        # Finding.to_dict()
+    evidence: Mapped[list] = mapped_column(JSON, default=list)      # EvidenceRecord dicts (hashes)
+
+
+class FindingEventRow(Base):
+    """What happened to a lab finding: found, status changes, sign-off,
+    remediation steps, retests. Append-only."""
+    __tablename__ = "finding_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    lab_finding_id: Mapped[int] = mapped_column(ForeignKey("lab_findings.id", ondelete="CASCADE"), index=True)
+    ts: Mapped[float] = mapped_column(Float)
+    actor: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(32))
+    data: Mapped[dict] = mapped_column(JSON, default=dict)

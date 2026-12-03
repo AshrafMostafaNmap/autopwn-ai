@@ -18,6 +18,7 @@ from dataclasses import asdict, dataclass, field
 
 from sqlalchemy import select
 
+from ..db.store import DbSink
 from ..db.tables import ScanRow
 from ..models import RunStatus, Scan
 from ..pipeline.orchestrator import ORDER
@@ -97,6 +98,9 @@ class _ThreadDispatcher:
     def send(self, scan_id: str) -> None:
         self.pool.submit(run_job, self.ctx, scan_id)
 
+    def retest(self, row_id: int, by: str) -> None:
+        self.pool.submit(run_retest, self.ctx, row_id, by)
+
 
 class _CeleryDispatcher:
     def __init__(self, ctx):
@@ -105,6 +109,9 @@ class _CeleryDispatcher:
 
     def send(self, scan_id: str) -> None:
         self.app.send_task("autopwn.scan", args=[scan_id], queue="scans")
+
+    def retest(self, row_id: int, by: str) -> None:
+        self.app.send_task("autopwn.retest", args=[row_id, by], queue="scans")
 
 
 def dispatcher(ctx):
@@ -123,6 +130,35 @@ def _fail(ctx, scan: Scan, reason: str) -> Scan:
     ctx.audit.record("scan.refused", actor="worker", actor_type="rule", lab_id=scan.lab_id, result="refused",
                      scan=scan.id, reason=reason)
     return scan
+
+
+class LabSink(DbSink):
+    """The pipeline's sink for a lab scan: the store, plus the per-student
+    findings table (T8.3) so two students' results never overwrite each other."""
+
+    def __init__(self, store, findings, lab_id: str, owner: str):
+        super().__init__(store)
+        self.findings, self.lab_id, self.owner = findings, lab_id, owner
+
+    def save(self, scan, stage: str, items: list) -> None:
+        from ..core.findings import Finding
+        from ..models import EvidenceRecord
+        from ..models.serde import to_dict
+        super().save(scan, stage, items)
+        evidence: dict[str, list] = {}
+        for e in items:
+            if isinstance(e, EvidenceRecord) and e.finding_id:
+                evidence.setdefault(e.finding_id, []).append(to_dict(e))
+        done = set()
+        for f in items:
+            if isinstance(f, Finding):
+                self.findings.upsert(self.lab_id, self.owner, f, source="scan", scan_id=scan.id,
+                                     evidence=evidence.get(f.id))
+                done.add(f.id)
+        for fid, recs in evidence.items():
+            if fid not in done:
+                for rec in recs:
+                    self.findings.add_evidence(self.lab_id, fid, rec, owner=self.owner)
 
 
 def run_job(ctx, scan_id: str) -> Scan | None:
@@ -185,7 +221,8 @@ def run_job(ctx, scan_id: str) -> Scan | None:
     sctx = StageContext(scan=scan, scope=scope, roe=roe, governor=RateGovernor(PROFILES[lab.roe.rate]),
                         evidence=EvidenceStore(ctx.settings.data_dir / "evidence", audit=None),
                         intel=open_matcher(ctx.settings.data_dir / "intel.sqlite", lab=lab.id),
-                        on_event=lambda kind, **f: ctx.events.publish(lab.id, kind, **f), cancelled=cancelled)
+                        on_event=lambda kind, **f: ctx.events.publish(lab.id, kind, **f), cancelled=cancelled,
+                        sink=LabSink(ctx.store, ctx.findings, lab.id, scan.created_by))
     options = PipelineOptions(enumeration=EnumerationOptions(ports=opts.ports, scan_type=opts.scan_type),
                               scanners=tuple(opts.scanners), approve=approve, stop_after=stop)
     stages = ctx.extras["stages"](options) if "stages" in ctx.extras else None      # tests swap in fakes
@@ -202,3 +239,60 @@ def run_job(ctx, scan_id: str) -> Scan | None:
     ctx.audit.record("scan.finish", actor="worker", actor_type="system", lab_id=lab.id, scan=scan.id,
                      result=scan.status.value)
     return scan
+
+
+def run_retest(ctx, row_id: int, by: str) -> dict:
+    """Replay a lab finding's stored safe check (T8.4), on the owner's scope and
+    the lab's rules. The supervisor who pressed Retest is the approval.
+        still vulnerable → confirmed; fixed / in progress → reopened
+        fixed            → unconfirmed; remediation fixed
+        cannot confirm   → inconclusive; remediation unchanged"""
+    from ..core.findings import Finding
+    from ..govern.rate import PROFILES, RateGovernor
+    from ..models import RulesOfEngagement
+    from ..pipeline.base import StageContext
+    from ..pipeline.evidence import EvidenceStore
+    from ..pipeline.retest import FIXED, STILL, UNKNOWN, retest
+    from .permissions import effective, student_scope
+
+    row = ctx.findings.get(row_id)
+    if row is None:
+        return {"verdict": UNKNOWN, "note": "no such finding"}
+
+    def done(verdict: str, note: str) -> dict:
+        ctx.findings.record(row_id, "retest", by=by, verdict=verdict, note=note[:500])
+        ctx.events.publish(row["lab_id"], "finding.retest", id=row_id, verdict=verdict, by=by)
+        ctx.audit.record("finding.retest", actor=by, lab_id=row["lab_id"], finding=row["finding_id"],
+                         owner=row["owner"], row=row_id, result=verdict, note=note[:200])
+        return {"verdict": verdict, "note": note}
+
+    lab = ctx.labs.get(row["lab_id"])
+    if lab is None or not lab.open:
+        return done(UNKNOWN, "the lab is closed")
+    owner = ctx.accounts.by_username(row["owner"])
+    member = ctx.labs.member(lab.id, owner.id) if owner is not None and owner.role == "student" else None
+    data = member.data if member else {}
+    if member is not None and effective(lab, data).validation == "off":
+        return done(UNKNOWN, f"validation is off for {row['owner']}")
+    finding = Finding.from_dict(row["finding"])
+    scope = student_scope(lab, data) if member else lab.scope
+    roe = RulesOfEngagement(windows=lab.roe.windows, allowed=lab.roe.allowed, rate=lab.roe.rate,
+                            validation_needs_approval=False, notes=lab.roe.notes)
+    scan = Scan(targets=[finding.target.host], lab_id=lab.id, created_by=by, rate=lab.roe.rate)
+    evidence = EvidenceStore(ctx.settings.data_dir / "evidence", audit=None)
+    sctx = StageContext(scan=scan, scope=scope, roe=roe, governor=RateGovernor(PROFILES[lab.roe.rate]),
+                        evidence=evidence, on_event=lambda kind, **f: ctx.events.publish(lab.id, kind, **f))
+    try:
+        result = retest([finding], sctx)[0]
+    except Exception as e:
+        return done(UNKNOWN, f"{type(e).__name__}: {e}"[:300])
+    from ..models.serde import to_dict
+    ctx.findings.upsert(lab.id, row["owner"], finding, source=row["source"], actor=by,
+                        evidence=[to_dict(e) for e in sctx.collected])
+    current = (ctx.findings.get(row_id) or {}).get("remediation_status")
+    if result.verdict == STILL and current in ("fixed", "in_progress"):
+        ctx.findings.set_remediation(row_id, "reopened", by=by, note="retest: still vulnerable", forced=True)
+    elif result.verdict == FIXED and current != "fixed":
+        ctx.findings.set_remediation(row_id, "fixed", by=by, note="retest: the check no longer reproduces it",
+                                     forced=True)
+    return done(result.verdict, result.note)

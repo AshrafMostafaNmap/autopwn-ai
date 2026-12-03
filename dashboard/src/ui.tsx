@@ -78,6 +78,11 @@ export function Badge({ kind, children }: { kind: string; children?: ReactNode }
   return <span className={`badge badge-${kind.toLowerCase().replace(/[^a-z_]/g, "")}`}>{children ?? kind.replace(/_/g, " ")}</span>;
 }
 
+/** Remediation has its own colours: an open issue is not "fine" (green). */
+export function RemediationBadge({ status }: { status: string }) {
+  return <Badge kind={`rem_${status}`}>{status.replace(/_/g, " ")}</Badge>;
+}
+
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
     <label className="field">

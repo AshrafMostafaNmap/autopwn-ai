@@ -27,6 +27,11 @@ def _celery(redis_url: str):
         result = run_job(_context(), scan_id)
         return result.status.value if result is not None else "missing"
 
+    @app.task(name="autopwn.retest", bind=True, max_retries=0)
+    def retest(self, row_id: int, by: str) -> str:
+        from .jobs import run_retest
+        return run_retest(_context(), row_id, by)["verdict"]
+
     return app
 
 

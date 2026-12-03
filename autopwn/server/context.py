@@ -70,6 +70,11 @@ class ServerContext:
         return Approvals(self.db, events=self.events, audit=self.audit)
 
     @cached_property
+    def findings(self):
+        from .findings import LabFindings
+        return LabFindings(self.db, audit=self.audit, events=self.events)
+
+    @cached_property
     def llm(self):
         from .llm import LlmGateway
         return LlmGateway(self.db, self.settings.data_dir / "llm.json")

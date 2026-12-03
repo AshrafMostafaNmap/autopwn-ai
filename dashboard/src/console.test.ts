@@ -19,3 +19,25 @@ describe("supervisor console", () => {
     expect(workspaceState({ ...base, online: false }, false)).toBe("offline");
   });
 });
+
+import { describe as describeEvent } from "./pages/findings/FindingDetail";
+import { filterParams, NO_FILTERS } from "./pages/findings/FindingsView";
+import { REMEDIATION_STEPS } from "./types";
+
+describe("findings", () => {
+  it("turns filters into query parameters", () => {
+    expect(filterParams(NO_FILTERS)).toEqual({ severity: "", status: "", remediation: "", address: "", owner: "", q: "", signed_off: undefined });
+    expect(filterParams({ ...NO_FILTERS, severity: ["critical", "high"], signed: "no", q: "  ftp " })).toMatchObject({ severity: "critical,high", signed_off: false, q: "ftp" });
+  });
+  it("offers only the server's remediation steps", () => {
+    expect(REMEDIATION_STEPS.fixed).toEqual(["reopened"]);
+    expect(REMEDIATION_STEPS.open).not.toContain("reopened");
+  });
+  it("describes history entries", () => {
+    const h = (kind: string, data: Record<string, unknown> = {}) => describeEvent({ id: 1, ts: 0, actor: "doctor", kind, data });
+    expect(h("remediation", { from: "in_progress", to: "fixed" })).toBe("remediation in progress → fixed");
+    expect(h("remediation", { from: "fixed", to: "reopened", why: "reproduced by a new check" })).toBe("remediation fixed → reopened (reproduced by a new check)");
+    expect(h("found", { status: "detected", source: "agent" })).toBe("found (detected) by the agent");
+    expect(h("retest", { verdict: "still vulnerable" })).toBe("retest: still vulnerable");
+  });
+});

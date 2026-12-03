@@ -103,6 +103,7 @@ class Workspace:
         self.clients = 0
         self.last_seen = time.time()
         self.service = EngineService(self._factory)
+        self.service.subscribe(self._on_event)
         self._lock = threading.Lock()
         self.paused: dict | None = None             # {"by", "at"} while the supervisor holds it
 
@@ -187,6 +188,30 @@ class Workspace:
             self.service._emit({"kind": "notice", "level": "warning", "text": f"not approved: {what}"})
             return False
         return (self.ctx.approvals.get(a["id"]) or {}).get("decided_by") or True
+
+    # ── findings → the lab's findings table (T8.3) ─────────────────────
+    def _on_event(self, ev: dict) -> None:
+        if ev.get("kind") in ("agent.finish", "agent.error"):
+            self.sync_findings()
+
+    def sync_findings(self) -> int:
+        """Copy the agent's findings (and their evidence hashes) into the lab
+        table, as this student's. Returns how many findings it saw."""
+        from ..models.serde import to_dict
+        s = self.service.session
+        if s is None:
+            return 0
+        n = 0
+        try:
+            repo = getattr(s, "repo", None)
+            for f in s.findings():
+                ev = [to_dict(e) for e in repo.evidence(finding_id=f.id)] if repo is not None else []
+                self.ctx.findings.upsert(self.lab_id, self.username, f, source="agent", evidence=ev)
+                n += 1
+        except Exception as e:                    # never break the student's session over bookkeeping
+            self.ctx.audit.record("findings.sync", actor="server", actor_type="system", lab_id=self.lab_id,
+                                  result="error", owner=self.username, error=f"{type(e).__name__}: {e}"[:200])
+        return n
 
     # ── commands from the student's client ─────────────────────────────
     def attach(self, p: Principal) -> None:
@@ -277,6 +302,7 @@ class Workspace:
     def close(self) -> None:
         s = self.service.session
         if s is not None and not getattr(s, "_closed", False):
+            self.sync_findings()
             try:
                 self.service.handle("session.close", {"status": "stopped"})
             except Exception:
