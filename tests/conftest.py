@@ -15,7 +15,7 @@ import time
 import pytest
 from cryptography.fernet import Fernet
 
-from autopwn.config import Config
+from autopwn.core.config import Config
 from autopwn.llm.provider import LLMError, LLMResponse, ToolCall, Usage
 
 
@@ -81,8 +81,8 @@ def call(name: str, cid: str = "c1", content: str | None = None, **args) -> LLMR
 @pytest.fixture
 def make_session(tmp_path):
     """Build an EngineSession fully contained in tmp_path."""
-    from autopwn.engine import EngineSession
-    from autopwn.settings import CredentialStore, Settings
+    from autopwn.core.settings import CredentialStore, Settings
+    from autopwn.session.engine import EngineSession
     made = []
 
     shared_creds = CredentialStore(tmp_path / "creds", key=Fernet.generate_key())

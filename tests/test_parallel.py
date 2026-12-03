@@ -10,7 +10,7 @@ from autopwn.agent.loop import Agent
 from autopwn.agent.modes import ApprovalGate, Mode
 from autopwn.agent.tools import ToolRegistry, ToolResult
 from autopwn.agent.toolsets import PARALLEL_SAFE
-from autopwn.config import Config
+from autopwn.core.config import Config
 from autopwn.llm.provider import LLMResponse, ToolCall, Usage
 
 

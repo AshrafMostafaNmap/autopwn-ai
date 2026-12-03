@@ -127,7 +127,7 @@ def setup(app: FastAPI, ctx) -> None:
 def _locate(ctx, rec: dict) -> Path | None:
     """The evidence file, if it still matches its SHA-256. Scan evidence is kept
     under the server's data directory; the agent's under the engine's."""
-    from ...settings import data_dir
+    from ...core.settings import data_dir
     rel = str(rec.get("path") or "")
     if not EVIDENCE_PATH.match(rel) or not rel.startswith(str(rec.get("sha256", ""))[:2] + "/"):
         return None

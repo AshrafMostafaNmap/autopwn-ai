@@ -217,8 +217,8 @@ class AutoPwnApp(App):
     @work(thread=True, group="team-connect", exit_on_error=False)
     def _connect_workspace(self) -> None:
         from ..client.remote import RemoteTransport
+        from ..core.settings import data_dir
         from ..service import EngineClient
-        from ..settings import data_dir
         try:
             self.transport = RemoteTransport(self.api, downloads=data_dir() / "labs" / self.api.lab["id"])
             self.transport.connect()
@@ -614,7 +614,7 @@ class AutoPwnApp(App):
 
     def action_copy(self, everything: bool = False) -> None:
         if everything:
-            from ..transcript import chat_text
+            from ..session.transcript import chat_text
             text = chat_text(self.client.chat_entries(), self.client.chat_meta())
             what = "whole chat"
         else:
@@ -627,7 +627,7 @@ class AutoPwnApp(App):
         self.main.notice(f"{what} copied to the clipboard ({len(text):,} characters)", "success")
 
     def copy_answer(self, number: int) -> None:
-        from ..transcript import build_turns
+        from ..session.transcript import build_turns
         turns = build_turns(self.client.chat_entries())
         if not 1 <= number <= len(turns) or not turns[number - 1].answer:
             self.main.notice(f"no answer #{number} — answers are numbered 1 to {len(turns)}", "error")
@@ -666,7 +666,7 @@ def _system_copy(text: str) -> None:
 
 
 def _default_factory(config_path: str | None = None) -> Callable:
-    from ..engine import EngineSession
+    from ..session.engine import EngineSession
 
     def factory(resume: str | None = None):
         return EngineSession.create(config_path=config_path, resume=resume)

@@ -126,8 +126,8 @@ def open_lab(api: ApiClient, console, *, lab_id: str | None, username: str | Non
 
 def run_goal(api: ApiClient, goal: str, console, *, hitl: bool = False, model: str | None = None,
              ask: Callable[[str], str] | None = None) -> int:
+    from ..core.settings import data_dir
     from ..service import EngineClient
-    from ..settings import data_dir
     ask = ask or _ask
     from .remote import RemoteTransport
     transport = RemoteTransport(api, downloads=data_dir() / "labs" / api.lab["id"])

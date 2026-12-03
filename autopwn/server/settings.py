@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 def _default_dir() -> Path:
-    from ..settings import data_dir
+    from ..core.settings import data_dir
     return data_dir() / "server"
 
 

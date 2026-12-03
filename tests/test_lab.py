@@ -39,7 +39,7 @@ def _extras():
     from autopwn.recon.runner import which
     if which("nuclei") and installer.template_count():
         adapters.append("nuclei")
-    from autopwn.settings import data_dir
+    from autopwn.core.settings import data_dir
     from autopwn.vulndb import CveMatcher, VulnDB
     real = Path(os.environ.get("AUTOPWN_VULNDB", data_dir() / "vulndb.sqlite"))
     if real.is_file() and not VulnDB(real).empty:

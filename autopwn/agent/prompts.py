@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from .. import playbooks
-from ..config import Config
+from ..core.config import Config
 from .planner import Phase, Planner
 
 IDENTITY = """\

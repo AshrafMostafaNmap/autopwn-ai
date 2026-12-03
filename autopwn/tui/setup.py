@@ -32,7 +32,7 @@ from textual.widgets.selection_list import Selection
 from ..llm.catalog import PROVIDERS, list_models
 from ..llm.keycheck import check_key
 from ..mcp.presets import PRESETS
-from ..onboarding import TERMS, TERMS_VERSION, Scan, scan
+from ..setup.onboarding import TERMS, TERMS_VERSION, Scan, scan
 from ..ui.banner import logo_mark
 from ..ui.theme import FAINT, GRAY, GREEN, ORANGE, RED, WHITE
 

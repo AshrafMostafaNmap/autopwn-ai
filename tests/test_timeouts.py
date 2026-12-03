@@ -10,7 +10,7 @@ import pytest
 
 import autopwn
 import autopwn.adapters.base as ab
-from autopwn.config import load_config
+from autopwn.core.config import load_config
 from autopwn.govern.rate import DEFAULT_TIMEOUTS, PROFILES, SCANNER_TIMEOUTS, RateGovernor, clean_timeouts
 from autopwn.llm.provider import ToolCall
 from autopwn.recon.runner import ALLOWED_BINARIES, CommandResult

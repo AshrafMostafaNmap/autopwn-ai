@@ -23,7 +23,7 @@ from pathlib import Path
 
 import httpx
 
-from ..settings import data_dir
+from ..core.settings import data_dir
 
 
 def bin_dir() -> Path:
@@ -173,13 +173,8 @@ def status() -> list[dict]:
 
 
 def system_hint(s: Scanner) -> str:
-    from ..system import install_hint
+    from ..setup.system import install_hint
     return install_hint(s.name)
-
-
-def missing_packages() -> list[str]:
-    """System-package tools (nmap, dig, openssl) that are not installed."""
-    return [s.name for s in SCANNERS.values() if not s.downloadable and not resolve(s.name)]
 
 
 class InstallError(RuntimeError):

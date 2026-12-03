@@ -7,7 +7,7 @@ from pathlib import Path
 from conftest import ScriptedLLM, call, say
 
 from autopwn.cli import main as cli_main
-from autopwn.transcript import ExportMeta, build_turns, render_html, render_markdown
+from autopwn.session.transcript import ExportMeta, build_turns, render_html, render_markdown
 
 
 def _two_turns(make_session):
@@ -126,7 +126,7 @@ def test_text_export_is_plain_and_default(make_session):
 
 
 def test_markdown_to_text_tables_code_links():
-    from autopwn.transcript import markdown_to_text
+    from autopwn.session.transcript import markdown_to_text
     out = markdown_to_text("| a | b |\n|---|---|\n| 1 | **2** |\n\n```\nx = `y`\n```\n[docs](https://d.io) 2*3*4")
     assert "a  b" in out and "1  2" in out and "|" not in out
     assert "    x = `y`" in out

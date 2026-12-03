@@ -185,7 +185,7 @@ def evaluate(model: Model, labelled: list[tuple[str, int]], threshold: float = 0
 def default_model() -> Model | None:
     """The model trained with `autopwnai intel train` (data/intel-model.json),
     else the one shipped with AutoPwn."""
-    from ..settings import data_dir
+    from ..core.settings import data_dir
     for p in (data_dir() / "intel-model.json", Path(__file__).with_name("domain_model.json")):
         if p.is_file():
             return Model.load(p)

@@ -72,15 +72,15 @@ class EngineClient:
 
     # ── commands with typed results ────────────────────────────────────
     def ready(self):
-        from ..engine import ReadyState
+        from ..session.engine import ReadyState
         return ReadyState(**self.call("ready"))
 
     def set_model(self, model_id: str, *, api_base: str | None = None):
-        from ..engine import ReadyState
+        from ..session.engine import ReadyState
         return ReadyState(**self.call("set_model", model_id=model_id, api_base=api_base))
 
     def connect_provider(self, provider_id: str, key: str | None = None, *, api_base: str | None = None):
-        from ..engine import ReadyState
+        from ..session.engine import ReadyState
         return ReadyState(**self.call("connect_provider", provider_id=provider_id, key=key, api_base=api_base))
 
     def chat(self, message: str):
@@ -92,7 +92,7 @@ class EngineClient:
         return [Finding.from_dict(d) for d in self.call("findings")]
 
     def chat_meta(self):
-        from ..transcript import ExportMeta
+        from ..session.transcript import ExportMeta
         return ExportMeta(**self.call("chat_meta"))
 
     def conversation(self) -> list:

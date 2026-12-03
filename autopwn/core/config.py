@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import os
 import tomllib
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -52,7 +52,7 @@ class LLMConfig:
         providers do — even when routed through a custom api_base gateway."""
         # The model id is the source of truth ("ollama/llama3.1" → ollama); the
         # `provider` field only matters for a bare id with no prefix.
-        from .llm.catalog import provider_requires_key
+        from ..llm.catalog import provider_requires_key
         prov = self.model.split("/", 1)[0] if "/" in self.model else self.provider
         return provider_requires_key(prov)
 
@@ -223,10 +223,3 @@ def apply_env_overrides(cfg: Config) -> None:
         cfg.logging.level = v
     if v := os.environ.get("AUTOPWN_DATABASE_URL"):
         cfg.database.url = v
-
-
-def with_overrides(cfg: Config, **llm_kwargs) -> Config:
-    """Return a copy of the config with LLM fields overridden (used by the CLI
-    when the user passes --model, etc. at run start)."""
-    llm = replace(cfg.llm, **{k: v for k, v in llm_kwargs.items() if v is not None})
-    return replace(cfg, llm=llm)

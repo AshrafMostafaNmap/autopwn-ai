@@ -19,14 +19,14 @@ import pytest
 from conftest import ScriptedLLM, call, say
 from cryptography.fernet import Fernet
 
-from autopwn.config import Config
-from autopwn.engine import EngineSession, _align_llm
+from autopwn.core.config import Config
+from autopwn.core.settings import CredentialStore, Settings
 from autopwn.eval.targets import PlantedTarget
 from autopwn.govern import AuditLog
 from autopwn.llm.catalog import PROVIDERS
 from autopwn.llm.provider import LLMProvider, Message, ToolSpec
 from autopwn.memory import TargetMemory
-from autopwn.settings import CredentialStore, Settings
+from autopwn.session.engine import EngineSession, _align_llm
 
 ENDPOINTS = {"azure": "https://example.openai.azure.com",
              "openai_compatible": "http://127.0.0.1:8000/v1"}

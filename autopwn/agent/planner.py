@@ -85,7 +85,3 @@ class Planner:
         self.phase = target
         self.history.append(target)
         return target
-
-    def status_line(self) -> str:
-        done = " → ".join(p.value for p in self.history)
-        return f"phase: {self.phase.value}  ·  methodology: {self.methodology.value}  ·  path: {done}"

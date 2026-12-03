@@ -8,7 +8,7 @@ from conftest import ScriptedLLM, call
 from autopwn.agent.loop import Agent
 from autopwn.agent.loopguard import STOP_AT, WARN_AT, LoopGuard, fingerprint
 from autopwn.agent.tools import ToolRegistry, ToolResult
-from autopwn.config import Config
+from autopwn.core.config import Config
 
 
 def test_verdicts_by_repeat_count():

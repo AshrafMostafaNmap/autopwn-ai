@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import socket
-from dataclasses import dataclass
 
 from .target_model import Service, Surface
 
@@ -21,12 +20,6 @@ _PORT_NAMES = {
     8080: "http-proxy", 8443: "https-alt", 9200: "elasticsearch",
     11211: "memcached", 27017: "mongodb",
 }
-
-
-@dataclass
-class _Open:
-    port: int
-    banner: str = ""
 
 
 def _grab_banner(sock: socket.socket) -> str:

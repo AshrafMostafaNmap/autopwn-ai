@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 import autopwn.llm.catalog as catalog
-from autopwn.config import LLMConfig
+from autopwn.core.config import LLMConfig
 from autopwn.llm.catalog import PROVIDERS, is_local_endpoint
 from autopwn.llm.provider import (
     LLMProvider,
@@ -84,7 +84,7 @@ def test_every_featured_model_is_tool_capable():
 
 
 def test_status_marks_local_runtimes_that_are_down(make_session, monkeypatch):
-    import autopwn.engine as engine
+    import autopwn.session.engine as engine
     engine._PROBE_CACHE.clear()
     monkeypatch.setattr(engine, "endpoint_reachable", lambda base, timeout=0.8: "11434" in base)
     rows = {r["id"]: r for r in make_session().provider_status()}

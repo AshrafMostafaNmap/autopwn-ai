@@ -8,12 +8,12 @@ from cryptography.fernet import Fernet
 from autopwn.agent.conversation import Conversation, digest
 from autopwn.core.findings import Finding, Severity, SeverityInfo, Status, Target
 from autopwn.detect.model import Candidate
-from autopwn.engine import EngineSession, list_sessions
 from autopwn.govern import AuditLog
 from autopwn.llm.provider import LLMError, Message, ToolCall
 from autopwn.llm.tokens import context_window, make_counter
 from autopwn.memory import MemoryCompactor, TargetMemory
 from autopwn.memory.brief import long_term_brief
+from autopwn.session.engine import EngineSession, list_sessions
 
 
 def _chars(n: int) -> str:
@@ -247,8 +247,8 @@ def test_session_resume_restores_everything(make_session, tmp_path):
     run_dir, messages = s.ctx.run_dir, len(s.agent.conversation.messages)
     s.close()
 
-    from autopwn.config import Config
-    from autopwn.settings import CredentialStore, Settings
+    from autopwn.core.config import Config
+    from autopwn.core.settings import CredentialStore, Settings
     cfg = Config(); cfg.run.root = str(tmp_path / "runs")
     r = EngineSession.create(config=cfg, settings=Settings.load(tmp_path / "settings.json"),
                              credentials=CredentialStore(tmp_path / "c2", key=Fernet.generate_key()),
@@ -300,7 +300,7 @@ def test_phase_change_compacts_only_large_histories():
     from autopwn.agent.loop import Agent
     from autopwn.agent.planner import Planner
     from autopwn.agent.tools import ToolRegistry
-    from autopwn.config import Config
+    from autopwn.core.config import Config
     cfg = Config(); cfg.logging.console = False
     planner = Planner()
     reg = ToolRegistry(); register_builtins(reg, planner)
@@ -314,7 +314,7 @@ def test_phase_change_compacts_only_large_histories():
 def test_window_is_refreshed_when_the_model_becomes_ready(make_session, monkeypatch):
     """Live catalogs (OpenRouter) are only known after a fetch; the budget must
     follow the real window, not the 32k default used before it is known."""
-    import autopwn.engine as engine
+    import autopwn.session.engine as engine
     sizes = {"before": 32_000, "after": 200_000}
     state = {"warm": False}
     monkeypatch.setattr(engine, "warm_live", lambda pid: state.update(warm=True))

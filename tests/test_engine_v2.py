@@ -2,12 +2,12 @@
 port, and every finding is also kept in the v2 database."""
 from __future__ import annotations
 
-from autopwn.config import Config, apply_env_overrides
+from autopwn.core.config import Config, apply_env_overrides
 from autopwn.core.findings import Status
+from autopwn.core.settings import data_dir
 from autopwn.detect.model import Candidate, VerifyResult
 from autopwn.detect.pipeline import FindingsPipeline
 from autopwn.llm.provider import ToolCall
-from autopwn.settings import data_dir
 
 
 def test_sessions_open_the_v2_database_in_the_data_folder(make_session):
@@ -48,7 +48,7 @@ def test_detector_tools_name_themselves(make_session, monkeypatch):
 
 
 def test_an_unreachable_database_does_not_stop_the_session(make_session, monkeypatch):
-    import autopwn.engine as eng
+    import autopwn.session.engine as eng
     monkeypatch.setattr(eng, "database_target", lambda cfg: "postgresql+nosuchdriver://x@127.0.0.1:1/db")
     s = make_session(targets=["app.lab"])
     assert s.repo is None and s.database is None

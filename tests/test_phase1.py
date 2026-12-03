@@ -14,7 +14,7 @@ from autopwn.agent.loop import Agent, Budget
 from autopwn.agent.modes import ApprovalDecision, ApprovalGate, Mode
 from autopwn.agent.planner import Methodology, Phase, Planner, methodology_for
 from autopwn.agent.tools import Tool, ToolError, ToolRegistry, ToolResult
-from autopwn.config import Config
+from autopwn.core.config import Config
 from autopwn.llm.provider import LLMResponse, ToolCall, Usage
 from autopwn.mcp import register_mcp_tools
 

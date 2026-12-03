@@ -128,7 +128,7 @@ class TargetMemory:
             db_path = Path(path)
         else:
             # same home as settings/runs, so AUTOPWN_HOME isolates everything
-            from ..settings import data_dir
+            from ..core.settings import data_dir
             db_path = data_dir() / "memory.db"
         db_path.parent.mkdir(parents=True, exist_ok=True)
         resolved = _resolve_key(db_path, key)

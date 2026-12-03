@@ -12,7 +12,7 @@ from pathlib import Path
 
 from rich.console import Console
 
-from ..config import Config
+from .config import Config
 from .logging import EventLogger, redact
 from .store import StateStore
 

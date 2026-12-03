@@ -16,12 +16,12 @@ os.environ.setdefault("AUTOPWN_HOME", tempfile.mkdtemp(prefix="autopwn-preview-"
 
 from cryptography.fernet import Fernet  # noqa: E402
 
-from autopwn.config import Config  # noqa: E402
+from autopwn.core.config import Config  # noqa: E402
 from autopwn.core.findings import Status  # noqa: E402
+from autopwn.core.settings import CredentialStore, Settings, config_dir  # noqa: E402
 from autopwn.detect.model import Candidate  # noqa: E402
-from autopwn.engine import EngineSession  # noqa: E402
 from autopwn.llm.provider import LLMResponse, ToolCall, Usage  # noqa: E402
-from autopwn.settings import CredentialStore, Settings, config_dir  # noqa: E402
+from autopwn.session.engine import EngineSession  # noqa: E402
 from autopwn.tui.app import AutoPwnApp  # noqa: E402
 
 OUT = ROOT / "docs" / "preview"

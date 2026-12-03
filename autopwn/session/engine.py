@@ -18,41 +18,41 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from .agent import Agent, ApprovalDecision, ApprovalGate, Budget, Mode, Planner, ToolRegistry
-from .agent.builtins import register_builtins
-from .agent.conversation import Conversation
-from .agent.envelope import OutputStore, register_output_tools
-from .agent.loop import AgentResult
-from .agent.planner import Phase, methodology_for
-from .agent.tools import Tool
-from .agent.toolsets import apply_toolsets, register_toolset_tools
-from .browser.engine import BrowserEngine
-from .browser.tools import register_browser_tools
-from .browser.workflow import register_workflows
-from .config import Config, apply_env_overrides, load_config
-from .core.context import RunContext
-from .core.findings import Finding, Status
-from .db import Database, Store
-from .detect import CoverageTracker, FindingsPipeline, SafeVerifier, register_detection_tools
-from .govern import Acknowledgement, AuditLog, Redactor, Vault
-from .govern.rate import RateGovernor, clean_timeouts, profile_named
-from .govern.scope import ScopeGuard, invalid_entries
-from .intel.tools import register_intel_tools
-from .llm.catalog import PROVIDERS, endpoint_reachable, is_local_endpoint, model_info, provider_of, warm_live
-from .llm.failover import FailoverProvider
-from .llm.provider import LLMError, LLMProvider, ToolCall, _has_credentials
-from .llm.provider import Message as LLMMessage
-from .llm.tokens import context_window, make_counter
-from .mcp import PRESETS, MCPManager, MCPServerConfig
-from .memory import KnowledgeBase, MemoryCompactor, TargetMemory, register_memory_tools
-from .memory.brief import long_term_brief
-from .pipeline.evidence import EvidenceStore
-from .pipeline.tools import register_pipeline_tools
-from .recon import TargetModel, register_recon_tools
-from .recon.scanners import register_scanner_tools
-from .report import ReportBuilder, ReportMeta, register_report_tools
-from .report.builder import evidence_for
-from .settings import CredentialStore, Settings, data_dir, mask
+from ..agent import Agent, ApprovalDecision, ApprovalGate, Budget, Mode, Planner, ToolRegistry
+from ..agent.builtins import register_builtins
+from ..agent.conversation import Conversation
+from ..agent.envelope import OutputStore, register_output_tools
+from ..agent.loop import AgentResult
+from ..agent.planner import Phase, methodology_for
+from ..agent.tools import Tool
+from ..agent.toolsets import apply_toolsets, register_toolset_tools
+from ..browser.engine import BrowserEngine
+from ..browser.tools import register_browser_tools
+from ..browser.workflow import register_workflows
+from ..core.config import Config, apply_env_overrides, load_config
+from ..core.context import RunContext
+from ..core.findings import Finding, Status
+from ..core.settings import CredentialStore, Settings, data_dir, mask
+from ..db import Database, Store
+from ..detect import CoverageTracker, FindingsPipeline, SafeVerifier, register_detection_tools
+from ..govern import Acknowledgement, AuditLog, Redactor, Vault
+from ..govern.rate import RateGovernor, clean_timeouts, profile_named
+from ..govern.scope import ScopeGuard, invalid_entries
+from ..intel.tools import register_intel_tools
+from ..llm.catalog import PROVIDERS, endpoint_reachable, is_local_endpoint, model_info, provider_of, warm_live
+from ..llm.failover import FailoverProvider
+from ..llm.provider import LLMError, LLMProvider, ToolCall, _has_credentials
+from ..llm.provider import Message as LLMMessage
+from ..llm.tokens import context_window, make_counter
+from ..mcp import PRESETS, MCPManager, MCPServerConfig
+from ..memory import KnowledgeBase, MemoryCompactor, TargetMemory, register_memory_tools
+from ..memory.brief import long_term_brief
+from ..pipeline.evidence import EvidenceStore
+from ..pipeline.tools import register_pipeline_tools
+from ..recon import TargetModel, register_recon_tools
+from ..recon.scanners import register_scanner_tools
+from ..report import ReportBuilder, ReportMeta, register_report_tools
+from ..report.builder import evidence_for
 from .transcript import TRANSCRIPT_FILE, ExportMeta, Transcript, entries_from_messages, read_entries
 from .transcript import export as export_transcript
 
@@ -582,7 +582,7 @@ class EngineSession:
         verified = self.pipeline.reportable()
         if not verified:
             return {"_error": "no verified findings yet — nothing to report"}
-        from .report.narrative import load as load_narrative
+        from ..report.narrative import load as load_narrative
         n = load_narrative(self.ctx.run_dir)
         meta = ReportMeta(run_id=self.ctx.run_id, goal=self.title or self.ctx.goal,
                           narrative=n.get("text", ""), narrative_by=n.get("by", ""),
@@ -854,7 +854,7 @@ def database_target(cfg: Config) -> str | Path:
 def _open_intel(ctx: RunContext):
     """Threat-intel feeds for passive matching; None until `autopwnai intel update`."""
     try:
-        from .intel import open_matcher
+        from ..intel import open_matcher
         return open_matcher()
     except Exception as e:                          # a damaged intel DB must not stop the session
         ctx.logger.warning("intel.unavailable", error=str(e))

@@ -8,7 +8,7 @@ import os
 import shutil
 from dataclasses import dataclass, field
 
-from .llm.catalog import PROVIDERS, endpoint_reachable, is_local_endpoint
+from ..llm.catalog import PROVIDERS, endpoint_reachable, is_local_endpoint
 
 TERMS_VERSION = "1"
 
@@ -50,11 +50,6 @@ class Scan:
         return [p.id for p in self.providers if p.found]
 
 
-def package_manager() -> str:
-    from .system import detect_manager
-    return detect_manager()
-
-
 def _provider_found(info, stored: set[str], api_bases: dict[str, str]) -> str:
     if info.id in stored:
         return "key saved"
@@ -81,7 +76,7 @@ def scan(stored: set[str] | None = None, api_bases: dict[str, str] | None = None
             info.id, info.label, _provider_found(info, stored, api_bases),
             needs_key=info.requires_key, needs_endpoint=info.needs_api_base,
             note=info.note))
-    from .recon import installer
+    from ..recon import installer
     for row in installer.status():
         hint = "" if row["installed"] else (f"autopwnai tools install {row['name']}" if row["downloadable"]
                                             else row["system_hint"])

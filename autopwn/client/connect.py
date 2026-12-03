@@ -84,7 +84,7 @@ def discover(timeout: float = 2.0) -> list[ServerChoice]:
 class KnownServers:
     def __init__(self, path: Path | None = None):
         if path is None:
-            from ..settings import config_dir
+            from ..core.settings import config_dir
             path = config_dir() / "known_servers.json"
         self.path = path
 

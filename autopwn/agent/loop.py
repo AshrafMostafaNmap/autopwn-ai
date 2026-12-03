@@ -10,7 +10,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from ..config import Config
+from ..core.config import Config
 from ..core.context import RunContext
 from ..llm.provider import LLMError, LLMProvider, Usage
 from .conversation import Conversation

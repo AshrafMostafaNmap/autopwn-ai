@@ -82,7 +82,7 @@ def test_all_cooling_still_tries_everything():
 
 
 def test_provider_errors_carry_their_kind(monkeypatch):
-    from autopwn.config import LLMConfig
+    from autopwn.core.config import LLMConfig
 
     class RateLimitError(Exception):
         pass
@@ -122,7 +122,7 @@ def test_fallback_uses_its_own_provider_settings(make_session):
 
 
 def test_set_fallbacks_validates_and_persists(make_session, monkeypatch):
-    import autopwn.engine as eng
+    import autopwn.session.engine as eng
     s = make_session()
     monkeypatch.setattr(eng, "model_info", lambda m: {"supports_function_calling": m != "x/no-tools"})
     with pytest.raises(ValueError, match="cannot call tools"):
@@ -138,7 +138,7 @@ def test_set_fallbacks_validates_and_persists(make_session, monkeypatch):
 
 
 def test_unknown_models_warn_but_are_allowed(make_session, monkeypatch):
-    import autopwn.engine as eng
+    import autopwn.session.engine as eng
     s = make_session()
     monkeypatch.setattr(eng, "model_info", lambda m: None)
     assert "unverified" in s.set_fallbacks(["local/new-model"])[0]

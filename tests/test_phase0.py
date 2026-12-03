@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from autopwn.config import Config, ConfigError, LLMConfig, load_config
+from autopwn.core.config import Config, ConfigError, LLMConfig, load_config
 from autopwn.core.context import RunContext, new_run_id
 from autopwn.core.findings import Finding, Severity, SeverityInfo, Status, Target
 from autopwn.core.logging import redact
@@ -119,7 +119,7 @@ def test_run_id_shape():
 
 
 def test_run_context_creates_layout(tmp_path):
-    cfg = Config(profiles={"safe": __import__("autopwn.config", fromlist=["ProfileConfig"]).ProfileConfig()})
+    cfg = Config(profiles={"safe": __import__("autopwn.core.config", fromlist=["ProfileConfig"]).ProfileConfig()})
     cfg.run.root = str(tmp_path / "runs")
     cfg.logging.console = False
     ctx = RunContext.create(cfg, goal="scan", targets=["t1"])

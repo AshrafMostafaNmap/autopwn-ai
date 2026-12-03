@@ -12,7 +12,7 @@ import pytest
 import autopwn.adapters.base as ab
 import autopwn.recon.network as net
 import autopwn.recon.scanners as sc
-from autopwn.config import Config, ProfileConfig
+from autopwn.core.config import Config, ProfileConfig
 from autopwn.detect.model import Candidate
 from autopwn.detect.verify import SafeVerifier
 from autopwn.govern.rate import PROFILES, RateGovernor, governed_client, profile_named, retry_after_seconds

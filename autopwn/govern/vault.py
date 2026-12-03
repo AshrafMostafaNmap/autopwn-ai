@@ -123,9 +123,6 @@ class Vault:
             return [self.inject_args(v) for v in args]
         return args
 
-    def placeholders(self) -> list[str]:
-        return [_make_placeholder(tid) for tid in self._entries]
-
     def manifest(self) -> list[dict]:
         """Non-secret metadata about stored secrets (for the run record)."""
         return [{"placeholder": _make_placeholder(e.token_id), "kind": e.kind, "hint": e.hint}

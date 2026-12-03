@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from autopwn.agent.tools import ToolRegistry
-from autopwn.config import IntelConfig, load_config
+from autopwn.core.config import IntelConfig, load_config
 from autopwn.intel.external import ExternalPolicy, lookup, refusal
 from autopwn.intel.tools import register_intel_tools
 

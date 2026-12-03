@@ -51,7 +51,7 @@ class CveMatcher:
     @property
     def db(self) -> VulnDB:
         if self._db is None:
-            from ..settings import data_dir
+            from ..core.settings import data_dir
             self._db = VulnDB(self._path or data_dir() / "vulndb.sqlite")
         return self._db
 

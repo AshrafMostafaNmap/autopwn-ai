@@ -90,9 +90,6 @@ class Conversation:
     def history_tokens(self) -> int:
         return sum(self.counter(m) for m in self.messages)
 
-    def token_estimate(self) -> int:
-        return self.system_tokens() + self.history_tokens()
-
     @property
     def budget(self) -> int:
         room = int((self.window - self.reserve - self.system_tokens()) * 0.85)

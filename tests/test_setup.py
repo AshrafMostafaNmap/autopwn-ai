@@ -6,9 +6,9 @@ from conftest import ScriptedLLM
 from textual.widgets import Checkbox, Input, OptionList, SelectionList
 
 import autopwn.tui.setup as setup_mod
+from autopwn.core.settings import Settings
 from autopwn.llm.keycheck import check_key
-from autopwn.onboarding import ProviderScan, Scan, ToolScan, scan
-from autopwn.settings import Settings
+from autopwn.setup.onboarding import ProviderScan, Scan, ToolScan, scan
 from autopwn.tui.app import AutoPwnApp
 from autopwn.tui.main import MainScreen
 from autopwn.tui.setup import SetupScreen

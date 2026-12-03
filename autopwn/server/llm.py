@@ -109,7 +109,7 @@ class LlmGateway:
             self.config.save(self.path)
 
     def _provider(self, model: str):
-        from ..config import LLMConfig
+        from ..core.config import LLMConfig
         from ..llm.provider import LLMProvider
         spec = self.config.models[model]
         env = spec.get("api_key_env") or ""

@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import pytest
 
-from autopwn import system
 from autopwn.cli import main as cli_main
 from autopwn.recon import installer
-from autopwn.system import SystemInfo, detect_manager, install_command
+from autopwn.setup import system
+from autopwn.setup.system import SystemInfo, detect_manager, install_command
 
 
 def test_os_release_parsing(tmp_path):

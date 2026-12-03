@@ -1,5 +1,6 @@
 """The `autopwnai` terminal app, driven like an operator would drive it, on top of
 a real EngineSession with a scripted LLM."""
+
 from __future__ import annotations
 
 import json
@@ -9,10 +10,10 @@ from conftest import ScriptedLLM, call, say
 from textual.widgets import Checkbox, Input, OptionList, Select
 
 from autopwn.core.findings import Status
+from autopwn.core.settings import Settings
 from autopwn.detect.model import Candidate
 from autopwn.govern import AuditLog
 from autopwn.llm.provider import LLMError, MissingAPIKey
-from autopwn.settings import Settings
 from autopwn.tui import commands
 from autopwn.tui.app import AutoPwnApp, LeaderDialog
 from autopwn.tui.dialogs import (
@@ -54,8 +55,10 @@ async def send(pilot, app, text: str) -> None:
 
 
 async def opened(pilot, app, cls) -> object:
-    assert await wait_for(pilot, lambda: isinstance(app.screen, cls) and app.screen.is_mounted
-                          and bool(app.screen.query(".dialog, .leader")))
+    assert await wait_for(
+        pilot,
+        lambda: isinstance(app.screen, cls) and app.screen.is_mounted and bool(app.screen.query(".dialog, .leader")),
+    )
     await pilot.pause(0.05)
     return app.screen
 
@@ -67,6 +70,7 @@ def roles(app) -> list[str]:
 def plain(widget) -> str:
     """Text of a Static, whatever renderable it holds."""
     from rich.console import Console
+
     content = widget.content
     if isinstance(content, str):
         return content
@@ -88,6 +92,7 @@ def app_with(make_session):
     def build(llm=None, **kw):
         llm = llm or ScriptedLLM()
         return AutoPwnApp(session_factory=lambda resume=None: make_session(llm, resume=resume, **kw))
+
     return build
 
 
@@ -111,6 +116,7 @@ async def test_unready_provider_opens_the_provider_picker(app_with):
 async def test_fatal_screen_when_the_session_cannot_start():
     def broken():
         raise RuntimeError("cannot read config")
+
     app = AutoPwnApp(session_factory=broken)
     async with app.run_test(size=SIZE) as pilot:
         await pilot.pause(0.2)
@@ -118,8 +124,12 @@ async def test_fatal_screen_when_the_session_cannot_start():
 
 
 async def test_turn_shows_narration_tools_and_answer(app_with):
-    llm = ScriptedLLM([call("recall_target", content="checking memory first", host="app.lab"),
-                       say("**first assessment** of `app.lab`")])
+    llm = ScriptedLLM(
+        [
+            call("recall_target", content="checking memory first", host="app.lab"),
+            say("**first assessment** of `app.lab`"),
+        ]
+    )
     app = app_with(llm, targets=["app.lab"])
     async with app.run_test(size=SIZE) as pilot:
         await ready(pilot, app)
@@ -134,7 +144,7 @@ async def test_turn_shows_narration_tools_and_answer(app_with):
 
 
 async def test_failed_tool_is_marked(app_with):
-    app = app_with(ScriptedLLM([call("web_recon"), say("done")]))           # missing url → fails
+    app = app_with(ScriptedLLM([call("web_recon"), say("done")]))  # missing url → fails
     async with app.run_test(size=SIZE) as pilot:
         await ready(pilot, app)
         await send(pilot, app, "recon")
@@ -188,12 +198,23 @@ async def test_verified_finding_is_announced(app_with):
         assert "◆ 1" in plain(app.main.query_one("#status"))
 
 
-@pytest.mark.parametrize("cmd,cls", [
-    ("/tools", ToolsDialog), ("/context", ContextDialog), ("/scope", ScopeDialog),
-    ("/findings", FindingsDialog), ("/report", ReportDialog), ("/memory", MemoryDialog),
-    ("/mcp", MCPDialog), ("/help", HelpDialog), ("/model", PickerDialog), ("/provider", PickerDialog),
-    ("/sessions", PickerDialog), ("/connect", PickerDialog),
-])
+@pytest.mark.parametrize(
+    "cmd,cls",
+    [
+        ("/tools", ToolsDialog),
+        ("/context", ContextDialog),
+        ("/scope", ScopeDialog),
+        ("/findings", FindingsDialog),
+        ("/report", ReportDialog),
+        ("/memory", MemoryDialog),
+        ("/mcp", MCPDialog),
+        ("/help", HelpDialog),
+        ("/model", PickerDialog),
+        ("/provider", PickerDialog),
+        ("/sessions", PickerDialog),
+        ("/connect", PickerDialog),
+    ],
+)
 async def test_commands_open_their_dialogs(app_with, cmd, cls):
     app = app_with()
     async with app.run_test(size=SIZE) as pilot:
@@ -224,7 +245,7 @@ async def test_slash_completion(app_with):
         assert app.main.prompt.value == "/sessions" and not complete.display
         app.main.prompt.value = "/mo"
         await pilot.pause(0.1)
-        await pilot.press("enter")                       # enter on a suggestion runs it (like OpenCode)
+        await pilot.press("enter")  # enter on a suggestion runs it (like OpenCode)
         picker = await opened(pilot, app, PickerDialog)
         assert picker.TITLE == "Models" and app.main.prompt.value == ""
 
@@ -425,8 +446,11 @@ async def test_mcp_presets_list(app_with):
 
 
 def _verified(session):
-    f = session.pipeline.add(Candidate("sqli", host="app.lab", url="http://app.lab/item?id=1",
-                                       param="id", note="boolean differential confirmed"))
+    f = session.pipeline.add(
+        Candidate(
+            "sqli", host="app.lab", url="http://app.lab/item?id=1", param="id", note="boolean differential confirmed"
+        )
+    )
     f.status = Status.VERIFIED
     return f
 
@@ -464,8 +488,7 @@ async def test_memory_dialog(app_with):
         await send(pilot, app, "/memory")
         d = await opened(pilot, app, MemoryDialog)
         detail = d.query_one("#dl-detail")
-        assert await wait_for(pilot, lambda: "nginx" in plain(detail)
-                              and "mapped the login form" in plain(detail))
+        assert await wait_for(pilot, lambda: "nginx" in plain(detail) and "mapped the login form" in plain(detail))
 
 
 async def test_context_dialog_and_compact(app_with):
@@ -542,12 +565,11 @@ async def test_quit_saves(app_with):
         await turn_done(pilot, app)
         session = app.session
         await pilot.press("ctrl+c")
-        assert not session._closed                       # first press only arms quit
+        assert not session._closed  # first press only arms quit
         await pilot.press("ctrl+c")
     assert session._closed
     assert AuditLog.verify(session.ctx.run_dir / "audit.jsonl")
-    actions = [json.loads(line)["action"] for line in
-               (session.ctx.run_dir / "audit.jsonl").read_text().splitlines()]
+    actions = [json.loads(line)["action"] for line in (session.ctx.run_dir / "audit.jsonl").read_text().splitlines()]
     assert actions[0] == "authorization" and actions[-1] == "session.finish"
     assert (session.ctx.run_dir / "session.json").is_file()
 
@@ -568,6 +590,7 @@ async def test_answers_are_selectable_text(app_with):
     from textual.selection import Selection
 
     from autopwn.tui.messages import AssistantMessage
+
     app = app_with(ScriptedLLM([say("## Title\n\n- one **bold** point")]))
     async with app.run_test(size=SIZE) as pilot:
         await ready(pilot, app)
@@ -640,6 +663,7 @@ async def test_command_menu_runs_variants(app_with):
 
 async def test_answer_footer_shows_its_copy_command(app_with):
     from autopwn.tui.messages import AssistantMessage
+
     app = app_with(ScriptedLLM([say("a"), say("b")]))
     async with app.run_test(size=SIZE) as pilot:
         await ready(pilot, app)

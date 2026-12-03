@@ -19,16 +19,16 @@ from cryptography.fernet import Fernet
 
 from autopwn.agent import Agent, ApprovalDecision, ApprovalGate, Budget, Mode, ToolRegistry
 from autopwn.agent.tools import ToolResult
-from autopwn.config import Config, LLMConfig, load_config
+from autopwn.core.config import Config, LLMConfig, load_config
 from autopwn.core.findings import Status
 from autopwn.core.logging import EventLogger
+from autopwn.core.settings import CredentialStore, Settings, mask
 from autopwn.core.store import StateStore
 from autopwn.detect.model import Candidate
 from autopwn.govern import AuditLog, Redactor, Vault
 from autopwn.llm import catalog
 from autopwn.llm.provider import LLMError, LLMProvider, MissingAPIKey
 from autopwn.memory import TargetMemory
-from autopwn.settings import CredentialStore, Settings, mask
 
 
 def test_settings_roundtrip_and_mcp_entries(tmp_path):
@@ -130,7 +130,7 @@ def test_config_parses_mcp_servers(tmp_path):
 
 
 def test_config_rejects_incomplete_mcp_server(tmp_path):
-    from autopwn.config import ConfigError
+    from autopwn.core.config import ConfigError
     (tmp_path / "config.toml").write_text('[[mcp.servers]]\nname = "fs"\n')
     with pytest.raises(ConfigError):
         load_config(tmp_path / "config.toml")
@@ -463,7 +463,7 @@ def test_entry_point_is_installed():
 def test_every_default_path_respects_autopwn_home(isolated_home):
     """Settings, keys, runs and memory all live under AUTOPWN_HOME — nothing may
     default to a hard-coded location in the real home directory."""
-    from autopwn.settings import config_dir, data_dir
+    from autopwn.core.settings import config_dir, data_dir
     m = TargetMemory.open()
     try:
         assert m._conn.execute("PRAGMA database_list").fetchone()[2].startswith(str(isolated_home))

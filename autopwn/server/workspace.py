@@ -128,9 +128,9 @@ class Workspace:
     def _factory(self, resume: str | None = None):
         from cryptography.fernet import Fernet
 
-        from ..config import Config
-        from ..engine import EngineSession
-        from ..settings import CredentialStore, Settings
+        from ..core.config import Config
+        from ..core.settings import CredentialStore, Settings
+        from ..session.engine import EngineSession
         from .permissions import student_scope
         lab = self.ctx.labs.require(self.lab_id)
         member = self.ctx.labs.member(self.lab_id, self.user_id)

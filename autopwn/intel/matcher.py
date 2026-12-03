@@ -138,7 +138,7 @@ def open_matcher(path=None, *, lab: str = "") -> Matcher | None:
     yet (`autopwnai intel update`)."""
     from pathlib import Path
 
-    from ..settings import data_dir
+    from ..core.settings import data_dir
     p = Path(path) if path else data_dir() / "intel.sqlite"
     if not p.is_file():
         return None

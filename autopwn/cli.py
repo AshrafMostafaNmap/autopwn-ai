@@ -30,8 +30,8 @@ def cmd_setup(args: argparse.Namespace) -> int:
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
-    from .config import ConfigError
-    from .engine import EngineSession
+    from .core.config import ConfigError
+    from .session.engine import EngineSession
     try:
         session = EngineSession.create(config_path=args.config, goal="doctor", ephemeral=True)
     except ConfigError as e:
@@ -62,8 +62,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def _print_scanners() -> None:
-    from .onboarding import scan
-    from .system import detect
+    from .setup.onboarding import scan
+    from .setup.system import detect
     console.print(f"[bold]system[/]     {detect().summary()}")
     console.print("[bold]scanners[/]")
     for t in scan().tools:
@@ -81,9 +81,9 @@ def _bad_scope(entries: list[str]) -> str:
 def cmd_mcp_serve(args: argparse.Namespace) -> int:
     import anyio
 
-    from .config import ConfigError, load_config
-    from .engine import EngineSession
+    from .core.config import ConfigError, load_config
     from .mcp.server import serve_stdio
+    from .session.engine import EngineSession
 
     try:
         cfg = load_config(args.config)
@@ -115,7 +115,7 @@ def cmd_mcp_serve(args: argparse.Namespace) -> int:
 
 def cmd_data(args: argparse.Namespace) -> int:
     """`autopwnai data`: the offline vulnerability data (NVD, CISA KEV, EPSS)."""
-    from .settings import data_dir
+    from .core.settings import data_dir
     from .vulndb import VulnDB
     from .vulndb.feeds import update
 
@@ -190,9 +190,9 @@ def cmd_forget_server(args: argparse.Namespace) -> int:
 
 def cmd_intel(args: argparse.Namespace) -> int:
     """`autopwnai intel`: threat-intelligence feeds and lookups."""
+    from .core.settings import data_dir
     from .intel import IntelStore, Matcher
     from .intel.feeds import update
-    from .settings import data_dir
 
     store = IntelStore(args.db or data_dir() / "intel.sqlite")
     try:
@@ -268,9 +268,9 @@ def _intel_train(args: argparse.Namespace) -> int:
     import random
     from pathlib import Path
 
+    from .core.settings import data_dir
     from .intel.classifier import evaluate, host_of, pick_threshold, train
     from .intel.feeds import parse_tranco
-    from .settings import data_dir
 
     def read(path: str, top: int) -> list[str]:
         raw = Path(path).read_bytes()
@@ -309,8 +309,8 @@ def cmd_evidence(args: argparse.Namespace) -> int:
     """`autopwnai evidence verify`: recompute every evidence file's SHA-256."""
     from pathlib import Path
 
+    from .core.settings import data_dir
     from .pipeline.evidence import EvidenceStore
-    from .settings import data_dir
 
     root = Path(args.dir) if args.dir else data_dir() / "evidence"
     n, bad = EvidenceStore(root).verify_all()
@@ -324,9 +324,9 @@ def cmd_evidence(args: argparse.Namespace) -> int:
 
 
 def cmd_tools(args: argparse.Namespace) -> int:
-    from . import system
     from .recon import installer
     from .recon.runner import which
+    from .setup import system
 
     info = system.detect()
     if args.action in ("install", "update"):
@@ -375,7 +375,7 @@ def cmd_tools(args: argparse.Namespace) -> int:
 def _install_system_packages(packages: list[str], info, args) -> int:
     """nmap / dig / openssl come from the OS. Installs them when allowed: --yes,
     or an interactive confirmation; sudo asks for the password itself."""
-    from . import system
+    from .setup import system
     if not packages:
         return 0
     cmd = system.install_command(packages, info)
@@ -409,7 +409,7 @@ def _install_system_packages(packages: list[str], info, args) -> int:
 
 
 def cmd_providers(args: argparse.Namespace) -> int:
-    from .engine import EngineSession
+    from .session.engine import EngineSession
     session = EngineSession.create(goal="providers", ephemeral=True)
     try:
         t = Table(title="providers", header_style="bold")
@@ -428,8 +428,8 @@ def cmd_providers(args: argparse.Namespace) -> int:
 def cmd_connect(args: argparse.Namespace) -> int:
     import getpass
 
+    from .core.settings import CredentialStore, Settings
     from .llm.catalog import PROVIDERS
-    from .settings import CredentialStore, Settings
     info = PROVIDERS.get(args.provider)
     if info is None:
         console.print(f"[red]unknown provider[/] '{args.provider}'. Known: {', '.join(PROVIDERS)}")
@@ -507,8 +507,8 @@ def cmd_login(args: argparse.Namespace) -> int:
 def cmd_run(args: argparse.Namespace) -> int:
     if args.lab:
         return _cmd_run_lab(args)
-    from .config import ConfigError, load_config
-    from .engine import EngineSession
+    from .core.config import ConfigError, load_config
+    from .session.engine import EngineSession
 
     try:
         cfg = load_config(args.config)
@@ -622,8 +622,8 @@ def cmd_eval(args: argparse.Namespace) -> int:
 def cmd_export(args: argparse.Namespace) -> int:
     from pathlib import Path
 
-    from .config import ConfigError, load_config
-    from .engine import export_session, list_sessions, runs_root
+    from .core.config import ConfigError, load_config
+    from .session.engine import export_session, list_sessions, runs_root
 
     try:
         cfg = load_config(args.config)
