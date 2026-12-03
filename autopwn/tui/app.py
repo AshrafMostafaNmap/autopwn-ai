@@ -109,8 +109,12 @@ class AutoPwnApp(App):
     def __init__(self, session_factory: Callable | None = None, *, setup: bool = False, **kw) -> None:
         super().__init__(**kw)
         self._force_setup = setup
-        self._factory = session_factory or _default_factory()
-        self.session = None
+        from ..service import EngineClient, EngineService, LocalTransport
+        # solo mode: the engine runs behind its service boundary, embedded in this process;
+        # the TUI talks to it only through the client (JSON commands and events)
+        self.service = EngineService(session_factory or _default_factory())
+        self.client: EngineClient | None = None
+        self._client = EngineClient(LocalTransport(self.service))
         self.main: MainScreen | None = None
         self.provider_ok = False
         self.role = ROLES[0]
@@ -120,15 +124,16 @@ class AutoPwnApp(App):
     def on_mount(self) -> None:
         self.console.push_theme(MARKDOWN_THEME)
         try:
-            self.session = self._factory()
+            self._client.start()
         except Exception as e:
             self.push_screen(FatalScreen(f"{type(e).__name__}: {e}"))
             return
-        self._wire()
+        self.client = self._client
+        self.client.subscribe(lambda rec: self.post_message(EngineEvent(rec)))
         self.main = MainScreen()
         self.push_screen(self.main)
-        if self._force_setup or not self.session.settings.setup_done:
-            self.action_setup(first_run=not self.session.settings.setup_done)
+        if self._force_setup or not self.client.settings.setup_done:
+            self.action_setup(first_run=not self.client.settings.setup_done)
         else:
             self._startup()
 
@@ -147,7 +152,7 @@ class AutoPwnApp(App):
                 self._force_setup = False
                 self._startup(after_setup=True)
             else:
-                self.provider_ok = self.session.ready().ok
+                self.provider_ok = self.client.ready().ok
                 self.main.refresh_status()
         self.push_screen(SetupScreen(rerun=not first_run), done)
 
@@ -169,14 +174,16 @@ class AutoPwnApp(App):
             say("nuclei templates ready" if ok else "nuclei templates could not be downloaded — "
                 "run: autopwnai tools update nuclei", "success" if ok else "warning")
 
-    def _wire(self) -> None:
-        self.session.subscribe(lambda rec: self.post_message(EngineEvent(rec)))
-        self.session.set_approver(self._approve_from_thread)
+    @property
+    def session(self):
+        """The embedded engine session, for tests and debugging only: the TUI
+        itself goes through `self.client` (a test checks this)."""
+        return self.service.session
 
     @work(thread=True, group="startup", exit_on_error=False)
     def _startup(self, after_setup: bool = False) -> None:
-        state = self.session.ready()
-        mcp = self.session.connect_enabled_mcp() if self.session.mcp_configs() else {}
+        state = self.client.ready()
+        mcp = self.client.connect_enabled_mcp() if self.client.mcp_configs() else {}
         self.call_from_thread(self._startup_done, state, mcp, after_setup)
 
     def _startup_done(self, state, mcp: dict, after_setup: bool = False) -> None:
@@ -184,8 +191,8 @@ class AutoPwnApp(App):
         m = self.main
         if m is None:
             return
-        if self.session.auto_selected:
-            m.notice(f"using {self.session.auto_selected} — the default model's provider isn't connected")
+        if self.client.auto_selected:
+            m.notice(f"using {self.client.auto_selected} — the default model's provider isn't connected")
         if not state.ok:
             m.notice(state.message, "error")
             if not after_setup:
@@ -197,6 +204,14 @@ class AutoPwnApp(App):
         m.refresh_status()
 
     def on_engine_event(self, message: EngineEvent) -> None:
+        kind = message.record.get("kind")
+        if kind == "approval.request":
+            self._ask_approval(message.record)
+            return
+        if kind == "approval.withdrawn":
+            if isinstance(self.screen, ApprovalDialog) and self.screen.approval_id == message.record.get("id"):
+                self.screen.dismiss(False)
+            return
         if self.main is not None and self.main.is_mounted:
             self.main.on_engine(message.record)
 
@@ -204,25 +219,19 @@ class AutoPwnApp(App):
         if self.main is not None and self.main.is_mounted:
             self.main.refresh_status()
 
-    def _approve_from_thread(self, call, tool) -> bool:
+    def _ask_approval(self, rec: dict) -> None:
+        """The engine asks (approval.request); the answer goes back as a command."""
+        aid = rec.get("id", "")
         if self.role == "Viewer" or self._exiting:
-            return False
-        decided, box = threading.Event(), {"ok": False}
+            self.client.answer_approval(aid, False)
+            return
 
-        def show() -> None:
-            def done(result) -> None:
-                box["ok"] = bool(result)
-                decided.set()
-            self.push_screen(ApprovalDialog(tool.name, tool.source, dict(call.arguments or {})), done)
-
-        try:
-            self.call_from_thread(show)
-        except RuntimeError:
-            return False
-        while not decided.wait(0.2):
-            if self._exiting or self.session.agent.cancelled:
-                return False
-        return box["ok"]
+        def done(result) -> None:
+            if self.client is not None and not self._exiting:
+                self.client.answer_approval(aid, bool(result))
+        dialog = ApprovalDialog(rec.get("tool", "tool"), rec.get("source", ""), dict(rec.get("arguments") or {}))
+        dialog.approval_id = aid
+        self.push_screen(dialog, done)
 
     def run_command(self, cmd: commands.Command, arg: str = "") -> None:
         if cmd.name == "model" and arg:
@@ -260,8 +269,8 @@ class AutoPwnApp(App):
         def chosen(model_id):
             if model_id:
                 self.apply_model(model_id)
-        first = provider or self.session.provider_id
-        self.push_screen(PickerDialog("Models", loader=lambda: model_items(self.session, first=first),
+        first = provider or self.client.provider_id
+        self.push_screen(PickerDialog("Models", loader=lambda: model_items(self.client, first=first),
                                       placeholder="search models — e.g. free, sonnet, gpt",
                                       empty="no connected provider has models — /provider",
                                       allow_custom=True), chosen)
@@ -272,7 +281,7 @@ class AutoPwnApp(App):
 
     @work(thread=True, group="model", exit_on_error=False)
     def _set_model(self, model_id: str) -> None:
-        state = self.session.set_model(model_id)
+        state = self.client.set_model(model_id)
         self.call_from_thread(self._model_set, model_id, state)
 
     def _model_set(self, model_id: str, state) -> None:
@@ -284,7 +293,7 @@ class AutoPwnApp(App):
         else:
             self.main.notice(state.message, "error")
             if "API key" in state.message:
-                self.action_open_provider(self.session.provider_id, f"{model_id} needs this provider connected.")
+                self.action_open_provider(self.client.provider_id, f"{model_id} needs this provider connected.")
         self.main.refresh_status()
 
     def action_open_provider(self, provider: str | None = None, message: str = "") -> None:
@@ -294,14 +303,14 @@ class AutoPwnApp(App):
             what, pid = result
             if what == "saved":
                 self.main.notice(f"{pid} connected — key stored encrypted on this machine", "success")
-                if pid == self.session.provider_id:
-                    self.provider_ok = self.session.ready().ok
+                if pid == self.client.provider_id:
+                    self.provider_ok = self.client.ready().ok
                     self.main.refresh_status()
                 else:
                     self.action_open_model(pid)
             else:
                 self.main.notice(f"{pid} key removed")
-                self.provider_ok = self.session.ready().ok
+                self.provider_ok = self.client.ready().ok
                 self.main.refresh_status()
 
         if provider:
@@ -311,7 +320,7 @@ class AutoPwnApp(App):
         def chosen(pid):
             if pid:
                 self.push_screen(ProviderDialog(pid, message), saved)
-        self.push_screen(PickerDialog("Providers", provider_items(self.session),
+        self.push_screen(PickerDialog("Providers", provider_items(self.client),
                                       placeholder="search providers",
                                       footer=message or "enter to add or change a key"), chosen)
 
@@ -339,10 +348,10 @@ class AutoPwnApp(App):
     def action_open_scope(self) -> None:
         def saved(result):
             if result:
-                s = self.session
-                self.main.notice(f"scope: {', '.join(s.targets) or 'none'} · "
-                                 f"{'authorized' if s.authorized else 'NOT authorized'} · "
-                                 f"{s.planner.methodology.value}", "success" if s.authorized else "warning")
+                s = self.client.state()
+                self.main.notice(f"scope: {', '.join(s['targets']) or 'none'} · "
+                                 f"{'authorized' if s['authorized'] else 'NOT authorized'} · "
+                                 f"{s['methodology']}", "success" if s["authorized"] else "warning")
             self.refresh_status()
         self.push_screen(ScopeDialog(), saved)
 
@@ -350,32 +359,32 @@ class AutoPwnApp(App):
         def chosen(path):
             if path:
                 self._switch_session(resume=path)
-        self.push_screen(PickerDialog("Sessions", session_items(self.session),
+        self.push_screen(PickerDialog("Sessions", session_items(self.client),
                                       placeholder="search sessions",
                                       empty="no earlier sessions yet"), chosen)
 
     def action_toggle_mode(self) -> None:
-        self.set_mode("autonomous" if self.session.mode == "hitl" else "hitl")
+        self.set_mode("autonomous" if self.client.mode == "hitl" else "hitl")
 
     def set_mode(self, mode: str) -> None:
-        self.session.set_mode(mode)
+        self.client.set_mode(mode)
         self.main.notice("human-in-the-loop — you approve every tool call" if mode == "hitl"
                          else "autonomous — the agent runs tools itself; gated tools still ask")
         self.main.refresh_status()
 
     def action_show_fallbacks(self) -> None:
-        chain = self.session.fallback_models
+        chain = self.client.fallback_models
         self.main.notice("fallback models: " + (" → ".join(chain) if chain else "none") +
                          "  ·  /fallback <model> [model …] to set, /fallback off to clear")
 
     def set_fallbacks(self, models: list[str]) -> None:
         try:
-            warnings = self.session.set_fallbacks(models)
+            warnings = self.client.set_fallbacks(models)
         except ValueError as e:
             self.main.notice(str(e), "error")
             return
-        chain = self.session.fallback_models
-        self.main.notice(("if " + self.session.model + " fails: " + " → ".join(chain)) if chain
+        chain = self.client.fallback_models
+        self.main.notice(("if " + self.client.model + " fails: " + " → ".join(chain)) if chain
                          else "no fallback models — a failing model ends the turn")
         for w in warnings:
             self.main.notice(w, "warning")
@@ -385,10 +394,10 @@ class AutoPwnApp(App):
         self.main.notice(f"operator role {self.role}" + (" — cannot approve tools" if self.role == "Viewer" else ""))
 
     def action_compact(self) -> None:
-        if self.session.busy:
+        if self.client.busy:
             self.notify("wait for the current turn", severity="warning")
             return
-        did = self.session.compact()
+        did = self.client.compact()
         self.main.notice("older turns summarized into working memory" if did else "nothing to compact yet",
                          "success" if did else "system")
         self.main.refresh_status()
@@ -409,11 +418,11 @@ class AutoPwnApp(App):
         self.push_screen(PickerDialog("Export chat", items, placeholder="format"), chosen)
 
     def export_chat(self, fmt: str = "txt", *, tools: bool = True) -> None:
-        if not self.session.turns and not self.session.chat_entries():
+        if not self.client.turns and not self.client.chat_entries():
             self.main.notice("nothing to export yet — send a message first")
             return
         try:
-            path = self.session.export_chat(fmt, tools=tools)
+            path = self.client.export_chat(fmt, tools=tools)
         except Exception as e:
             self.main.notice(f"export failed: {e}", "error")
             return
@@ -423,34 +432,29 @@ class AutoPwnApp(App):
         self._switch_session()
 
     def _switch_session(self, resume: str | None = None) -> None:
-        if self.session.busy:
+        if self.client.busy:
             self.notify("wait for the current turn (esc interrupts)", severity="warning")
             return
-        deltas = self.session.close()
         try:
-            self.session = self._factory(resume=resume) if resume else self._factory()
+            deltas = self.client.new_session(resume=resume)
         except Exception as e:
             self.push_screen(FatalScreen(f"{type(e).__name__}: {e}"))
             return
-        self._wire()
         self.main.clear()
         if resume:
-            self.main.replay(self.session.agent.conversation.messages)
-            self.main.notice(f"resumed — {self.session.turns} turns, working memory restored", "success")
+            self.main.replay(self.client.conversation())
+            self.main.notice(f"resumed — {self.client.turns} turns, working memory restored", "success")
         else:
             for host, summary in deltas.items():
                 self.main.notice(f"previous session saved · {host}: {summary}")
         self._startup()
 
     def _close_session(self) -> None:
-        if self._exiting or self.session is None:
+        if self._exiting or self.client is None:
             return
         self._exiting = True
-        if self.session.busy:
-            self.session.cancel()
-            self.session.wait_idle(timeout=5.0)
         try:
-            self.session.close()
+            self.client.close()          # the service cancels a running turn and refuses pending approvals
         except Exception:
             pass
 
@@ -489,10 +493,10 @@ class AutoPwnApp(App):
     def action_copy(self, everything: bool = False) -> None:
         if everything:
             from ..transcript import chat_text
-            text = chat_text(self.session.chat_entries(), self.session.chat_meta())
+            text = chat_text(self.client.chat_entries(), self.client.chat_meta())
             what = "whole chat"
         else:
-            text = self.session.last_answer
+            text = self.client.last_answer
             what = "last answer"
         if not text:
             self.main.notice("nothing to copy yet")
@@ -502,7 +506,7 @@ class AutoPwnApp(App):
 
     def copy_answer(self, number: int) -> None:
         from ..transcript import build_turns
-        turns = build_turns(self.session.chat_entries())
+        turns = build_turns(self.client.chat_entries())
         if not 1 <= number <= len(turns) or not turns[number - 1].answer:
             self.main.notice(f"no answer #{number} — answers are numbered 1 to {len(turns)}", "error")
             return

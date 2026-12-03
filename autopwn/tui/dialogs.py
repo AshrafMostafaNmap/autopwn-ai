@@ -62,8 +62,8 @@ class Dialog(ModalScreen):
         self.dismiss(None)
 
     @property
-    def session(self):
-        return self.app.session
+    def client(self):
+        return self.app.client
 
 
 class PickerDialog(Dialog):
@@ -222,7 +222,7 @@ class ProviderDialog(Dialog):
         self.pid, self.message = provider_id, message
 
     def compose(self) -> ComposeResult:
-        row = next(r for r in self.session.provider_status() if r["id"] == self.pid)
+        row = next(r for r in self.client.provider_status() if r["id"] == self.pid)
         with Vertical(classes="dialog"):
             yield self.header()
             info = Text()
@@ -254,7 +254,7 @@ class ProviderDialog(Dialog):
         if not key and not base:
             self._status("paste a key (or an endpoint) first", ORANGE)
             return
-        state = self.session.connect_provider(self.pid, key or None, api_base=base)
+        state = self.client.connect_provider(self.pid, key or None, api_base=base)
         self.query_one("#prov-key", Input).value = ""
         if not state.ok:
             self._status(f"✗ {state.message}", RED)
@@ -263,7 +263,7 @@ class ProviderDialog(Dialog):
 
     @on(Button.Pressed, "#prov-remove")
     def _remove(self) -> None:
-        self.session.disconnect_provider(self.pid)
+        self.client.disconnect_provider(self.pid)
         self.dismiss(("removed", self.pid))
 
     def _status(self, text: str, color: str) -> None:
@@ -296,7 +296,7 @@ class MCPDialog(Dialog):
     def _reload(self, select: str | None = None) -> None:
         ol = self.query_one("#mcp-list", OptionList)
         ol.clear_options()
-        rows = self.session.mcp_status()
+        rows = self.client.mcp_status()
         for r in rows:
             t = Text()
             mark, color = ("●", GREEN) if r["connected"] else (("✗", RED) if r["error"] else ("○", GRAY))
@@ -327,9 +327,9 @@ class MCPDialog(Dialog):
         name = self._current()
         if not name:
             return
-        row = next(r for r in self.session.mcp_status() if r["name"] == name)
+        row = next(r for r in self.client.mcp_status() if r["name"] == name)
         if row["connected"]:
-            self.session.disconnect_mcp(name)
+            self.client.disconnect_mcp(name)
             self._after(name, f"{name} disconnected", GRAY)
         else:
             self._status(f"connecting {name}…")
@@ -338,7 +338,7 @@ class MCPDialog(Dialog):
     @work(thread=True, group="mcp")
     def _connect(self, name: str) -> None:
         try:
-            tools = self.session.connect_mcp(name)
+            tools = self.client.connect_mcp(name)
             msg, color = f"{name}: {len(tools)} tools available to the agent", GREEN
         except Exception as e:
             msg, color = f"{name}: {e}", RED
@@ -352,7 +352,7 @@ class MCPDialog(Dialog):
     def action_add(self) -> None:
         def done(entry):
             if entry:
-                self.session.add_mcp_server(**entry)
+                self.client.add_mcp_server(**entry)
                 self._reload(select=entry["name"])
                 self._status(f"added {entry['name']} — enter to connect", GREEN)
         self.app.push_screen(AddMCPDialog(), done)
@@ -361,13 +361,13 @@ class MCPDialog(Dialog):
         items = [PickItem(p["name"], p["title"], p["description"],
                           "added" if p["added"] else ("" if p["available"] else f"needs {p['requires']}"),
                           disabled=not p["available"])
-                 for p in self.session.mcp_presets()]
+                 for p in self.client.mcp_presets()]
 
         def chosen(name):
             if not name:
                 return
             try:
-                self.session.add_mcp_preset(name)
+                self.client.add_mcp_preset(name)
             except Exception as e:
                 self._status(str(e), RED)
                 return
@@ -379,7 +379,7 @@ class MCPDialog(Dialog):
     def action_delete(self) -> None:
         name = self._current()
         if name:
-            self.session.remove_mcp_server(name)
+            self.client.remove_mcp_server(name)
             self._reload()
             self._status(f"{name} removed")
             self.app.refresh_status()
@@ -442,22 +442,22 @@ class ScopeDialog(Dialog):
     TITLE = "Scope & authorization"
 
     def compose(self) -> ComposeResult:
-        s = self.session
+        s = self.client.state()                     # one snapshot for the whole form
         with Vertical(classes="dialog"):
             yield self.header()
             yield Label("in scope — hosts, URLs, IPs or CIDR ranges, comma-separated", classes="field")
-            yield Input(", ".join(s.targets), id="sc-in")
+            yield Input(", ".join(s["targets"]), id="sc-in")
             yield Label("out of scope — never touched", classes="field")
-            yield Input(", ".join(s.config.scope.out_of_scope), id="sc-out")
+            yield Input(", ".join(s["out_of_scope"]), id="sc-out")
             yield Label("domain", classes="field")
             yield Select([(d, d) for d in ("web", "network", "server", "mobile")],
-                         value=s.planner.domain or "web", allow_blank=False, id="sc-domain")
+                         value=s["domain"] or "web", allow_blank=False, id="sc-domain")
             yield Label("rate — how hard targets are pushed (per host)", classes="field")
             yield Select([("quiet — 2 req/s, 1 in flight", "quiet"),
                           ("balanced — 5 req/s, 2 in flight", "balanced"),
                           ("aggressive — 20 req/s, 4 in flight", "aggressive")],
-                         value=s.rate_profile, allow_blank=False, id="sc-rate")
-            yield Checkbox("I am authorized to assess the in-scope targets", value=s.authorized, id="sc-auth")
+                         value=s["rate_profile"], allow_blank=False, id="sc-rate")
+            yield Checkbox("I am authorized to assess the in-scope targets", value=s["authorized"], id="sc-auth")
             yield Static(Text("Recorded in the run's tamper-evident audit log.", style=FAINT))
             yield Static("", id="sc-err")
             with Horizontal(classes="dialog-buttons"):
@@ -472,13 +472,13 @@ class ScopeDialog(Dialog):
         def split(value: str) -> list[str]:
             return [x for x in (p.strip() for p in value.split(",")) if x]
         try:
-            self.session.set_scope(targets=split(self.query_one("#sc-in", Input).value),
+            self.client.set_scope(targets=split(self.query_one("#sc-in", Input).value),
                                    out_of_scope=split(self.query_one("#sc-out", Input).value),
                                    authorized=self.query_one("#sc-auth", Checkbox).value,
                                    domain=str(self.query_one("#sc-domain", Select).value))
             rate = str(self.query_one("#sc-rate", Select).value)
-            if rate != self.session.rate_profile:
-                self.session.set_rate_profile(rate)
+            if rate != self.client.rate_profile:
+                self.client.set_rate_profile(rate)
         except ValueError as e:
             self.query_one("#sc-err", Static).update(Text(str(e), style=ORANGE))
             return
@@ -518,7 +518,7 @@ class ReportDialog(Dialog):
 
     @work(thread=True, group="report")
     def _build(self, formats: list[str], style: str) -> None:
-        self.app.call_from_thread(self._show, self.session.generate_report(formats, style))
+        self.app.call_from_thread(self._show, self.client.generate_report(formats, style))
 
     def _show(self, results: dict) -> None:
         if "_error" in results:
@@ -584,7 +584,7 @@ class FindingsDialog(DetailListDialog):
     def rows(self):
         self._by_id = {}
         out = []
-        for f in sorted(self.session.findings(),
+        for f in sorted(self.client.findings(),
                         key=lambda f: (self.MARKS[f.status.value][2], -f.severity.cvss_score)):
             self._by_id[f.id] = f
             sev = f.severity.rating.value
@@ -620,7 +620,7 @@ class MemoryDialog(DetailListDialog):
     empty = "Nothing remembered yet. Each session's findings and summary are saved per target when it ends."
 
     def rows(self):
-        self._data = {d["target"]: d for d in self.session.memory_overview()}
+        self._data = {d["target"]: d for d in self.client.memory_overview()}
         out = []
         for target, d in self._data.items():
             t = Text()
@@ -657,7 +657,7 @@ class ToolsDialog(DetailListDialog):
     TITLE = "Tools"
 
     def rows(self):
-        self._info = {i["name"]: i for i in self.session.tools_info()}
+        self._info = {i["name"]: i for i in self.client.tools_info()}
         out = []
         for i in sorted(self._info.values(), key=lambda i: (i["source"] != "native", i["source"], i["name"])):
             t = Text()
@@ -687,7 +687,7 @@ class ContextDialog(Dialog):
         self._draw()
 
     def _draw(self) -> None:
-        st = self.session.context_stats()
+        st = self.client.context_stats()
         width = 44
         used = min(width, round(st["percent"] / 100 * width))
         bar = Text()
@@ -755,6 +755,7 @@ class ApprovalDialog(ModalScreen[bool]):
     def __init__(self, tool: str, source: str, args: dict) -> None:
         super().__init__()
         self.tool, self.source, self.args = tool, source, args
+        self.approval_id = ""
 
     def compose(self) -> ComposeResult:
         body = Text()

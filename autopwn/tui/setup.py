@@ -58,8 +58,8 @@ class SetupScreen(Screen):
         self._busy = False
 
     @property
-    def session(self):
-        return self.app.session
+    def client(self):
+        return self.app.client
 
     def compose(self) -> ComposeResult:
         with Vertical(id="setup"):
@@ -112,7 +112,7 @@ class SetupScreen(Screen):
                 yield Button("Next", id="nav-next", variant="success")
 
     def on_mount(self) -> None:
-        s = self.session.settings
+        s = self.client.settings
         self.query_one("#operator", Input).value = s.operator or ""
         if s.terms_accepted.startswith(f"{TERMS_VERSION}@"):
             self.query_one("#terms", Checkbox).value = True
@@ -191,7 +191,7 @@ class SetupScreen(Screen):
 
     @work(thread=True, group="setup-scan", exit_on_error=False)
     def _load_scan(self) -> None:
-        sc = scan(set(self.session.creds.providers()), dict(self.session.settings.api_bases))
+        sc = scan(set(self.client.connected_providers()), dict(self.client.settings.api_bases))
         self.app.call_from_thread(self._scan_done, sc)
 
     def _scan_done(self, sc: Scan) -> None:
@@ -239,7 +239,7 @@ class SetupScreen(Screen):
         key.placeholder = ("API key (optional)" if not info.requires_key
                            else "API key — stored encrypted on this machine")
         base = self.query_one("#key-base", Input)
-        base.value = self.session.settings.api_bases.get(pid) or info.api_base or ""
+        base.value = self.client.settings.api_bases.get(pid) or info.api_base or ""
         base.display = info.needs_api_base or bool(info.api_base)
         self.query_one("#key-status", Static).update("")
         (key if key.display else base).focus()
@@ -261,7 +261,7 @@ class SetupScreen(Screen):
     def _check(self, pid: str, key: str | None, base: str | None) -> None:
         result = check_key(pid, key, base)
         if result.ok:
-            self.session.connect_provider(pid, key, api_base=base)
+            self.client.connect_provider(pid, key, api_base=base)
         self.app.call_from_thread(self._checked, pid, result)
 
     def _checked(self, pid: str, result) -> None:
@@ -312,7 +312,7 @@ class SetupScreen(Screen):
             line.append(tag, style=GREEN if tag else FAINT)
             ol.add_option(Option(line, id=mid))
         ids = [r[0] for r in rows]
-        current = self.model or self.session.model
+        current = self.model or self.client.model
         ol.highlighted = ids.index(current) if current in ids else 0
         ol.focus()
 
@@ -327,7 +327,7 @@ class SetupScreen(Screen):
         self._next()
 
     def _fill_prefs(self, sc: Scan) -> None:
-        added = {c.name for c in self.session.mcp_configs()}
+        added = {c.name for c in self.client.mcp_configs()}
         sl = self.query_one("#mcp-pick", SelectionList)
         sl.clear_options()
         for name in SUGGESTED_MCP:
@@ -371,7 +371,7 @@ class SetupScreen(Screen):
         t = Text()
         rows = [("Operator", c["operator"] or "—"),
                 ("Providers", ", ".join(PROVIDERS[p].label for p in self.connected) or "none yet — use /provider"),
-                ("Model", c["model"] or self.session.model),
+                ("Model", c["model"] or self.client.model),
                 ("Mode", "human-in-the-loop" if c["mode"] == "hitl" else "autonomous"),
                 ("MCP servers", ", ".join(c["mcp"]) or "none"),
                 ("Scanners", f"download {', '.join(c['scanners'])}" if c["scanners"] else "nothing to download")]
@@ -392,10 +392,10 @@ class SetupScreen(Screen):
 
     @work(thread=True, group="setup-apply", exit_on_error=False)
     def _apply(self, c: dict) -> None:
-        s = self.session
+        s = self.client
         notes: list[str] = []
-        s.settings.operator = c["operator"]
-        s.settings.terms_accepted = f"{TERMS_VERSION}@{datetime.now(UTC).isoformat(timespec='seconds')}"
+        s.update_settings(operator=c["operator"],
+                          terms_accepted=f"{TERMS_VERSION}@{datetime.now(UTC).isoformat(timespec='seconds')}")
         s.set_mode(c["mode"])
         existing = {cfg.name for cfg in s.mcp_configs()}
         for name in c["mcp"]:
@@ -408,8 +408,7 @@ class SetupScreen(Screen):
             state = s.set_model(c["model"])
             if not state.ok:
                 notes.append(state.message)
-        s.settings.setup_done = True
-        s.settings.save()
-        s.audit.record("setup", operator=c["operator"] or "operator", mode=c["mode"],
-                       providers=self.connected, mcp=c["mcp"], terms=TERMS_VERSION)
+        s.update_settings(setup_done=True)
+        s.audit("setup", operator=c["operator"] or "operator", mode=c["mode"],
+                providers=self.connected, mcp=c["mcp"], terms=TERMS_VERSION)
         self.app.call_from_thread(self.dismiss, {"notes": notes, "scanners": c["scanners"]})

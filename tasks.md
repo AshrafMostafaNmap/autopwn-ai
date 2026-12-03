@@ -567,9 +567,10 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
     - 6 tests;
     - **on the cyber range the full pipeline (stages 1–8) confirms the planted issues with risk and evidence in one call.**
 
-- [ ] **T5.2 Service boundary** (Must · M)
+- [x] **T5.2 Service boundary** (Must · M)
   - The engine sits behind a command/event API, and the TUI uses only that API.
   - Solo mode runs an embedded local server, so the same code path runs everywhere.
+  - **Done:** `autopwn/service`: `EngineService` owns the session (and replaces it on new / resume) and exposes 45 named commands with JSON arguments and JSON results; engine events go out as JSON. Approvals are events (`approval.request`, `approval.withdrawn`) answered by the `approval.answer` command; closing the session refuses any pending approval. The wire format is `{id, cmd, args}` → `{id, ok, result | error{type, message}}` plus `{event}`. Solo mode runs the service embedded (`LocalTransport`), but every message really crosses as JSON frames, the same frames a network transport carries. `EngineClient` is all the TUI holds: it turns results back into the value types the TUI renders (Finding, ReadyState, AgentResult, ExportMeta, MCPServerConfig) and re-raises ValueError and friends by type. The TUI moved onto it: one state snapshot per refresh; settings changes go through `update_settings` / `audit`; approval dialogs are driven by events and close themselves when an approval is withdrawn. `app.session` remains only as a test/debug handle on the embedded engine; a test checks the TUI never uses it and imports the engine only in its factory. 7 new tests; all 58 TUI tests pass unchanged.
 - [x] **T5.3 Pipeline tools for the agent** (Must · M)
   - `start_scan`, `scan_status`, `list_assets`, `list_findings` (with filters), `propose_validation`, `run_validation`, `risk_summary`.
   - All of them go through the same permission and scope checks as a human click.
