@@ -2,7 +2,7 @@
 # Includes a harmless C2 beacon simulation (TI.9): workstation .20 → fake C2 .66.
 #
 #   docker compose -f deploy/lab/docker-compose.yml up -d --build
-#   AUTOPWN_LAB=1 pytest tests/test_lab.py        # stages 1-4 against it
+#   AUTOPWN_LAB=1 pytest tests/pipeline/test_cyber_range.py        # stages 1-4 against it
 #   docker compose -f deploy/lab/docker-compose.yml down
 #
 # `internal: true` gives the machines no route to the internet. Nothing is
