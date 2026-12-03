@@ -595,6 +595,29 @@ Three out-of-scope attempts in 10 minutes raise an alert.
 
 The API is documented at `https://<server>:8443/api/docs`.
 
+### For students: opening a lab
+
+```bash
+autopwnai login                              # the app: server → fingerprint → username → lab → PIN
+autopwnai login --server 10.0.0.5            # when the server isn't found on the LAN
+autopwnai run --lab LAB-7K2M9Q "check the FTP server"   # one goal in that lab, the result printed
+autopwnai servers                            # servers on the LAN and the certificates you have pinned
+```
+
+- **The first connection** shows the server's certificate fingerprint. Compare it with what `server run` printed
+  (your supervisor has it) and accept only if they match. After that, a server presenting another certificate at
+  that address is refused before your username or PIN is sent. If the server was really reinstalled, confirm the
+  new fingerprint with your supervisor, then `autopwnai forget-server <address>`.
+- **Your PIN is always asked for**, never typed on the command line, and nothing secret is saved on your computer.
+- **The lab list** shows every open lab; the ones you are not a member of are greyed out.
+- **Your agent runs on the server**, inside the lab: its model, your scope slice and your permissions are the lab's.
+  You can't change the scope, add model keys or MCP servers. Validation that needs approval waits for your
+  supervisor. Reports and chat exports (if you may export) are saved under AutoPwn's data folder `labs/<lab>/`.
+- **Offline:** if the server can't be reached, the status bar shows OFFLINE and nothing new is sent; the app
+  reconnects by itself and shows the conversation again. Your agent keeps working on the server meanwhile.
+- **Idle for 15 minutes** (or signed out by the server), the app locks: enter your PIN to continue where you were.
+- Supervisor accounts are told to use the web dashboard.
+
 ## 10. Container (zero host dependencies)
 
 ```bash

@@ -9,6 +9,7 @@ import sys
 
 from rich.console import Console
 from rich.table import Table
+from rich.text import Text
 
 from . import __version__
 from .ui.theme import THEME
@@ -165,11 +166,12 @@ def cmd_servers(args: argparse.Namespace) -> int:
         status = "pinned" if pin else "not yet connected"
         if pin and c.fp_hint and not pin["fingerprint"].replace(":", "").lower().startswith(c.fp_hint):
             status = "[red]announces a different certificate[/]"
-        t.add_row(c.name, c.address, (pin or {}).get("fingerprint", c.fp_hint + "…" if c.fp_hint else "?"), status)
+        t.add_row(Text(c.name), c.address, Text((pin or {}).get("fingerprint", c.fp_hint + "…" if c.fp_hint else "?")),
+                  status)
     for addr in known.addresses():
         if addr not in seen:
             pin = known.get(addr)
-            t.add_row(pin.get("name", ""), addr, pin["fingerprint"], "[dim]pinned, not seen now[/]")
+            t.add_row(Text(pin.get("name", "")), addr, Text(pin["fingerprint"]), "[dim]pinned, not seen now[/]")
     console.print(t)
     return 0
 
@@ -468,7 +470,43 @@ def cmd_models(args: argparse.Namespace) -> int:
     return 0
 
 
+def _team_sign_in(args: argparse.Namespace):
+    """Server → pinned certificate → lab → PIN (prompted). Returns a signed-in ApiClient or None."""
+    from .client import cli as team
+    from .client.api import ApiError
+    from .client.connect import PinMismatch
+    try:
+        address, name = team.choose_server(args.server, console)
+        api = team.pinned_api(address, console, name=name)
+        team.open_lab(api, console, lab_id=getattr(args, "lab", None), username=args.username)
+        return api
+    except PinMismatch as e:
+        console.print(Text(str(e), style="red"))
+    except (team.SignInError, ApiError) as e:
+        console.print(f"[red]{e}[/]")
+    except OSError as e:
+        console.print(f"[red]can't reach the server:[/] {e}")
+    except (KeyboardInterrupt, EOFError):
+        console.print()
+    return None
+
+
+def cmd_login(args: argparse.Namespace) -> int:
+    """`autopwnai login`: open a lab on the team server, then the app's workspace."""
+    from .tui.app import run_app
+    if args.server or args.username or args.lab:
+        api = _team_sign_in(args)
+        if api is None:
+            return 1
+        run_app(team={"api": api})
+        return 0
+    run_app(team={})                                     # the app asks: server, fingerprint, lab, PIN
+    return 0
+
+
 def cmd_run(args: argparse.Namespace) -> int:
+    if args.lab:
+        return _cmd_run_lab(args)
     from .config import ConfigError, load_config
     from .engine import EngineSession
 
@@ -544,6 +582,30 @@ def cmd_run(args: argparse.Namespace) -> int:
     console.print(f"[dim]reason[/] {result.reason}  ·  [dim]steps[/] {result.steps}  "
                   f"·  [dim]tool calls[/] {result.tool_calls}  ·  [dim]verified[/] {len(reportable)}")
     return 0 if result.reason != "error" else 1
+
+
+def _cmd_run_lab(args: argparse.Namespace) -> int:
+    """`autopwnai run --lab LAB-ID "goal"`: the goal runs in the lab, on the team server."""
+    from .client import cli as team
+    from .client.api import ApiError
+    ignored = [flag for flag, v in (("--target", args.target), ("--authorize", args.authorize),
+                                    ("--rate", args.rate), ("--profile", args.profile), ("--fallback", args.fallback),
+                                    ("--operator", args.operator)) if v]
+    if ignored:
+        console.print(f"[red]{', '.join(ignored)} can't be used with --lab:[/] the lab sets the scope, rate and "
+                      "rules, and the server records who you are")
+        return 2
+    api = _team_sign_in(args)
+    if api is None:
+        return 1
+    try:
+        return team.run_goal(api, args.goal, console, hitl=args.hitl, model=args.model)
+    except ApiError as e:
+        console.print(f"[red]{e}[/]")
+        return 1
+    except KeyboardInterrupt:
+        console.print("\n[yellow]stopped[/]")
+        return 130
 
 
 def cmd_eval(args: argparse.Namespace) -> int:
@@ -623,7 +685,16 @@ def build_parser() -> argparse.ArgumentParser:
                    help="acknowledge you are authorized to assess the targets")
     r.add_argument("--operator", help="operator name for the authorization/audit record")
     r.add_argument("--no-llm", action="store_true", help="assemble the engine without calling the model")
+    r.add_argument("--lab", help="run in this lab on the team server (your PIN is asked for)")
+    r.add_argument("--server", help="team server address (default: found on the LAN)")
+    r.add_argument("--username", help="your username on the team server (asked for if not given)")
     r.set_defaults(func=cmd_run)
+
+    lg = sub.add_parser("login", help="open a lab on the team server (username + PIN, asked for) and its workspace")
+    lg.add_argument("--server", help="team server address (default: found on the LAN)")
+    lg.add_argument("--lab", help="the lab to open (default: chosen from your labs)")
+    lg.add_argument("--username", help="your username (asked for if not given)")
+    lg.set_defaults(func=cmd_login)
 
     d = sub.add_parser("doctor", help="check that the active model is ready")
     d.set_defaults(func=cmd_doctor)

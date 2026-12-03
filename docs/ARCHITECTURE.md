@@ -258,6 +258,15 @@ Checked in this order before every job or tool call; the first failure refuses i
 | Jobs | `jobs.py`, `worker.py` | Celery on the `scans` queue (or a thread pool without Redis); workers re-check the lab before running |
 | Audit | `audit.py` | one SHA-256 chain in `audit_events`; advisory lock on PostgreSQL; JSONL/CSV export |
 | Live events | `events.py` | per-lab gap-free sequence numbers in `events`; Redis pub/sub; WebSocket with resync |
+| Lab workspaces | `workspace.py`, `routes/workspace.py` | one engine session per (lab, student) behind the T5.2 service; `wss://…/api/workspace`; model via the gateway, tool calls through `Policy.check`, validation through the lab's rule; student command list only |
+
+### Client (Phase 7)
+| Piece | Module | Notes |
+|---|---|---|
+| Discovery, pinning | `client/connect.py` | mDNS browse (~2 s); probe the certificate, confirm on first use, refuse a changed one before sending anything; SSL context trusting only the pin |
+| API | `client/api.py` | random client id per launch; tokens in memory; one rotating refresh on 401 |
+| Workspace transport | `client/remote.py` | the T5.2 frames over WebSocket, multiplexed; `connection.lost / restored / signed_out` events; reports saved locally |
+| Screens, CLI | `tui/team.py`, `client/cli.py` | login (server → fingerprint → lab → PIN), lock screen; `login`, `run --lab` with prompted PINs |
 | Approvals | `approvals.py` | supervisor inbox; who decided and when; expiry |
 | LLM gateway | `llm.py` | server-held keys; per-student and per-lab budgets with reservation; cost per call |
 | TLS, discovery | `tls.py`, `mdns.py` | self-made ECDSA certificate + fingerprint; our own mDNS responder (no LGPL zeroconf) |

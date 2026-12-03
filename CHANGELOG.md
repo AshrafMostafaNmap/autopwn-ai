@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Student client (Phase 7):** `autopwnai login`, `autopwnai run --lab`, `autopwnai servers`, `autopwnai forget-server`.
+  - **Discovery and pinning:** the server is found on the LAN (or typed); its certificate is confirmed by fingerprint the first time, then pinned. A changed certificate is refused before any credential is sent.
+  - **Lab login:** every open lab is listed, the ones you're not in greyed out; username + PIN at every launch (always prompted); a one-time PIN must be changed first; nothing secret is stored on the client.
+  - **Lab workspace:** the agent runs on the server inside the lab's policy (model through the gateway, fixed scope, every tool call policy-checked and audited, validation per the lab's rule including supervisor approval). The app reaches it over the pinned TLS connection; offline pauses actions and reconnects; 15 minutes idle locks the screen until the PIN is entered.
+- **AI-assisted validation (T5.5):** `plan_validation` / `validate_findings` let the agent propose which findings to validate, with which safe check and why, through the same approval gate; `write_executive_summary` adds a narrative to executive reports, refused if it names a CVE or address that isn't in a confirmed finding.
+- **Service boundary (T5.2):** the app talks to the engine only through JSON commands and events, the same protocol the team server uses.
 - **Team server (Phase 6):** `autopwnai server init|run|worker|roster|users|reset-pin`.
   - **Accounts and labs:** supervisors, students and viewers; argon2id passwords and PINs; roster import with one-time PINs; labs with scope, rules of engagement, members, per-student permissions and scope slices.
   - **Sign-in:** students open a lab with username + PIN at every launch; lockout after 5 failures with a supervisor alert; short access tokens bound to the client, rotating refresh tokens, idle timeout.
