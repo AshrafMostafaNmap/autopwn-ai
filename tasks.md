@@ -677,9 +677,10 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
 - [x] **T8.4 Remediation tracking** (Must · S)
   - Open → In progress → Fixed / Reopened, plus a Retest button.
   - **Done:** Open → In progress → Fixed, Fixed → Reopened, and back (`POST /api/findings/{id}/remediation`, other moves refused with the allowed ones listed; audited and in the history with the note). A new check that reproduces a fixed finding reopens it by itself. Retest button (`POST /api/findings/{id}/retest`, supervisor, needs a stored check): runs on the dispatcher (thread pool, or the Celery task `autopwn.retest`) with the student's scope and the lab's rules, the supervisor being the approval: still vulnerable → confirmed and reopened, fixed → unconfirmed and fixed, cannot confirm → unchanged; a closed lab or validation off for the student refuses it. The page updates live from the lab events. Remediation states have their own colours.
-- [ ] **T8.5 Reports & exports** (Must · S)
+- [x] **T8.5 Reports & exports** (Must · S)
   - Technical / executive PDF and HTML.
   - Aggregates and CSV export with Pandas.
+  - **Done:** Lab reports from the findings table with the existing templates: `GET /api/reports/labs/{lab}?style=technical|executive&fmt=html|pdf&owner=&signed_only=` (the whole lab or one student; signed-off findings only on request; PDF through WeasyPrint, 501 without it). Pandas (added to the server extra): `GET /api/reports/aggregates` (severity × status matrix, per student: findings, confirmed, critical/high confirmed, signed off, fixed, assets, mean and max CVSS; per asset: findings, distinct, students, worst, max CVSS; remediation counts; fix rate = fixed ÷ real issues) and `GET /api/reports/findings.csv` with the same filters as the list (cells that would run as a spreadsheet formula are neutralised). Every export is audited. Students: only their own findings, and only with the report-export permission (looking at the numbers needs none). Dashboard: a Reports tab per lab (whole lab or one student, signed-off only, technical/executive HTML/PDF, CSV, the aggregates) and a CSV button on every findings list that keeps its filters. Nothing leaves the server but the download (D16). Tests: 5 Python (PDF included), 1 Vitest; checked in Chrome.
 - [ ] **T8.6 Student view** (Must · S)
   - My labs, my scans, my findings.
 

@@ -117,7 +117,7 @@ th { color: var(--gray); font-weight: 500; font-size: 12px; white-space: nowrap;
 th button { background: none; border: none; padding: 0; color: inherit; font: inherit; }
 tbody tr:hover { background: var(--panel); }
 tr.clickable { cursor: pointer; }
-td.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
 
 /* ── badges ───────────────────────────────────────────────── */

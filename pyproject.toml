@@ -46,6 +46,7 @@ server = [                          # the team server (Phase 6)
     "redis>=5",                      # Celery broker + live events
     "argon2-cffi>=23.1",             # password / PIN hashing (argon2id)
     "pyjwt>=2.8",                    # access tokens
+    "pandas>=2.2",                   # dashboard aggregates and CSV exports (T8.5)
 ]
 
 [project.urls]

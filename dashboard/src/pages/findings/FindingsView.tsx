@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { SEVERITIES, plural, when } from "../../format";
 import { FINDING_STATUSES, type FindingList, type FindingStats } from "../../types";
-import { Badge, Empty, ErrorBox, Loading, RemediationBadge, useLoad } from "../../ui";
+import { Badge, Empty, ErrorBox, Loading, RemediationBadge, useAction, useLoad } from "../../ui";
 
 export interface Filters {
   severity: string[];
@@ -49,6 +49,7 @@ export default function FindingsView({ labId, student = false, tick = 0 }: { lab
       </button>
     </th>
   );
+  const [run, exporting, exportError] = useAction();
   const s = stats.data;
   const filtered = JSON.stringify(f) !== JSON.stringify(NO_FILTERS);
 
@@ -93,8 +94,11 @@ export default function FindingsView({ labId, student = false, tick = 0 }: { lab
         )}
         <span className="grow" />
         {list.data && <span className="faint">{plural(list.data.total, "finding")}</span>}
+        <button className="small" disabled={!list.data?.total || exporting} title="these findings, with the filters above, as CSV" onClick={() => run(() => api.download("/api/reports/findings.csv", { lab_id: labId, ...filterParams(f) }))}>
+          CSV
+        </button>
       </div>
-      <ErrorBox error={list.error || stats.error} />
+      <ErrorBox error={list.error || stats.error || exportError} />
       <Loading loading={list.loading && !list.data} />
       {list.data && !list.data.items.length && <Empty>{filtered ? "Nothing matches these filters." : "No findings yet."}</Empty>}
       {list.data && list.data.items.length > 0 && (

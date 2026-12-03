@@ -242,3 +242,13 @@ export interface FindingStats {
   assets: { address: string; findings: number; worst: string; confirmed: number }[];
   owners: Record<string, number>;
 }
+
+// ── reports (T8.5) ────────────────────────────────────────────────────
+export interface Aggregates {
+  total: number;
+  matrix: ({ severity: string } & Record<string, number | string>)[];
+  students: { owner: string; findings: number; confirmed: number; critical_high: number; signed_off: number; fixed: number; assets: number; mean_cvss: number | null; max_cvss: number | null }[];
+  assets: { address: string; findings: number; distinct: number; students: number; confirmed: number; max_cvss: number | null; worst: string }[];
+  remediation: Record<string, number>;
+  fix_rate: number | null;
+}

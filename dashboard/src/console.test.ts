@@ -41,3 +41,13 @@ describe("findings", () => {
     expect(h("retest", { verdict: "still vulnerable" })).toBe("retest: still vulnerable");
   });
 });
+
+import { percent } from "./pages/lab/Reports";
+
+describe("reports", () => {
+  it("shows a rate as a percentage", () => {
+    expect(percent(null)).toBe("—");
+    expect(percent(0.5)).toBe("50%");
+    expect(percent(0.333)).toBe("33%");
+  });
+});
