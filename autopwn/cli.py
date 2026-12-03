@@ -151,6 +151,41 @@ def cmd_server(args: argparse.Namespace) -> int:
     return commands.main(args, console)
 
 
+def cmd_servers(args: argparse.Namespace) -> int:
+    """`autopwnai servers`: team servers on the LAN and the certificates this computer has pinned."""
+    from .client.connect import KnownServers, discover
+    known = KnownServers()
+    t = Table(title="team servers", show_lines=False)
+    for col in ("name", "address", "certificate (SHA-256)", "status"):
+        t.add_column(col)
+    seen = set()
+    for c in discover(args.timeout):
+        pin = known.get(c.address)
+        seen.add(c.address)
+        status = "pinned" if pin else "not yet connected"
+        if pin and c.fp_hint and not pin["fingerprint"].replace(":", "").lower().startswith(c.fp_hint):
+            status = "[red]announces a different certificate[/]"
+        t.add_row(c.name, c.address, (pin or {}).get("fingerprint", c.fp_hint + "…" if c.fp_hint else "?"), status)
+    for addr in known.addresses():
+        if addr not in seen:
+            pin = known.get(addr)
+            t.add_row(pin.get("name", ""), addr, pin["fingerprint"], "[dim]pinned, not seen now[/]")
+    console.print(t)
+    return 0
+
+
+def cmd_forget_server(args: argparse.Namespace) -> int:
+    """Remove a pinned certificate, so the next connection asks to confirm the new one."""
+    from .client.connect import KnownServers, address_of, split_address
+    address = address_of(*split_address(args.address))
+    if KnownServers().forget(address):
+        console.print(f"forgot the certificate of {address}: the next connection shows its fingerprint "
+                      "again — compare it with what the server prints before you accept")
+        return 0
+    console.print(f"[yellow]no pinned certificate for {address}[/]")
+    return 1
+
+
 def cmd_intel(args: argparse.Namespace) -> int:
     """`autopwnai intel`: threat-intelligence feeds and lookups."""
     from .intel import IntelStore, Matcher
@@ -647,6 +682,14 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--lab")
     sv.add_argument("--file")
     sv.set_defaults(func=cmd_server)
+
+    svs = sub.add_parser("servers", help="team servers on the LAN and the certificates pinned on this computer")
+    svs.add_argument("--timeout", type=float, default=2.0, help="seconds to listen for servers (default 2)")
+    svs.set_defaults(func=cmd_servers)
+
+    fs = sub.add_parser("forget-server", help="remove a pinned server certificate (after a server reinstall)")
+    fs.add_argument("address", help="host:port as pinned")
+    fs.set_defaults(func=cmd_forget_server)
 
     it = sub.add_parser("intel", help="threat-intelligence feeds: update, status, look up an IP/domain/URL")
     it.add_argument("action", nargs="?", choices=["status", "update", "lookup", "import", "ingest", "train",

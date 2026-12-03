@@ -8,7 +8,15 @@ workers run scanners.
     autopwnai server init        create the database and the first supervisor
     autopwnai server run         serve the API (TLS) and announce it on the LAN
 """
-from .app import create_app
-from .settings import ServerSettings
-
 __all__ = ["ServerSettings", "create_app"]
+
+
+def __getattr__(name: str):
+    # lazy, so clients can use autopwn.server.mdns / .tls without FastAPI installed
+    if name == "create_app":
+        from .app import create_app
+        return create_app
+    if name == "ServerSettings":
+        from .settings import ServerSettings
+        return ServerSettings
+    raise AttributeError(name)
