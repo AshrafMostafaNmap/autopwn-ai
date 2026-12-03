@@ -94,6 +94,8 @@ class ToolRegistry:
         self._checkers: dict[str, ArgumentChecker] = {}
         self.unlocked: set[str] = set()      # categories shown in every phase (load_tools)
         self.guard = None                    # ScopeGuard, set by the session
+        # team server: (tool, args) -> None, or why the lab's policy refuses this call
+        self.policy: Callable[[Tool, dict], str | None] | None = None
 
     def mark_scoped(self, *, active: tuple[str, ...] = (), passive: tuple[str, ...] = ()) -> None:
         for name in active + passive:
@@ -193,6 +195,10 @@ class ToolRegistry:
                                 source=tool.source, invalid_arguments=True)
             return checked
         args = checked
+        if self.policy is not None and (refused := self.policy(tool, args)):
+            if ctx is not None:
+                ctx.logger.warning("tool.blocked", tool=call.name, reason=refused)
+            return ToolResult.fail(f"refused by the lab policy: {refused}", blocked=True)
         if tool.scoped and self.guard is not None:
             decision = self.guard.check(args, active=tool.active)
             if not decision.allowed:

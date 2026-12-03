@@ -46,6 +46,16 @@ class EngineService:
     def subscribe(self, sink: Callable[[dict], None]) -> None:
         self._sinks.append(sink)
 
+    def unsubscribe(self, sink: Callable[[dict], None]) -> None:
+        if sink in self._sinks:
+            self._sinks.remove(sink)
+
+    def pending_requests(self) -> list[dict]:
+        """Approval requests still waiting for an answer (a client that
+        reconnects gets them again)."""
+        with self._lock:
+            return [dict(box["request"]) for box in self._pending.values()]
+
     def _emit(self, rec: dict) -> None:
         ev = _jsonable(rec)
         for sink in list(self._sinks):
@@ -59,11 +69,12 @@ class EngineService:
         if self.deny_approvals:
             return False
         aid = f"A{next(self._ids)}"
-        box = {"event": threading.Event(), "ok": False}
+        request = _jsonable({"kind": "approval.request", "id": aid, "tool": tool.name,
+                             "source": getattr(tool, "source", ""), "arguments": dict(call.arguments or {})})
+        box = {"event": threading.Event(), "ok": False, "request": request}
         with self._lock:
             self._pending[aid] = box
-        self._emit({"kind": "approval.request", "id": aid, "tool": tool.name,
-                    "source": getattr(tool, "source", ""), "arguments": dict(call.arguments or {})})
+        self._emit(request)
         session = self.session
         try:
             while not box["event"].wait(APPROVAL_POLL):

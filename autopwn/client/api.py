@@ -35,9 +35,11 @@ class ApiClient:
                  timeout: float = 20.0):
         self.http = http or httpx.Client(base_url=base_url, verify=ssl_context if ssl_context is not None else True,
                                          timeout=timeout)
+        self.ssl_context = ssl_context                       # the pinned certificate, for the workspace socket
         self.client_id = secrets.token_hex(16)
         self.access: str | None = None
         self.refresh_token: str | None = None
+        self.session_id = ""
         self.user: dict = {}
         self.lab: dict = {}
         self.must_change_pin = False
@@ -86,6 +88,7 @@ class ApiClient:
     def open_lab(self, lab_id: str, username: str, pin: str) -> dict:
         out = self.post("/api/auth/lab", {"lab_id": lab_id, "username": username, "pin": pin}, auth=False)
         self.access, self.refresh_token = out["access_token"], out["refresh_token"]
+        self.session_id = out.get("session_id", "")
         self.user, self.lab, self.must_change_pin = out["user"], out["lab"], bool(out.get("must_change_pin"))
         return out
 

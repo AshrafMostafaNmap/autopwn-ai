@@ -80,6 +80,11 @@ class ServerContext:
         return Policy(self.labs, self.alerts)
 
     @cached_property
+    def workspaces(self):
+        from .workspace import Workspaces
+        return Workspaces(self)
+
+    @cached_property
     def sessions(self):
         from .sessions import Sessions
         return Sessions(self.db, self.settings, self.accounts)
@@ -90,4 +95,6 @@ class ServerContext:
         return cls(settings, Database.open(settings.database_url))
 
     def close(self) -> None:
+        if "workspaces" in self.__dict__:
+            self.workspaces.close()                 # save each student's session before the database goes
         self.db.engine.dispose()

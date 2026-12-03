@@ -248,9 +248,18 @@ class MainScreen(Screen):
         client = self.app.client
         if client is None:
             return
-        st = client.context_stats()
-        s = SimpleNamespace(**client.state())                  # one snapshot per refresh
+        try:
+            st = client.context_stats()
+            s = SimpleNamespace(**client.state())              # one snapshot per refresh
+        except Exception:                                      # team server unreachable
+            self.query_one("#status", Static).update(
+                Text(" OFFLINE ", style=f"bold #0B0D0C on {ORANGE}") +
+                Text("  the server can't be reached — actions are paused, reconnecting…", style=ORANGE))
+            return
         t = Text()
+        if getattr(self.app, "team_label", ""):
+            t.append(f" {self.app.team_label} ", style=f"bold {WHITE} on #1F2622")
+            t.append(" ")
         hitl = s.mode == "hitl"
         t.append(" HITL " if hitl else " AUTO ", style=f"bold #0B0D0C on {ORANGE if hitl else GREEN}")
         t.append("  ")
@@ -339,6 +348,10 @@ class MainScreen(Screen):
                 self.notice(f"unknown command {text.split()[0]} — /help lists them", "error")
             else:
                 self.app.run_command(*parsed)
+            return
+        if getattr(self.app, "offline", False):
+            event.input.value = text                            # keep what was typed
+            self.notice("offline — actions are paused until the server is reachable again", "warning")
             return
         if self.app.client.busy:
             self.app.notify("the agent is working — esc interrupts", severity="warning")

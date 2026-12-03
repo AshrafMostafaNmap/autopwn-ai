@@ -1,0 +1,288 @@
+"""Lab workspaces (T7.4): the student's agent runs on the server.
+
+One engine session per (lab, student), behind the same JSON service as the
+solo app (T5.2). The student's client attaches over a WebSocket and detaches
+when it goes offline or locks; the session (a running turn included) stays
+on the server, so the supervisor sees one transcript and nothing depends on
+the student's machine.
+
+On the server the session is fenced in:
+- the model is reached only through the LLM gateway (server keys, budgets);
+- the scope is the lab's scope ∩ the student's slice, and can't be changed;
+- every tool call first passes the lab policy (identity, lab open,
+  permission, window, scope) and is audited centrally;
+- every validation check passes the lab's validation rule: off, allowed,
+  or a supervisor approval per check;
+- only a list of student commands is accepted: no provider keys, no MCP
+  servers (they would run programs on the server), no settings.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from ..llm.provider import LLMError, LLMResponse, ToolCall, Usage
+from .policy import technique_for_tool
+from .sessions import Principal
+
+STUDENT_COMMANDS = frozenset({
+    "session.start", "session.new", "session.close", "state", "ready", "chat", "cancel", "wait_idle",
+    "approval.answer", "set_mode", "set_model", "tools_info", "context_stats", "findings", "chat_entries",
+    "chat_meta", "conversation", "answer_count", "compact", "memory_overview", "sessions", "audit",
+    "provider_status", "connected_providers", "mcp_configs", "mcp_status", "export_chat", "generate_report"})
+MAX_DOWNLOAD = 25 * 1024 * 1024
+APPROVAL_TIMEOUT = 15 * 60
+
+
+class GatewayProvider:
+    """The engine's LLM provider on the server: every call goes through the
+    gateway, as the student, against their budget."""
+
+    def __init__(self, ws: Workspace, model: str):
+        self.ws, self.model = ws, model
+
+    def ensure_ready(self) -> list[str]:
+        allowed = self.ws.models()
+        if not allowed:
+            raise LLMError("the server offers no model for you in this lab — ask your supervisor")
+        if self.model not in allowed:
+            raise LLMError(f"model {self.model} is not offered to you in this lab (offered: {', '.join(allowed)})")
+        return []
+
+    def complete(self, messages, tools=None, **extra) -> LLMResponse:
+        from .llm import BudgetExceeded, GatewayError
+        ws, ctx = self.ws, self.ws.ctx
+        d = ws.decide(model=self.model)
+        if not d.allowed:
+            raise LLMError(f"refused by the lab policy: {d.reason}")
+        perms = d.permissions
+        tags = dict(actor=self.model, actor_type="model", lab_id=ws.lab_id, session_id=ws.session_id, ip=ws.ip,
+                    user=ws.username)
+        try:
+            out = ctx.llm.chat(user_id=ws.user_id, lab_id=ws.lab_id, session_id=ws.session_id or "",
+                               token_budget=perms.token_budget if perms else 0, model=self.model,
+                               messages=[m.to_dict() for m in messages],
+                               tools=[{"name": t.name, "description": t.description, "parameters": t.parameters}
+                                      for t in tools or []],
+                               max_tokens=int(extra.get("max_tokens") or 4096))
+        except BudgetExceeded as e:
+            ctx.audit.record("llm.chat", **tags, result="budget", reason=str(e))
+            ctx.alerts.raise_("llm.budget", f"{ws.username}: {e}", lab_id=ws.lab_id, username=ws.username)
+            raise LLMError(str(e), kind="BudgetExceeded") from e
+        except GatewayError as e:
+            ctx.audit.record("llm.chat", **tags, result="error", reason=str(e))
+            raise LLMError(str(e), kind="GatewayError") from e
+        ctx.audit.record("llm.chat", **tags, tools=[c["name"] for c in out["tool_calls"]], **out["usage"])
+        u = out["usage"]
+        return LLMResponse(out["content"], [ToolCall(c["id"], c["name"], c.get("arguments") or {})
+                                            for c in out["tool_calls"]],
+                           out.get("finish_reason"),
+                           Usage(u["prompt_tokens"], u["completion_tokens"], u["prompt_tokens"] + u["completion_tokens"],
+                                 u.get("cost_usd")), model=out.get("model") or self.model)
+
+
+class Workspace:
+    def __init__(self, ctx, lab_id: str, user_id: str, username: str):
+        from ..service import EngineService
+        self.ctx, self.lab_id, self.user_id, self.username = ctx, lab_id, user_id, username
+        self.dir = ctx.settings.data_dir / "workspaces" / lab_id / user_id
+        self.session_id: str | None = None
+        self.ip = ""
+        self.clients = 0
+        self.last_seen = time.time()
+        self.service = EngineService(self._factory)
+        self._lock = threading.Lock()
+
+    # ── who and what ───────────────────────────────────────────────────
+    def principal(self) -> Principal | None:
+        user = self.ctx.accounts.get(self.user_id)       # fresh: a disabled account stops at the next call
+        return None if user is None else Principal(user, self.session_id or "", self.lab_id, self.ip, "")
+
+    def decide(self, *, technique: str | None = None, targets: list[str] | None = None, model: str | None = None):
+        from .policy import Decision
+        p = self.principal()
+        if p is None:
+            return Decision(False, "identity", "account removed")
+        return self.ctx.policy.check(p, lab_id=self.lab_id, technique=technique, targets=targets, model=model)
+
+    def models(self) -> list[str]:
+        d = self.decide()
+        allowed = d.permissions.models if d.permissions else []
+        return [m for m in self.ctx.llm.offered() if not allowed or m in allowed]
+
+    # ── the engine session ─────────────────────────────────────────────
+    def _factory(self, resume: str | None = None):
+        from cryptography.fernet import Fernet
+
+        from ..config import Config
+        from ..engine import EngineSession
+        from ..settings import CredentialStore, Settings
+        from .permissions import student_scope
+        lab = self.ctx.labs.require(self.lab_id)
+        member = self.ctx.labs.member(self.lab_id, self.user_id)
+        scope = student_scope(lab, member.data if member else {})
+        self.dir.mkdir(parents=True, exist_ok=True)
+        cfg = Config()
+        cfg.run.root = str(self.dir / "runs")
+        settings = Settings.load(self.dir / "settings.json")
+        models = self.models()
+        if settings.model not in models:
+            settings.model = models[0] if models else (settings.model or "none/none")
+        settings.operator, settings.setup_done, settings.terms_accepted = self.username, True, True
+        settings.mcp_servers = []
+        s = EngineSession.create(config=cfg, settings=settings,
+                                 credentials=CredentialStore(self.dir / "keys", key=Fernet.generate_key()),
+                                 memory_path=self.dir / "memory.db", goal=f"lab {lab.name}",
+                                 targets=list(scope.in_scope), resume=resume,
+                                 provider_factory=lambda llm: GatewayProvider(self, llm.model))
+        s.set_scope(targets=list(scope.in_scope), out_of_scope=list(scope.out_of_scope), authorized=True)
+        s.set_rate_profile(lab.roe.rate)
+        s.registry.policy = self._tool_policy
+        s.validation_gate = self._validation_gate
+        return s
+
+    def _tool_policy(self, tool, args: dict) -> str | None:
+        from ..govern.scope import targets_in
+        technique = technique_for_tool(tool.name, getattr(tool, "category", ""))
+        targets = targets_in(args) if getattr(tool, "scoped", False) else None
+        d = self.decide(technique=technique, targets=targets)
+        if technique is not None or not d.allowed:
+            self.ctx.audit.record("tool.call", actor=self.username, actor_type="model", lab_id=self.lab_id,
+                                  session_id=self.session_id, ip=self.ip, tool=tool.name, technique=technique,
+                                  result="allowed" if d.allowed else "refused",
+                                  **({} if d.allowed else {"reason": d.reason, "step": d.step}))
+        if not d.allowed:
+            return d.reason + (f" ({'; '.join(d.rejected[:3])})" if d.rejected else "")
+        return None
+
+    def _validation_gate(self, finding, recipe: dict):
+        d = self.decide(technique="validation")
+        if not d.allowed:
+            return False
+        if not d.needs_approval:
+            return True
+        what = f"{recipe.get('validator', 'check')} on {finding.target.host}" \
+               f"{':' + str(finding.port) if finding.port else ''}"
+        a = self.ctx.approvals.request(lab_id=self.lab_id, requested_by=self.username, kind="validation",
+                                       what=what, why=finding.title, details={"finding": finding.id,
+                                                                              "workspace": True})
+        self.service._emit({"kind": "notice", "level": "system",
+                            "text": f"waiting for your supervisor to approve: {what}"})
+        if self.ctx.approvals.wait(a["id"], timeout=APPROVAL_TIMEOUT) != "approved":
+            self.service._emit({"kind": "notice", "level": "warning", "text": f"not approved: {what}"})
+            return False
+        return (self.ctx.approvals.get(a["id"]) or {}).get("decided_by") or True
+
+    # ── commands from the student's client ─────────────────────────────
+    def attach(self, p: Principal) -> None:
+        with self._lock:
+            self.session_id, self.ip = p.session_id, p.ip
+            self.clients += 1
+            self.last_seen = time.time()
+
+    def detach(self) -> None:
+        with self._lock:
+            self.clients = max(0, self.clients - 1)
+            self.last_seen = time.time()
+
+    def handle(self, cmd: str, args: dict) -> Any:
+        if cmd not in STUDENT_COMMANDS:
+            raise PermissionError(f"{cmd} is not available in a lab workspace")
+        svc = self.service
+        if cmd == "session.start":
+            with self._lock:
+                if svc.session is not None and not getattr(svc.session, "_closed", False) and not args.get("resume"):
+                    return svc.handle("state", {})                 # reattach: the session is already running
+                return svc.handle(cmd, args)
+        if svc.session is None:
+            raise RuntimeError("no session yet: send session.start")
+        if cmd == "set_model":
+            if args.get("api_base"):
+                raise PermissionError("the server decides where models are reached")
+            if args.get("model_id") not in self.models():
+                raise PermissionError(f"model {args.get('model_id')} is not offered to you in this lab")
+        if cmd in ("export_chat", "generate_report"):
+            d = self.decide(technique="report_export")
+            if not d.allowed:
+                raise PermissionError(d.reason)
+            out = svc.handle(cmd, args)
+            self.ctx.audit.record("workspace.export", actor=self.username, lab_id=self.lab_id,
+                                  session_id=self.session_id, ip=self.ip, what=cmd,
+                                  formats=args.get("formats") or [args.get("fmt", "txt")])
+            return _with_files(cmd, out)
+        if cmd == "session.close":
+            out = svc.handle(cmd, args)
+            svc.session._closed = True
+            return out
+        return svc.handle(cmd, args)
+
+    def handle_frame(self, frame: str) -> str:
+        req = json.loads(frame)
+        try:
+            result = self.handle(str(req.get("cmd", "")), dict(req.get("args") or {}))
+            out = {"id": req.get("id"), "ok": True, "result": result}
+        except Exception as e:
+            out = {"id": req.get("id"), "ok": False, "error": {"type": type(e).__name__, "message": str(e),
+                                                               "kinds": [c.__name__ for c in type(e).__mro__]}}
+        return json.dumps(out, default=str)
+
+    def close(self) -> None:
+        s = self.service.session
+        if s is not None and not getattr(s, "_closed", False):
+            try:
+                self.service.handle("session.close", {"status": "stopped"})
+            except Exception:
+                pass
+            s._closed = True
+
+
+def _file(path: str) -> dict:
+    p = Path(path)
+    if not p.is_file() or p.stat().st_size > MAX_DOWNLOAD:
+        return {"name": p.name, "error": "file too large to send"}
+    return {"name": p.name, "content_b64": base64.b64encode(p.read_bytes()).decode()}
+
+
+def _with_files(cmd: str, out: Any) -> Any:
+    """Reports and exports are made on the server; the client gets the files
+    (it saves them locally), never a server path."""
+    if cmd == "export_chat":
+        return _file(str(out))
+    if isinstance(out, dict):
+        for r in out.values():
+            if isinstance(r, dict) and r.get("ok") and r.get("path"):
+                r.update(_file(r.pop("path")))
+    return out
+
+
+class Workspaces:
+    def __init__(self, ctx):
+        self.ctx = ctx
+        self._all: dict[tuple[str, str], Workspace] = {}
+        self._lock = threading.Lock()
+
+    def get(self, p: Principal) -> Workspace:
+        key = (p.lab_id or "", p.user.id)
+        with self._lock:
+            ws = self._all.get(key)
+            if ws is None:
+                ws = self._all[key] = Workspace(self.ctx, p.lab_id or "", p.user.id, p.user.username)
+            return ws
+
+    def find(self, lab_id: str, user_id: str) -> Workspace | None:
+        return self._all.get((lab_id, user_id))
+
+    def list(self) -> list[Workspace]:
+        return list(self._all.values())
+
+    def close(self, lab_id: str | None = None, user_id: str | None = None) -> int:
+        with self._lock:
+            keys = [k for k in self._all if (lab_id is None or k[0] == lab_id) and (user_id is None or k[1] == user_id)]
+            gone = [self._all.pop(k) for k in keys]
+        for ws in gone:
+            ws.close()
+        return len(gone)

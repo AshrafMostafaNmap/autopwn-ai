@@ -290,3 +290,51 @@ class TeamLoginScreen(Screen):
             return
         self._pin = ""
         self.app.call_from_thread(self.dismiss, self.api)
+
+
+class LockScreen(Screen):
+    """Idle or signed out: the workspace is hidden until the PIN is entered
+    again. The agent's session keeps running on the server."""
+    BINDINGS = [Binding("escape", "noop", show=False)]
+
+    def __init__(self, api, reason: str) -> None:
+        super().__init__()
+        self.api, self.reason = api, reason
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="team"):
+            yield Label("AutoPwn — locked", id="team-title")
+            yield Static(Text(self.reason, style=GRAY), id="lock-reason")
+            yield Static(Text.assemble((self.api.lab.get("name", ""), f"bold {WHITE}"),
+                                       (f"  ({self.api.lab.get('id', '')}) · ", GRAY),
+                                       (self.api.user.get("username", ""), WHITE)))
+            yield Label("PIN", classes="field")
+            yield Input(password=True, placeholder="your PIN", id="lock-pin")
+            yield Static(Text("ctrl+c quits", style=FAINT))
+            yield Static("", id="team-msg")
+
+    def on_mount(self) -> None:
+        self.query_one("#lock-pin", Input).focus()
+
+    def action_noop(self) -> None:
+        pass
+
+    @on(Input.Submitted, "#lock-pin")
+    def _entered(self, event: Input.Submitted) -> None:
+        pin, event.input.value = event.value, ""
+        if pin:
+            self._unlock(pin)
+
+    @work(thread=True, exclusive=True, group="team-unlock", exit_on_error=False)
+    def _unlock(self, pin: str) -> None:
+        from ..client.api import ApiError
+        self.app.call_from_thread(self._msg, "checking…", GRAY)
+        try:
+            self.api.open_lab(self.api.lab["id"], self.api.user["username"], pin)
+        except ApiError as e:
+            self.app.call_from_thread(self._msg, str(e), RED)
+            return
+        self.app.call_from_thread(self.dismiss, True)
+
+    def _msg(self, text: str, color: str = ORANGE) -> None:
+        self.query_one("#team-msg", Static).update(Text(text, style=color))

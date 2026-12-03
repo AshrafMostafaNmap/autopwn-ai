@@ -28,7 +28,8 @@ def register_pipeline_tools(registry: ToolRegistry, *, session) -> None:
         return ScopeSpec(list(session.targets), list(session.config.scope.out_of_scope))
 
     def context(scan: Scan, approve: Callable | None) -> StageContext:
-        hitl = session.mode == "hitl"
+        # ask before each check in HITL mode, or when the team server gates validation
+        hitl = session.mode == "hitl" or getattr(session, "validation_gate", None) is not None
         return StageContext(scan=scan, scope=scope_spec(), governor=session.governor, vault=session.vault,
                             roe=RulesOfEngagement(validation_needs_approval=hitl, rate=session.rate_profile),
                             evidence=session.evidence, intel=getattr(session, "intel", None), on_event=lambda kind, **f: session.ctx.logger.info(kind, **f),

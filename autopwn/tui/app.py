@@ -44,6 +44,7 @@ from .dialogs import (
 from .main import MainScreen
 
 ROLES = ("Pentester", "Scope Approver", "Admin", "Viewer")     # Viewer cannot approve tools
+IDLE_LOCK = 15 * 60                                            # team mode: lock after 15 minutes without input
 
 MARKDOWN_THEME = Theme({
     "markdown.h1": f"bold {GREEN}", "markdown.h1.border": GREEN,
@@ -106,15 +107,26 @@ class AutoPwnApp(App):
         Binding("f3", "cycle_role", show=False),
     ]
 
-    def __init__(self, session_factory: Callable | None = None, *, setup: bool = False, **kw) -> None:
+    def __init__(self, session_factory: Callable | None = None, *, setup: bool = False, team: dict | None = None,
+                 **kw) -> None:
         super().__init__(**kw)
         self._force_setup = setup
         from ..service import EngineClient, EngineService, LocalTransport
-        # solo mode: the engine runs behind its service boundary, embedded in this process;
-        # the TUI talks to it only through the client (JSON commands and events)
-        self.service = EngineService(session_factory or _default_factory())
         self.client: EngineClient | None = None
-        self._client = EngineClient(LocalTransport(self.service))
+        # team mode (T7.4): the engine runs on the team server, reached over the pinned TLS
+        # connection; solo mode: it runs behind the same service boundary, in this process.
+        # Either way the TUI talks to it only through the client (JSON commands and events).
+        self.team = team
+        self.api = self.transport = None
+        self.team_label = ""
+        self.offline = self._locked = False
+        self.idle_lock = (team or {}).get("idle_lock", IDLE_LOCK)
+        self._last_input = time.monotonic()
+        if team is None:
+            self.service = EngineService(session_factory or _default_factory())
+            self._client = EngineClient(LocalTransport(self.service))
+        else:
+            self.service = self._client = None
         self.main: MainScreen | None = None
         self.provider_ok = False
         self.role = ROLES[0]
@@ -123,6 +135,17 @@ class AutoPwnApp(App):
 
     def on_mount(self) -> None:
         self.console.push_theme(MARKDOWN_THEME)
+        if self.team is None:
+            self._begin()
+            return
+        from .team import TeamLoginScreen
+        if self.team.get("api") is not None:                     # already signed in (`autopwnai run --lab`, tests)
+            self._signed_in(self.team["api"])
+        else:
+            self.push_screen(TeamLoginScreen(address=self.team.get("address")), self._signed_in)
+        self.set_interval(10, self._check_idle)
+
+    def _begin(self) -> None:
         try:
             self._client.start()
         except Exception as e:
@@ -132,7 +155,9 @@ class AutoPwnApp(App):
         self.client.subscribe(lambda rec: self.post_message(EngineEvent(rec)))
         self.main = MainScreen()
         self.push_screen(self.main)
-        if self._force_setup or not self.client.settings.setup_done:
+        if self.team is not None:                                # the server's model, scope and keys
+            self._startup()
+        elif self._force_setup or not self.client.settings.setup_done:
             self.action_setup(first_run=not self.client.settings.setup_done)
         else:
             self._startup()
@@ -178,7 +203,76 @@ class AutoPwnApp(App):
     def session(self):
         """The embedded engine session, for tests and debugging only: the TUI
         itself goes through `self.client` (a test checks this)."""
-        return self.service.session
+        return self.service.session if self.service is not None else None
+
+    # ── team mode (T7.4) ───────────────────────────────────────────────
+    def _signed_in(self, api) -> None:
+        if api is None:
+            self.exit()
+            return
+        self.api = api
+        self.team_label = f"{api.lab.get('name', '')} · {api.user.get('username', '')}"
+        self._connect_workspace()
+
+    @work(thread=True, group="team-connect", exit_on_error=False)
+    def _connect_workspace(self) -> None:
+        from ..client.remote import RemoteTransport
+        from ..service import EngineClient
+        from ..settings import data_dir
+        try:
+            self.transport = RemoteTransport(self.api, downloads=data_dir() / "labs" / self.api.lab["id"])
+            self.transport.connect()
+        except Exception as e:
+            self.call_from_thread(self.push_screen, FatalScreen(f"could not open the lab workspace: {e}"))
+            return
+        self._client = EngineClient(self.transport)
+        self.call_from_thread(self._begin)
+
+    async def on_event(self, event) -> None:
+        from textual import events
+        if isinstance(event, events.Key | events.MouseDown | events.Paste):
+            self._last_input = time.monotonic()
+        await super().on_event(event)
+
+    def _check_idle(self) -> None:
+        if self.team is not None and self.api is not None and not self._locked \
+                and time.monotonic() - self._last_input > self.idle_lock:
+            self.lock(f"locked after {int(self.idle_lock // 60) or 1} minute(s) without activity — your agent "
+                      "keeps working on the server")
+
+    def lock(self, reason: str) -> None:
+        """Hide the workspace and drop the tokens; the PIN opens it again."""
+        from .team import LockScreen
+        if self._locked or self.api is None:
+            return
+        self._locked = True
+        if self.transport is not None:
+            self.transport.close()
+        threading.Thread(target=self.api.logout, daemon=True).start()
+        self.push_screen(LockScreen(self.api, reason), self._unlocked)
+
+    def _unlocked(self, _ok) -> None:
+        self._last_input = time.monotonic()
+        self._reconnect_after_unlock()
+
+    @work(thread=True, group="team-connect", exit_on_error=False)
+    def _reconnect_after_unlock(self) -> None:
+        try:
+            self.transport.connect()
+            self.client.start()                                   # reattaches to the running session
+        except Exception as e:
+            self._locked = False
+            self.call_from_thread(self.lock, f"could not reopen the workspace: {e}")
+            return
+        self._locked = self.offline = False
+        self.call_from_thread(self._resync, "unlocked")
+
+    def _resync(self, why: str) -> None:
+        if self.main is None or not self.main.is_mounted:
+            return
+        self.main.clear()
+        self.main.replay(self.client.conversation())
+        self.main.notice(f"{why} — {self.client.turns} turn(s) on the server", "success")
 
     @work(thread=True, group="startup", exit_on_error=False)
     def _startup(self, after_setup: bool = False) -> None:
@@ -205,6 +299,26 @@ class AutoPwnApp(App):
 
     def on_engine_event(self, message: EngineEvent) -> None:
         kind = message.record.get("kind")
+        if kind == "connection.lost":
+            self.offline = True
+            if self.main is not None and self.main.is_mounted:
+                self.main.notice("offline — the server can't be reached; actions are paused while reconnecting",
+                                 "warning")
+                self.main.refresh_status()
+            return
+        if kind == "connection.restored":
+            self.offline = False
+            self._resync("back online")
+            return
+        if kind == "connection.signed_out":
+            self.offline = False
+            self.lock("signed out by the server (idle too long, ended by your supervisor, or expired) — enter "
+                      "your PIN to continue")
+            return
+        if kind == "notice":
+            if self.main is not None and self.main.is_mounted:
+                self.main.notice(str(message.record.get("text", "")), message.record.get("level", "system"))
+            return
         if kind == "approval.request":
             self._ask_approval(message.record)
             return
@@ -450,13 +564,21 @@ class AutoPwnApp(App):
         self._startup()
 
     def _close_session(self) -> None:
-        if self._exiting or self.client is None:
+        if self._exiting:
+            return
+        if self.client is None:          # team mode, never got past the login screen
+            if self.api is not None:
+                self.api.logout()
             return
         self._exiting = True
         try:
             self.client.close()          # the service cancels a running turn and refuses pending approvals
         except Exception:
             pass
+        if self.transport is not None:   # team mode: drop the socket and the tokens
+            self.transport.close()
+        if self.api is not None:
+            self.api.logout()
 
     def copy_to_clipboard(self, text: str) -> None:
         """OSC 52 for terminals that support it, plus the desktop clipboard tool
@@ -551,7 +673,10 @@ def _default_factory(config_path: str | None = None) -> Callable:
     return factory
 
 
-def run_app(config_path: str | None = None, *, setup: bool = False) -> None:
+def run_app(config_path: str | None = None, *, setup: bool = False, team: dict | None = None) -> None:
+    if team is not None:
+        AutoPwnApp(team=team).run()
+        return
     AutoPwnApp(session_factory=_default_factory(config_path), setup=setup).run()
 
 

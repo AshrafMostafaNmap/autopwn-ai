@@ -124,6 +124,8 @@ class EngineSession:
         self._provider_factory = provider_factory or LLMProvider
         self._provider = None
         self._approver: Approver | None = None
+        # team server: every validation check also needs this (finding, recipe) -> who approved, or False
+        self.validation_gate: Callable | None = None
         self._turn_lock = threading.Lock()
         self._closed = False
         self._ephemeral_root: str | None = None
@@ -427,10 +429,20 @@ class EngineSession:
                         arguments={"finding": finding.id, "title": finding.title, "host": finding.target.host,
                                    "check": recipe.get("validator", ""), **recipe.get("params", {})})
         tool = Tool(name="validate", description="safe, read-only validation of a finding", requires_approval=True)
-        decision = self._decide(call, tool)
-        self.audit.record("validation.approval", finding=finding.id, check=recipe.get("validator", ""),
-                          approved=decision.approved)
-        return "operator" if decision.approved else False
+        who = "auto"
+        if self.mode == "hitl":
+            decision = self._decide(call, tool)
+            self.audit.record("validation.approval", finding=finding.id, check=recipe.get("validator", ""),
+                              approved=decision.approved)
+            if not decision.approved:
+                return False
+            who = "operator"
+        if self.validation_gate is not None:
+            gate = self.validation_gate(finding, recipe)
+            if not gate:
+                return False
+            who = gate if isinstance(gate, str) else who
+        return who
 
     @property
     def mode(self) -> str:

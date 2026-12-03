@@ -141,6 +141,23 @@ class Sessions:
             raise AuthError("account disabled")
         return Tokens(self._access(user, sid, lab_id, client), f"{sid}.{new}", self.settings.access_ttl, sid)
 
+    def alive(self, session_id: str) -> bool:
+        """Still signed in (not ended, expired or idle)? Counts as activity.
+        Checked on every workspace message, since a WebSocket outlives tokens."""
+        now = self.clock()
+        with self.db.session() as s:
+            row = s.get(SessionRow, session_id)
+            try:
+                row = self._live(row, now)
+            except AuthError:
+                s.commit()
+                return False
+            if now - row.last_seen >= TOUCH_EVERY:
+                row.last_seen = now
+            user_id = row.user_id
+        user = self.accounts.get(user_id)
+        return user is not None and user.active
+
     def end(self, session_id: str) -> None:
         with self.db.session() as s:
             s.execute(update(SessionRow).where(SessionRow.id == session_id).values(revoked=True))
