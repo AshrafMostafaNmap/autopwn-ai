@@ -74,7 +74,7 @@ def test_cli_init_roster_reset(tmp_path, monkeypatch, capsys):
     d = str(tmp_path / "srv")
     with pytest.raises(SystemExit) as e:
         main(["server", "init", "--username", "doctor", "--dir", d])
-    assert e.value.code in (0, None) and "supervisor doctor created" in capsys.readouterr().out
+    assert e.value.code in (0, None) and "admin doctor created" in capsys.readouterr().out
     roster = tmp_path / "r.csv"
     roster.write_text("username,name\nali,Ali\n")
     with pytest.raises(SystemExit):

@@ -34,6 +34,11 @@ class Alerts:
                 q = q.where(AlertRow.acknowledged.is_(False))
             return [_alert(r) for r in s.scalars(q.limit(500))]
 
+    def get(self, alert_id: int) -> dict | None:
+        with self.db.session() as s:
+            row = s.get(AlertRow, alert_id)
+            return _alert(row) if row else None
+
     def acknowledge(self, alert_id: int) -> bool:
         with self.db.session() as s:
             row = s.get(AlertRow, alert_id)

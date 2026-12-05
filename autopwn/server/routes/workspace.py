@@ -18,7 +18,7 @@ import json
 
 from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 
-from ..deps import staff, supervisor
+from ..deps import lab_reader, lab_writer
 from ..sessions import AuthError, Principal
 
 SIGNED_OUT, FORBIDDEN = 4401, 4403
@@ -111,7 +111,7 @@ def setup(app: FastAPI, ctx) -> None:
         return lab, u
 
     @r.get("/labs/{lab_id}/workspaces")
-    def workspaces(lab_id: str, _: Principal = Depends(staff)) -> list[dict]:
+    def workspaces(lab_id: str, _: Principal = Depends(lab_reader)) -> list[dict]:
         lab = ctx.labs.get(lab_id)
         if lab is None:
             raise HTTPException(404, "no such lab")
@@ -127,7 +127,7 @@ def setup(app: FastAPI, ctx) -> None:
         return out
 
     @r.get("/labs/{lab_id}/workspaces/{username}")
-    def transcript(lab_id: str, username: str, limit: int = 400, p: Principal = Depends(staff)) -> dict:
+    def transcript(lab_id: str, username: str, limit: int = 400, p: Principal = Depends(lab_reader)) -> dict:
         lab, u = member_or_404(lab_id, username)
         ws = ctx.workspaces.find(lab.id, u.id)
         ctx.audit.record("workspace.view", **p.tags() | {"lab_id": lab.id}, student=u.username)
@@ -136,23 +136,23 @@ def setup(app: FastAPI, ctx) -> None:
 
     @r.post("/labs/{lab_id}/workspaces/{username}/pause")
     def pause(lab_id: str, username: str, paused: bool = Body(..., embed=True),
-              p: Principal = Depends(supervisor)) -> dict:
+              p: Principal = Depends(lab_writer)) -> dict:
         lab, u = member_or_404(lab_id, username)
         ws = ctx.workspaces.find(lab.id, u.id)
         if ws is None:
             raise HTTPException(409, f"{username} has no workspace open")
         (ws.pause if paused else ws.resume)(p.user.username)
-        ctx.events.publish(lab.id, "workspace.paused" if paused else "workspace.resumed", username=u.username,
-                           by=p.user.username)
+        ctx.events.publish(lab.id, "workspace.paused" if paused else "workspace.resumed", to_user=u.id,
+                           username=u.username, by=p.user.username)
         return ws.summary()
 
     @r.post("/labs/{lab_id}/workspaces/{username}/stop")
-    def stop(lab_id: str, username: str, p: Principal = Depends(supervisor)) -> dict:
+    def stop(lab_id: str, username: str, p: Principal = Depends(lab_writer)) -> dict:
         """Stop the agent, save and close the workspace, and sign the student out of this lab."""
         lab, u = member_or_404(lab_id, username)
         closed = ctx.workspaces.close(lab.id, u.id)
         ended = ctx.sessions.end_all(u.id, lab_id=lab.id)
-        ctx.events.publish(lab.id, "workspace.stopped", username=u.username, by=p.user.username)
+        ctx.events.publish(lab.id, "workspace.stopped", to_user=u.id, username=u.username, by=p.user.username)
         return {"closed": bool(closed), "sessions_ended": ended}
 
     app.include_router(r)

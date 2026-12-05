@@ -11,6 +11,8 @@ an event in its history.
 
 Remediation (T8.4):  open → in_progress → fixed;  fixed → reopened (a retest
 or a new detection still sees it) → in_progress → fixed …
+
+Ownership is by user id (`owner_id`); `owner` keeps the username for display.
 """
 from __future__ import annotations
 
@@ -18,11 +20,11 @@ import json
 import time
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from ..core.findings import Finding, RemediationStatus, Status
 from ..db import Database
-from ..db.tables import FindingEventRow, LabFindingRow
+from ..db.tables import FindingEventRow, LabFindingRow, UserRow
 from ..models.serde import to_dict
 
 SEVERITIES = ("critical", "high", "medium", "low", "info")
@@ -41,7 +43,8 @@ class FindingError(ValueError):
 
 def _public(r: LabFindingRow, *, full: bool = False) -> dict:
     d = r.data or {}
-    out = {"id": r.id, "lab_id": r.lab_id, "owner": r.owner, "finding_id": r.finding_id, "source": r.source,
+    out = {"id": r.id, "lab_id": r.lab_id, "owner": r.owner, "owner_id": r.owner_id, "finding_id": r.finding_id,
+           "source": r.source,
            "scan_id": r.scan_id, "title": r.title, "address": r.address, "port": r.port, "status": r.status,
            "severity": r.severity, "cvss": r.cvss, "risk_score": r.risk_score,
            "remediation_status": r.remediation_status, "signed_off_by": r.signed_off_by,
@@ -70,19 +73,23 @@ class LabFindings:
 
     # ── writing ────────────────────────────────────────────────────────
     def upsert(self, lab_id: str, owner: str, f: Finding, *, source: str, scan_id: str | None = None,
-               evidence: list | None = None, actor: str | None = None) -> int:
+               evidence: list | None = None, actor: str | None = None, owner_id: str | None = None) -> int:
         """Add or refresh a finding; returns its row id. No-op when nothing changed."""
         now = self.clock()
         data = f.to_dict()
         ev = [to_dict(e) if not isinstance(e, dict) else e for e in evidence or []]
         with self.db.session() as s:
+            if owner_id is None:                       # callers that only know the username (scan jobs)
+                owner_id = s.scalar(select(UserRow.id).where(UserRow.username == owner))
             r = s.scalar(select(LabFindingRow).where(LabFindingRow.lab_id == lab_id, LabFindingRow.owner == owner,
                                                      LabFindingRow.finding_id == f.id))
             new = r is None
             if new:
-                r = LabFindingRow(lab_id=lab_id, owner=owner, finding_id=f.id, source=source, created_at=now,
-                                  remediation_status=RemediationStatus.OPEN.value, evidence=[])
+                r = LabFindingRow(lab_id=lab_id, owner=owner, owner_id=owner_id, finding_id=f.id, source=source,
+                                  created_at=now, remediation_status=RemediationStatus.OPEN.value, evidence=[])
                 s.add(r)
+            elif r.owner_id is None:
+                r.owner_id = owner_id
             data["remediation_status"] = r.remediation_status          # the supervisor's, not the scanner's
             old_ev = list(r.evidence or [])
             merged = {_ev_key(e): e for e in old_ev} | {_ev_key(e): e for e in ev}
@@ -113,7 +120,7 @@ class LabFindings:
                                       data={"from": "fixed", "to": "reopened", "why": "reproduced by a new check",
                                             "scan": scan_id}))
         if new and self.events is not None:
-            self.events.publish(lab_id, "finding.new", id=rid, owner=owner, title=f.title[:120],
+            self.events.publish(lab_id, "finding.new", to_user=owner_id, id=rid, owner=owner, title=f.title[:120],
                                 severity=f.severity.rating.value, status=f.status.value)
         return rid
 
@@ -198,13 +205,19 @@ class LabFindings:
     def list(self, *, lab_id: str | None = None, owner: str | None = None, severity: list[str] | None = None,
              status: list[str] | None = None, remediation: list[str] | None = None, address: str | None = None,
              q: str | None = None, signed_off: bool | None = None, sort: str = "severity", order: str = "desc",
-             limit: int = 500, offset: int = 0) -> dict:
+             limit: int = 500, offset: int = 0, lab_ids: set[str] | None = None, owner_id: str | None = None) -> dict:
+        """Filtered findings: one lab or a set of labs (None = all); `owner_id`
+        pins them to one user (what a student is limited to)."""
         with self.db.session() as s:
             query = select(LabFindingRow)
             if lab_id:
                 query = query.where(LabFindingRow.lab_id == lab_id)
+            if lab_ids is not None:
+                query = query.where(LabFindingRow.lab_id.in_(sorted(lab_ids)))
             if owner:
                 query = query.where(LabFindingRow.owner == owner)
+            if owner_id:
+                query = query.where(LabFindingRow.owner_id == owner_id)
             if severity:
                 query = query.where(LabFindingRow.severity.in_(severity))
             if status:
@@ -232,8 +245,9 @@ class LabFindings:
             by_id = {r.id: r for r in s.scalars(select(LabFindingRow).where(LabFindingRow.id.in_(ids)))} if ids else {}
             return [_public(by_id[i], full=True) for i in ids if i in by_id]
 
-    def stats(self, *, lab_id: str | None = None, owner: str | None = None) -> dict:
-        items = self.list(lab_id=lab_id, owner=owner, limit=5000)["items"]
+    def stats(self, *, lab_id: str | None = None, owner: str | None = None, lab_ids: set[str] | None = None,
+              owner_id: str | None = None) -> dict:
+        items = self.list(lab_id=lab_id, owner=owner, lab_ids=lab_ids, owner_id=owner_id, limit=5000)["items"]
         def count(key: str, order: tuple = ()) -> dict:
             c: dict[str, int] = {k: 0 for k in order}
             for x in items:
@@ -248,13 +262,9 @@ class LabFindings:
             if SEVERITIES.index(x["severity"]) < SEVERITIES.index(a["worst"]):
                 a["worst"] = x["severity"]
         top = sorted(assets.values(), key=lambda a: (SEVERITIES.index(a["worst"]), -a["findings"]))[:10]
-        with self.db.session() as s:
-            q = select(LabFindingRow.owner, func.count()).group_by(LabFindingRow.owner)
-            if lab_id:
-                q = q.where(LabFindingRow.lab_id == lab_id)
-            if owner:
-                q = q.where(LabFindingRow.owner == owner)
-            per_owner = dict(s.execute(q).all())
+        per_owner: dict[str, int] = {}
+        for x in items:
+            per_owner[x["owner"]] = per_owner.get(x["owner"], 0) + 1
         return {"total": len(items), "severity": count("severity", SEVERITIES),
                 "status": count("status", tuple(x.value for x in Status)),
                 "remediation": count("remediation_status", tuple(REMEDIATION)),

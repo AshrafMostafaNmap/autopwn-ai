@@ -191,6 +191,7 @@ def test_agent_findings_are_synced_per_student(tmp_path):
                 severity=SeverityInfo(4.3), port=80)
     ws = Workspace.__new__(Workspace)
     ws.ctx, ws.lab_id, ws.username = srv.ctx, lab["id"], "sara"
+    ws.user_id = srv.ctx.accounts.by_username("sara").id
     ws.service = SimpleNamespace(session=SimpleNamespace(findings=lambda: [f], repo=None))
     ws._on_event({"kind": "tool.result"})                      # not the end of a turn: nothing yet
     assert srv.call("GET", "/api/findings", sara).json()["total"] == 0

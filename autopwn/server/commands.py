@@ -94,21 +94,24 @@ def _secret(console, prompt: str, env: str) -> str:
 
 
 def init(args, console, s: ServerSettings) -> int:
-    """Create the database and the first supervisor."""
+    """Create the database and the first admin (later runs with a username
+    add a supervisor; admins create other accounts from the dashboard)."""
     from .accounts import AccountError
     ctx, acc = _accounts(s)
     try:
-        if acc.count("supervisor") and not args.username:
-            console.print("[green]already initialized[/]: " + ", ".join(u.username for u in acc.list("supervisor")))
+        admins = acc.list("admin")
+        if admins and not args.username:
+            console.print("[green]already initialized[/]: admin " + ", ".join(u.username for u in admins))
             return 0
-        username = args.username or input("supervisor username: ").strip()
+        role = "supervisor" if admins else "admin"
+        username = args.username or input(f"{role} username: ").strip()
         password = _secret(console, "password (12+ characters)", "AUTOPWN_SERVER_ADMIN_PASSWORD")
         try:
-            u = acc.create(username, "supervisor", password=password, display_name=username)
+            u = acc.create(username, role, password=password, display_name=username)
         except AccountError as e:
             console.print(f"[red]{e}[/]")
             return 2
-        console.print(f"[green]supervisor {u.username} created[/] · database {ctx.db.url}")
+        console.print(f"[green]{role} {u.username} created[/] · database {ctx.db.url}")
         return 0
     finally:
         ctx.close()

@@ -169,6 +169,12 @@ class Sessions:
                 q = q.where(SessionRow.lab_id == lab_id)
             return s.execute(q.values(revoked=True)).rowcount
 
+    def get(self, session_id: str) -> dict | None:
+        with self.db.session() as s:
+            r = s.get(SessionRow, session_id)
+            return None if r is None else {"session_id": r.id, "user_id": r.user_id, "lab_id": r.lab_id,
+                                           "revoked": r.revoked}
+
     def active(self, *, lab_id: str | None = None) -> list[dict]:
         now = self.clock()
         with self.db.session() as s:

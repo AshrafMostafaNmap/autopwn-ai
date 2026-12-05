@@ -82,11 +82,14 @@ class CentralAudit:
         return {"ok": True, "entries": n, "broken_at": None}
 
     def entries(self, *, lab_id: str | None = None, actor: str | None = None, action: str | None = None,
-                since: float | None = None, limit: int = 500) -> list[dict]:
+                since: float | None = None, limit: int = 500, lab_ids: set[str] | None = None) -> list[dict]:
+        """Newest first; `lab_ids` limits to those labs (None = every entry)."""
         with self.db.session() as s:
             q = select(AuditRow).order_by(AuditRow.seq.desc())
             if lab_id is not None:
                 q = q.where(AuditRow.lab_id == lab_id)
+            if lab_ids is not None:
+                q = q.where(AuditRow.lab_id.in_(sorted(lab_ids)))
             if actor is not None:
                 q = q.where(AuditRow.actor == actor)
             if action is not None:
