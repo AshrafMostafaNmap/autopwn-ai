@@ -157,3 +157,17 @@ def test_evidence_and_other_stage_output(db):
                                                   "rejected": [{"target": "10.0.0.1",
                                                                 "reason": "explicitly OUT of scope"}],
                                                   "notes": []}]
+
+
+def test_saving_a_scan_keeps_what_other_writers_put_in_its_data(db):
+    from autopwn.db.tables import ScanRow
+    st = Store(db)
+    scan = Scan(["10.0.0.5"])
+    st.save_scan(scan)
+    with db.session() as s:                              # the API asks to cancel; the worker beats
+        row = s.get(ScanRow, scan.id)
+        row.data = {**row.data, "cancel": True, "options": {"full": True}, "heartbeat": 1}
+    st.save_scan(scan)                                   # the orchestrator saves its progress
+    with db.session() as s:
+        data = s.get(ScanRow, scan.id).data
+    assert data["cancel"] is True and data["options"] == {"full": True} and data["targets"] == ["10.0.0.5"]

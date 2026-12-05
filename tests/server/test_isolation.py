@@ -230,6 +230,8 @@ def test_workspace_runs_stay_in_the_students_folder_whatever_the_environment(wor
             assert s.ctx.run_dir.parent == ws.dir / "runs"
             assert s.evidence.root == ws.dir / "evidence" and str(ws.dir) in s.database.url
             assert s.repo.scope == f"{lab['id']}/{ws.user_id}"
+            memory_file = s.memory._conn.execute("PRAGMA database_list").fetchone()[2]
+            assert memory_file == str(ws.dir / "memory.db")                   # long-term memory too
         assert ali.dir != sara.dir and not (tmp_path / "shared-runs").exists() and not (tmp_path / "shared.db").exists()
         stats = ali.handle("context_stats", {})
         assert stats["run_dir"] == ali.service.session.ctx.run_id                       # an id, not a server path

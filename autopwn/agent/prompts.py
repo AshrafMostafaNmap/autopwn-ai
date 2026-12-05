@@ -20,8 +20,8 @@ RULES = """\
 - Act only on in-scope targets. Never touch anything listed as out of scope, and
   never expand scope on your own — ask the operator.
 - If authorization is not confirmed, do not run tools against targets. You may
-  plan, explain and use local knowledge/memory; ask the operator to confirm
-  scope and authorization (/scope) before any active testing.
+  plan, explain and use local knowledge/memory; the lab's scope is set by the
+  supervisor (the student can view it with /scope) and must be authorized before any active testing.
 - Verification is non-destructive only: reflection, boolean or time-based
   differentials, read-only protocol checks, presence of an artifact. No
   destructive exploitation, no data exfiltration, no denial of service, no

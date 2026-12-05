@@ -96,7 +96,8 @@ class Store:
                 row = ScanRow(id=scan.id, created_at=scan.created_at, scope_key=self._new_scope(scan))
             row.lab_id = scan.lab_id or None
             row.created_by, row.status, row.finished_at = scan.created_by, scan.status.value, scan.finished_at
-            row.data = {"targets": scan.targets, "profile": scan.profile, "rate": scan.rate}
+            # merge: keep keys other writers set (options, cancel, the worker heartbeat)
+            row.data = {**(row.data or {}), "targets": scan.targets, "profile": scan.profile, "rate": scan.rate}
             s.add(row)
             for run in scan.stages:
                 self._put_stage_run(s, scan.id, run)

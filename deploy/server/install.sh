@@ -12,7 +12,7 @@
 #   --no-lab              stop running the cyber range
 #   --build               build the image from this source instead of pulling it
 #   --no-auto-update      no weekly feed updates (servers without internet access)
-#   --admin-user <name>   the first supervisor (the password is asked for, or read
+#   --admin-user <name>   the first admin (the password is asked for, or read
 #                         from AUTOPWN_SERVER_ADMIN_PASSWORD)
 #   --name <text>         the name students see when the client finds the server
 #   --port <n>            HTTPS port of the API and dashboard (default 8443)
@@ -189,19 +189,19 @@ until curl -fsk "https://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; do
 done
 step "API healthy on :$PORT"
 
-# ── 8. the first supervisor ──────────────────────────────────────────────────
-if ap compose exec -T api autopwnai server users 2>/dev/null | grep -q ' supervisor '; then
-    step "supervisor account already exists"
+# ── 8. the first admin ───────────────────────────────────────────────────────
+if ap compose exec -T api autopwnai server users 2>/dev/null | grep -qE ' (admin|supervisor) '; then
+    step "admin account already exists"
 elif [ -n "${AUTOPWN_SERVER_ADMIN_PASSWORD:-}" ] && [ -n "$ADMIN_USER" ]; then
     ap compose exec -T -e AUTOPWN_SERVER_ADMIN_PASSWORD api autopwnai server init --username "$ADMIN_USER" \
-        || fail "could not create the supervisor"
+        || fail "could not create the admin"
 elif [ -r /dev/tty ]; then
     say ""
-    say "${B}Create the supervisor account${N} ${D}(signs in to the web dashboard; password: 12+ characters)${N}"
+    say "${B}Create the admin account${N} ${D}(signs in to the web dashboard; password: 12+ characters)${N}"
     ap compose exec api autopwnai server init ${ADMIN_USER:+--username "$ADMIN_USER"} </dev/tty >/dev/tty 2>&1 \
-        || fail "could not create the supervisor — run: autopwn-server init"
+        || fail "could not create the admin — run: autopwn-server init"
 else
-    warn "no terminal to ask for the supervisor: run ${B}autopwn-server init${N} afterwards"
+    warn "no terminal to ask for the admin: run ${B}autopwn-server init${N} afterwards"
 fi
 
 # ── 9. Greenbone's admin password (the worker signs in with it) ──────────────

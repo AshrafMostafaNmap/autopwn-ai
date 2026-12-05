@@ -82,7 +82,7 @@ def open_lab(api: ApiClient, console, *, lab_id: str | None, username: str | Non
     if not username:
         raise SignInError("no username")
     labs = api.labs(username)
-    mine = [lab for lab in labs if lab.get("member")]
+    mine = [lab for lab in labs if lab.get("member", True)]   # the server no longer says who is a member
     if lab_id:
         lab_id = lab_id.strip().upper()
         if not any(lab["id"] == lab_id for lab in labs):
@@ -91,7 +91,7 @@ def open_lab(api: ApiClient, console, *, lab_id: str | None, username: str | Non
         lab_id = mine[0]["id"]
         console.print(f"lab [bold]{mine[0]['name']}[/] ({lab_id})")
     elif not mine:
-        raise SignInError(f"{username} is not in any open lab — check the username, or ask your supervisor")
+        raise SignInError("no lab is open on this server right now — ask your supervisor")
     else:
         for i, lab in enumerate(mine, 1):
             console.print(f"  {i}. {lab['name']}  [dim]{lab['id']}[/]")

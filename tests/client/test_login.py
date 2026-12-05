@@ -24,9 +24,9 @@ def _class(tmp_path):
 def test_api_client_lab_list_login_pin_and_refresh(tmp_path):
     srv, sup, week3, other, otp = _class(tmp_path)
     api = ApiClient(http=srv.http)
-    assert {lab["id"]: lab["member"] for lab in api.labs("ali")} == {week3["id"]: True, other["id"]: False}
-    assert all(not lab["member"] for lab in api.labs("nobody"))                  # looks like "in no lab"
-    assert "member" not in api.labs()[0]
+    # every open lab is listed and membership is never revealed: the PIN check decides
+    assert {lab["id"] for lab in api.labs("ali")} == {week3["id"], other["id"]}
+    assert all("member" not in lab for lab in api.labs("ali") + api.labs("nobody") + api.labs())
     with pytest.raises(ApiError) as e:
         api.open_lab(other["id"], "ali", otp)
     assert e.value.status == 401 and "attempt(s) left" in str(e.value)
@@ -96,7 +96,7 @@ async def test_login_screen_end_to_end(tmp_path, monkeypatch, pinned):
         ol = screen.query_one("#lab-list", OptionList)
         assert await _until(pilot, lambda: ol.option_count == 2)
         disabled = {ol.get_option_at_index(i).id: ol.get_option_at_index(i).disabled for i in range(2)}
-        assert disabled == {week3["id"]: False, other["id"]: True}
+        assert disabled == {week3["id"]: False, other["id"]: False}
         ol.focus()
         ol.highlighted = next(i for i in range(2) if ol.get_option_at_index(i).id == week3["id"])
         await pilot.press("enter")
