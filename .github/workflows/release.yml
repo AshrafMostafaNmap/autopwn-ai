@@ -26,15 +26,13 @@ jobs:
         run: |
           gh release create "${GITHUB_REF_NAME}" dist/* install.sh \
             --title "AutoPwn AI ${GITHUB_REF_NAME}" \
-            --notes "Team server: \`curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/install.sh | sh -s -- --server --ref ${GITHUB_REF_NAME}\` · Student client: \`… | sh -s -- --client --ref ${GITHUB_REF_NAME}\` · Solo app: \`… | sh -s -- --ref ${GITHUB_REF_NAME}\` — see CHANGELOG.md"
+            --notes "Team server: \`curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/install.sh | sh -s -- --server --ref ${GITHUB_REF_NAME}\` · Student app: \`… | sh -s -- --ref ${GITHUB_REF_NAME}\` · Supervisors: the server's web dashboard — see CHANGELOG.md"
 
   image:
     runs-on: ubuntu-latest
     strategy:
       matrix:
         include:
-          - name: autopwn-ai           # the solo app (Dockerfile)
-            file: Dockerfile
           - name: autopwn-server       # the team server: api + worker (deploy/server)
             file: deploy/server/Dockerfile
     steps:
