@@ -12,8 +12,10 @@ jobs on a small thread pool of its own.
 """
 from __future__ import annotations
 
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 
 from sqlalchemy import select
@@ -123,6 +125,49 @@ def dispatcher(ctx):
 
 # ── the worker side ────────────────────────────────────────────────────────
 
+WORKER_BEAT, WORKER_STALE = 60.0, 300.0         # seconds: a running scan's heartbeat, and when it is lost
+
+
+def _claim(ctx, scan_id: str) -> str:
+    """Take a queued scan for this worker, under a row lock. "" = run it, else
+    why not: Celery acknowledges late, so a task can arrive twice (a worker
+    restart, a scan longer than the broker's visibility timeout) and must never
+    run a scan again or reopen a finished one. "interrupted": it was running
+    but its worker stopped beating (WORKER_STALE)."""
+    with ctx.db.session() as s:
+        row = s.get(ScanRow, scan_id, with_for_update=True)
+        if row is None:
+            return "missing"
+        data, now = dict(row.data or {}), time.time()
+        if row.status == RunStatus.RUNNING.value:
+            beat = float((data.get("worker") or {}).get("beat") or 0)
+            return "already running" if now - beat < WORKER_STALE else "interrupted"
+        if row.status != RunStatus.QUEUED.value:
+            return f"already {row.status}"
+        row.status, row.data = RunStatus.RUNNING.value, {**data, "worker": {"beat": now}}
+        return ""
+
+
+@contextmanager
+def _heartbeat(ctx, scan_id: str):
+    """Mark the claimed scan alive every WORKER_BEAT seconds while it runs."""
+    stop = threading.Event()
+
+    def beat() -> None:
+        while not stop.wait(WORKER_BEAT):
+            try:
+                with ctx.db.session() as s:
+                    if (row := s.get(ScanRow, scan_id, with_for_update=True)) is not None:
+                        row.data = {**(row.data or {}), "worker": {"beat": time.time()}}
+            except Exception:              # a missed beat is harmless; the next one retries
+                pass
+    threading.Thread(target=beat, name=f"beat-{scan_id}", daemon=True).start()
+    try:
+        yield
+    finally:
+        stop.set()
+
+
 def _fail(ctx, scan: Scan, reason: str) -> Scan:
     scan.status, scan.finished_at = RunStatus.FAILED, time.time()
     ctx.store.save_scan(scan)
@@ -163,7 +208,7 @@ class LabSink(DbSink):
 
 def run_job(ctx, scan_id: str) -> Scan | None:
     """Run one queued scan to the end (or to its stop stage)."""
-    from ..govern.rate import PROFILES, RateGovernor
+    from ..govern.rate import PROFILES, RateGovernor, env_timeouts
     from ..intel import open_matcher
     from ..models import RulesOfEngagement
     from ..pipeline.base import StageContext
@@ -173,10 +218,14 @@ def run_job(ctx, scan_id: str) -> Scan | None:
     from .permissions import effective, student_scope
 
     scan = ctx.store.get_scan(scan_id)
-    if scan is None or scan.status not in (RunStatus.QUEUED, RunStatus.RUNNING, RunStatus.PARTIAL):
+    if scan is None or cancel_requested(ctx, scan_id):
         return scan
-    if cancel_requested(ctx, scan_id):
-        return scan
+    if why := _claim(ctx, scan_id):            # a redelivered task: never run a scan twice
+        ctx.audit.record("scan.redelivered", actor="worker", actor_type="system", lab_id=scan.lab_id,
+                         scan=scan.id, result=why)
+        if why == "interrupted":
+            return _fail(ctx, scan, "interrupted: its worker stopped during the scan — start it again")
+        return ctx.store.get_scan(scan_id)
     with ctx.db.session() as s:
         opts = JobOptions.from_dict(((s.get(ScanRow, scan_id).data) or {}).get("options"))
     lab = ctx.labs.get(scan.lab_id)
@@ -218,9 +267,10 @@ def run_job(ctx, scan_id: str) -> Scan | None:
             last_check[:] = [time.monotonic(), cancel_requested(ctx, scan_id)]
         return last_check[1]
 
-    sctx = StageContext(scan=scan, scope=scope, roe=roe, governor=RateGovernor(PROFILES[lab.roe.rate]),
+    sctx = StageContext(scan=scan, scope=scope, roe=roe,
+                        governor=RateGovernor(PROFILES[lab.roe.rate], timeouts=env_timeouts(lab.roe)),
                         evidence=EvidenceStore(ctx.settings.data_dir / "evidence", audit=None),
-                        intel=open_matcher(ctx.settings.data_dir / "intel.sqlite", lab=lab.id),
+                        intel=open_matcher(lab=lab.id),     # data_dir()/intel.sqlite, where `intel update` writes
                         on_event=lambda kind, **f: ctx.events.publish(lab.id, kind, **f), cancelled=cancelled,
                         sink=LabSink(ctx.store, ctx.findings, lab.id, scan.created_by))
     options = PipelineOptions(enumeration=EnumerationOptions(ports=opts.ports, scan_type=opts.scan_type),
@@ -229,7 +279,8 @@ def run_job(ctx, scan_id: str) -> Scan | None:
     ctx.audit.record("scan.run", actor="worker", actor_type="system", lab_id=lab.id, scan=scan.id,
                      requested_by=scan.created_by, targets=scan.targets[:20], stop_after=stop)
     try:
-        scan = Orchestrator(sctx, store=ctx.store, options=options, stages=stages).run()
+        with _heartbeat(ctx, scan_id):
+            scan = Orchestrator(sctx, store=ctx.store, options=options, stages=stages).run()
     except Exception as e:                     # never leave a job "running" forever
         return _fail(ctx, scan, f"{type(e).__name__}: {e}"[:300])
     if cancel_requested(ctx, scan_id) and scan.status is not RunStatus.COMPLETED:
@@ -248,7 +299,7 @@ def run_retest(ctx, row_id: int, by: str) -> dict:
         fixed            → unconfirmed; remediation fixed
         cannot confirm   → inconclusive; remediation unchanged"""
     from ..core.findings import Finding
-    from ..govern.rate import PROFILES, RateGovernor
+    from ..govern.rate import PROFILES, RateGovernor, env_timeouts
     from ..models import RulesOfEngagement
     from ..pipeline.base import StageContext
     from ..pipeline.evidence import EvidenceStore
@@ -280,7 +331,8 @@ def run_retest(ctx, row_id: int, by: str) -> dict:
                             validation_needs_approval=False, notes=lab.roe.notes)
     scan = Scan(targets=[finding.target.host], lab_id=lab.id, created_by=by, rate=lab.roe.rate)
     evidence = EvidenceStore(ctx.settings.data_dir / "evidence", audit=None)
-    sctx = StageContext(scan=scan, scope=scope, roe=roe, governor=RateGovernor(PROFILES[lab.roe.rate]),
+    sctx = StageContext(scan=scan, scope=scope, roe=roe,
+                        governor=RateGovernor(PROFILES[lab.roe.rate], timeouts=env_timeouts(lab.roe)),
                         evidence=evidence, on_event=lambda kind, **f: ctx.events.publish(lab.id, kind, **f))
     try:
         result = retest([finding], sctx)[0]
