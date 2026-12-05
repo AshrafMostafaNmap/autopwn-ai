@@ -10,6 +10,7 @@ import pytest
 import autopwn.adapters.base as ab
 from autopwn.adapters import nmap_xml
 from autopwn.adapters.nse import SCRIPTS, findings_from
+from autopwn.adapters.web import NUCLEI_PROTOCOL_TYPES
 from autopwn.models import RawFinding, RunStatus, Scan, ScopeSpec, Service
 from autopwn.pipeline import StageContext, run_stage
 from autopwn.pipeline.stages.vulnscan import VulnScanStage, http_url
@@ -132,7 +133,9 @@ def test_stage4_runs_nuclei_and_nse_on_the_services(sim):
                                                                    "cve-matcher": "completed"}
     nuclei = next(c for c in sim if c[0] == "nuclei")
     assert nuclei[2] == "http://10.0.0.5\nhttps://10.0.0.6\n10.0.0.5:22\n"          # 8.8.8.8 out of scope
-    assert nuclei[1][nuclei[1].index("-pt") + 1] == "http,network" and "cve" in nuclei[1][nuclei[1].index("-tags") + 1]
+    pt = nuclei[1][nuclei[1].index("-pt") + 1]
+    assert pt == "http,tcp" and "cve" in nuclei[1][nuclei[1].index("-tags") + 1]
+    assert set(pt.split(",")) <= NUCLEI_PROTOCOL_TYPES       # nuclei v3 exits 2 on an unknown type ("network")
     nse = next(c for c in sim if "--script" in c[1])
     assert nse[1][nse[1].index("-p") + 1] == "22,80,443" and nse[1][-2:] == ["10.0.0.5", "10.0.0.6"]
     assert {f.scanner for f in out.items} == {"nse", "cve-matcher"}

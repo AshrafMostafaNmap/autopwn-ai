@@ -146,8 +146,8 @@ class GmpClient:
         progress = task.findtext("progress", "0") or "0"
         return task.findtext("status", ""), int(float(progress)) if progress.lstrip("-").isdigit() else 0
 
-    def report_results(self, report_id: str) -> list[ET.Element]:
-        f = f"apply_overrides=0 min_qod={MIN_QOD} rows=-1 levels=hml"
+    def report_results(self, report_id: str, *, levels: str = "hml", min_qod: int = MIN_QOD) -> list[ET.Element]:
+        f = f"apply_overrides=0 min_qod={min_qod} rows=-1 levels={levels}"
         r = self.send(f"<get_reports report_id={quoteattr(report_id)} filter={quoteattr(f)} details=\"1\" "
                       f"ignore_pagination=\"1\"/>")
         return list(r.iter("result"))
@@ -257,10 +257,19 @@ class OpenVasAdapter(ScannerAdapter):
                         status = "Stopped (time budget)"
                         break
                     time.sleep(self.poll_seconds)
-                found = findings_from(client.report_results(report_id))
+                results = client.report_results(report_id)
+                found = findings_from(results)
+                # A host OpenVAS really scanned always gets log-level results (host details, OS,
+                # traceroute). None at all means no test ran: e.g. a scanner that failed to load
+                # its VTs after a reboot. That must not pass for "nothing found".
+                ran = bool(results) or bool(client.report_results(report_id, levels="hmlg", min_qod=0))
                 client.delete(task_id, target_id)
         except (OSError, GmpError) as e:
             return AdapterResult.failed(self.name, f"OpenVAS: {e}"[:400])
+        if status == "Done" and not ran:
+            return AdapterResult.failed(self.name, "OpenVAS reported nothing at all, not even host details: its "
+                                                   "scanner ran no tests (VTs not loaded?). Restart it (team server: "
+                                                   "autopwn-server restart ospd-openvas) and scan again")
         res = AdapterResult(self.name, findings=found)
         if status not in ("Done",):
             res.rows.append({"note": f"scan ended as {status}; results so far are kept"})

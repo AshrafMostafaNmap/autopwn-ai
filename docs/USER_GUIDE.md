@@ -12,11 +12,19 @@ it by chatting in plain language; there is no command language for the agent.
 
 ## 1. Install
 
+One script installs all three ways of running AutoPwn AI:
+
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh
+URL=https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh
+curl -fsSL $URL | sh -s -- --server    # the team server (Linux + Docker) — see section 9d
+curl -fsSL $URL | sh -s -- --client    # a student's computer: the client only, then `autopwnai login`
+curl -fsSL $URL | sh                   # solo: the full app with every scanner on this computer
 ```
 
-The installer:
+**`--client`** installs the app without scanners and without the setup wizard: in a lab, the scanners, the
+models and every key live on the team server.
+
+The solo installer:
 
 1. detects the system — OS, distro, CPU architecture, package manager (apt, dnf,
    yum, pacman, zypper, apk, Homebrew) and whether sudo is available;
@@ -539,6 +547,62 @@ comes with defender actions: firewall rules, a DNS sinkhole entry and a Suricata
 One machine on the lab network runs the server. Students connect with the
 client; supervisors use the web dashboard (Phase 8). Scanners, the browser,
 vulnerability data and model keys live only on the server and its workers.
+
+### Install the server (one command)
+
+On a Linux machine with about 4 CPU, 8 GB RAM and 60 GB free disk:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh -s -- --server
+```
+
+1. **Docker:** installed from get.docker.com if missing (it asks; `--yes` doesn't). Compose 2.24+ is needed.
+2. **Files:** the source goes to `/opt/autopwn/src`; the settings to `/opt/autopwn/server.env` (mode 600) with
+   random passwords for PostgreSQL, Redis and OpenVAS. Re-running the installer updates and keeps them.
+3. **Image:** `ghcr.io/ashrafmostafanmap/autopwn-server` (one image for the API and the workers: every scanner,
+   Chromium, nmap with only `CAP_NET_RAW`, non-root). If it can't be pulled, it is built from the source.
+4. **Services** (`deploy/server/compose.yaml`, one compose project named `autopwn`):
+
+   | service | what | network |
+   |---|---|---|
+   | `api` | FastAPI + web dashboard, HTTPS :8443, mDNS announce | host |
+   | `worker` | Celery: every scan stage and scanner | host |
+   | `postgres` | AutoPwn's database | 127.0.0.1:5433 |
+   | `broker` | Redis: job queue and live events | 127.0.0.1:6380 |
+   | Greenbone | OpenVAS Community Edition (their own compose file, included unchanged) | its own |
+
+   The API and workers use the host network so the LAN announcement works, the audit trail records the
+   students' real addresses, and scans see the network as the server does.
+5. **Supervisor:** asks for the username and password (or `--admin-user <name>` with the password in
+   `AUTOPWN_SERVER_ADMIN_PASSWORD`).
+6. **OpenVAS:** sets Greenbone's admin password for the workers. Its feeds load in the background for the first
+   30–60 minutes; `autopwn-server status` says when it is ready.
+7. **Updates:** a weekly systemd timer (`autopwn-feeds`) updates the nuclei templates, the NVD/KEV/EPSS data and
+   Greenbone's feeds; the first run starts right away. `--no-auto-update` turns it off.
+8. **Done:** it prints the dashboard address and the TLS **fingerprint**.
+
+Options: `--with-lab` (also run the cyber range; `autopwn-server lab on|off` later), `--admin-user`, `--name`
+(what students see), `--port`, `--build`, `--no-auto-update`, `--ref <tag>`, `--dir <path>`.
+
+### Run the server: `autopwn-server`
+
+| command | |
+|---|---|
+| `status` | containers, database, OpenVAS feed state |
+| `up` · `down` · `restart` · `logs [service]` | the services (data is kept) |
+| `fingerprint` | the TLS fingerprint students confirm |
+| `init` · `users` · `roster <file.csv>` · `reset-pin <user>` | accounts |
+| `models <llm.json>` | the AI models and provider keys (see below); restarts api and worker |
+| `update-feeds` | the weekly update, now |
+| `backup [dir]` · `restore <file>` | PostgreSQL + the server data (signing key, TLS certificate, evidence) |
+| `update` | the latest version of the source and image, same settings and data |
+| `lab on` · `lab off` | the isolated cyber range |
+| `compose <args>` | any docker compose command on the project |
+| `uninstall [--purge]` | remove the containers (`--purge`: also every volume) |
+
+### Manual install (development)
+
+The same server without Docker, from a checkout:
 
 ```bash
 uv tool install ".[server]"                 # FastAPI, Celery, Redis client, argon2, PostgreSQL driver

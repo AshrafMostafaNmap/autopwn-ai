@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import Protocol
 
 from ...adapters import AdapterJob, get
-from ...adapters.web import NUCLEI_DEFAULT_TAGS
+from ...adapters.web import NUCLEI_DEFAULT_TAGS, NUCLEI_SERVICE_PROTOCOLS
 from ...models import RawFinding, Service
 from ..base import Stage, StageContext, StageOutput, register_stage
 
@@ -95,7 +95,7 @@ class VulnScanStage(Stage):
             urls = [u for s in services if (u := http_url(s))]
             others = [f"{s.address}:{s.port}" for s in services if s.protocol == "tcp" and not http_url(s)]
             targets = list(dict.fromkeys(urls + others))
-            return [("nuclei", AdapterJob(targets, {"protocols": "http,network", "tags": None if self.full
+            return [("nuclei", AdapterJob(targets, {"protocols": NUCLEI_SERVICE_PROTOCOLS, "tags": None if self.full
                                                     else self.nuclei_tags.split(","), "full": self.full}))]
         if name in ("nse", "openvas"):
             by_host: dict[str, set[int]] = {}

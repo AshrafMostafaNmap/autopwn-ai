@@ -95,3 +95,29 @@ def test_announce_and_browse_on_this_machine():
     if not found:
         pytest.skip("multicast is not delivered on this machine")
     assert found[0].name == "pytest lab" and found[0].address == "127.0.0.1"
+
+
+def test_interface_addresses_lists_every_ipv4_interface():
+    import ipaddress
+    addrs = mdns.interface_addresses()
+    assert all(ipaddress.ip_address(a).version == 4 and not a.startswith("127.") for a in addrs)
+    assert len(addrs) == len(set(addrs))
+
+
+def test_browse_queries_every_interface_and_ignores_other_questions(monkeypatch):
+    """A second network card (Wi-Fi + a VM or VPN network) must be asked too, and the
+    browser, now listening on the shared mDNS port, must not take other hosts' questions
+    for answers."""
+    sent: list[tuple[str, bytes]] = []
+
+    def spy(s, data, interfaces):                      # record, send nothing
+        sent.extend((i, data) for i in interfaces)
+
+    monkeypatch.setattr(mdns, "interface_addresses", lambda: ["10.0.0.5", "192.168.122.1"])
+    monkeypatch.setattr(mdns, "_join_everywhere", lambda s: ["10.0.0.5", "192.168.122.1"])
+    monkeypatch.setattr(mdns, "_send_everywhere", spy)
+    question = mdns.Message(questions=[(mdns.SERVICE, mdns.PTR, False)])
+    assert mdns.collect([question]) == []
+    mdns.browse(timeout=0.2)
+    asked = {i for i, data in sent if mdns.decode(data).questions}
+    assert {"10.0.0.5", "192.168.122.1"} <= asked

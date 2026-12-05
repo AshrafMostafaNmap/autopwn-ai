@@ -8,7 +8,7 @@ This document is the single source of truth for the system design.
 | Release | What it is |
 |---|---|
 | **v1** (done) | A solo, chat-driven agent in the terminal. |
-| **v2** (in progress) | A **team/lab platform**, built from the doctor's specification. Phases 1–8 and the threat-intelligence phase are built; Phase 9 (deployment) and Phase 10 (evaluation and demo) are open. |
+| **v2** (in progress) | A **team/lab platform**, built from the doctor's specification. Phases 1–9 and the threat-intelligence phase are built; Phase 10 (evaluation and demo) is open. |
 
 Section headings say which phase built each part. Anything still to come is marked **(planned)**.
 
@@ -127,9 +127,11 @@ flowchart LR
 3. **The LLM sees placeholders, never secrets** (§10).
 4. **Each stage saves its output as soon as it finishes,** so a failure never loses earlier results.
 
-**Today the server runs** with `autopwnai server init`, `autopwnai server run` and, when Redis is
-configured, `autopwnai server worker` (Celery); without Redis, scans run on a thread pool inside the API
-process. The one-command **docker compose** deployment shown above is Phase 9 **(planned)**.
+**Deployment (Phase 9):** `install.sh --server` starts the compose project in `deploy/server/`: `api`
+(`autopwnai server run`) and `worker` (`autopwnai server worker`, Celery) from one image on the host network,
+`postgres` and `broker` (Redis) on 127.0.0.1, and Greenbone's own compose file included unchanged; the worker
+reaches gvmd over its GMP socket volume. `autopwn-server` manages it. Without Docker the same commands run from
+a checkout; without Redis, scans run on a thread pool inside the API process.
 
 **Solo mode** keeps working: `autopwnai` starts an embedded local server with SQLite and an in-process job runner. It is the same API and the same code path.
 
@@ -488,7 +490,7 @@ finding class `ioc_match` → passive confirmation → risk rules → evidence (
 | Scanners | nmap, nuclei, httpx, subfinder, katana, dnsx, naabu, ffuf, gau | + nmap NSE `safe`, offline NVD/KEV/EPSS, **OpenVAS** (Greenbone containers, GMP, safe checks) |
 | Crypto | `cryptography`, SHA-256 | + argon2id (passwords/PINs), TLS with certificate pinning |
 | Reports | Jinja2 + WeasyPrint | same + dashboard exports |
-| Packaging | install.sh, Docker image | the same package (`pip install 'autopwn-ai[server]'`); **docker compose** (Phase 9, planned: (api, worker, postgres, redis, web, openvas; `lab` profile). server minimum about 4 CPU / 8 GB RAM / 40 GB disk) |
+| Packaging | install.sh, Docker image | `install.sh --server` → **docker compose** (`deploy/server/`: api, worker, postgres, broker, Greenbone; optional cyber range) and the `autopwn-server` command; `install.sh --client` for students. Server minimum about 4 CPU / 8 GB RAM / 60 GB disk |
 
 ---
 
@@ -524,13 +526,13 @@ AutoPwn AI/
 │   └── tui/ ui/             # the Textual app; banner and theme
 ├── dashboard/               # React + TypeScript + Vite source of the web dashboard
 ├── tests/                   # pytest, one folder per package (tests/server/ ↔ autopwn/server/)
-├── deploy/                  # lab/ (the isolated cyber range), openvas/ (Greenbone services)
+├── deploy/                  # server/ (compose, image, installer, autopwn-server), lab/ (cyber range), openvas/
 ├── benchmarks/              # external evaluation targets
 ├── docs/                    # this file, user guide, roadmap, workflow, TASKS.md, diagrams, previews
 ├── tools/                   # make_logo.py (README banner), preview.py (screenshots)
 ├── assets/brand/            # the README banner
 ├── install.sh  Dockerfile  pyproject.toml  config.toml
-└── .github/workflows/       # CI: lint + tests (3.12–3.14), installer smoke test, release
+└── .github/workflows/       # CI: lint + tests, solo/client installers, server compose + image; release
 ```
 
 ### Runtime today (v1)

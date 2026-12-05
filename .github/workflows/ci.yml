@@ -47,3 +47,59 @@ jobs:
           autopwnai providers
           autopwnai tools install dnsx --no-system
           autopwnai tools
+
+  client-install:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the team client with install.sh --client
+        run: sh install.sh --from . --client
+      - name: Smoke test (no scanners on a client)
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          autopwnai --version
+          autopwnai login --help >/dev/null
+          autopwnai servers
+          test ! -e "$HOME/.local/share/autopwn/bin/nuclei" || { echo "a client must not get scanners"; exit 1; }
+
+  server-compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell scripts
+        run: |
+          sh -n install.sh deploy/server/install.sh deploy/server/autopwn-server
+          shellcheck -s sh -S warning install.sh deploy/server/install.sh deploy/server/autopwn-server
+      - name: Compose model (server, and server + cyber range)
+        run: |
+          curl -fsSL https://greenbone.github.io/docs/latest/_static/docker-compose.yml -o deploy/openvas/greenbone.yml
+          cd deploy/server
+          docker compose --env-file env.example -f compose.yaml config -q
+          docker compose --env-file env.example -f compose.yaml -f compose.lab.yaml config -q
+      - name: Build the server image
+        run: docker build -f deploy/server/Dockerfile -t ghcr.io/ashrafmostafanmap/autopwn-server:latest .
+      - name: Integration — API, PostgreSQL and Redis from the compose file
+        run: |
+          cd deploy/server
+          cp env.example ci.env
+          sed -i 's/=change-me$/=ci-'"$RANDOM$RANDOM"'/; s/^AUTOPWN_ANNOUNCE=1/AUTOPWN_ANNOUNCE=0/' ci.env
+          dc() { docker compose -p autopwn --env-file ci.env -f compose.yaml "$@"; }
+          dc up -d --wait --wait-timeout 300 api
+          curl -fsk https://127.0.0.1:8443/api/health
+          dc exec -T -e AUTOPWN_SERVER_ADMIN_PASSWORD=ci-supervisor-pass-123 api autopwnai server init --username supervisor
+          dc exec -T api autopwnai server users | grep -q supervisor
+          printf 'alice,Alice A\nbob,Bob B\n' | dc exec -T api sh -c 'cat >/tmp/r.csv && autopwnai server roster --file /tmp/r.csv' | grep -q 'one-time PIN'
+          dc exec -T api autopwnai server status
+          echo | openssl s_client -connect 127.0.0.1:8443 2>/dev/null | openssl x509 -noout -fingerprint -sha256
+      - name: End to end — supervisor, lab, student PIN, policy (tools/server_e2e.py)
+        env:
+          AUTOPWN_E2E_PASSWORD: ci-supervisor-pass-123
+        run: |
+          python3 -m pip install --quiet httpx
+          python3 tools/server_e2e.py https://127.0.0.1:8443 --no-scan
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -p autopwn --env-file deploy/server/ci.env -f deploy/server/compose.yaml logs --tail 80 api postgres broker

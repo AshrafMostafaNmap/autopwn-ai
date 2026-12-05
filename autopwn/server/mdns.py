@@ -19,6 +19,7 @@ import ipaddress
 import select
 import socket
 import struct
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -162,6 +163,7 @@ class Announcer:
         self._sock: socket.socket | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._ifaces: list[str] = ["0.0.0.0"]            # interfaces joined (set by start)
 
     def records(self, ttl_scale: float = 1.0) -> tuple[list[Record], list[Record]]:
         """(answers for a PTR query, the additional records that come with them)."""
@@ -205,16 +207,14 @@ class Announcer:
         with contextlib.suppress(AttributeError, OSError):
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
         s.bind(("", PORT))
-        s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP,
-                     socket.inet_aton(GROUP) + socket.inet_aton("0.0.0.0"))
+        self._ifaces = _join_everywhere(s)
         s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
         s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_LOOP, 1)
         return s
 
     def _announce(self, ttl_scale: float = 1.0) -> None:
         ptrs, extra = self.records(ttl_scale)
-        with contextlib.suppress(OSError):
-            self._sock.sendto(Message(response=True, answers=ptrs + extra).encode(), (GROUP, PORT))
+        _send_everywhere(self._sock, Message(response=True, answers=ptrs + extra).encode(), self._ifaces)
 
     def start(self) -> Announcer:
         self._sock = self._open()
@@ -247,7 +247,7 @@ class Announcer:
                 elif any(qu for *_, qu in query.questions):
                     self._sock.sendto(reply.encode(), (src, sport))
                 else:
-                    self._sock.sendto(reply.encode(), (GROUP, PORT))
+                    _send_everywhere(self._sock, reply.encode(), self._ifaces)
 
     def stop(self) -> None:
         self._stop.set()
@@ -257,6 +257,55 @@ class Announcer:
             self._announce(ttl_scale=0)                     # goodbye: TTL 0
             self._sock.close()
             self._sock = None
+
+
+# ── interfaces ──────────────────────────────────────────────────────────────
+
+def interface_addresses() -> list[str]:
+    """The IPv4 address of every interface that is up (loopback excluded).
+
+    mDNS is per link: a server with two network cards (or a laptop on Wi-Fi with a VM
+    or VPN network) must ask and answer on each of them, not only on the default route.
+    """
+    found: list[str] = []
+    try:
+        import fcntl
+    except ImportError:                                     # Windows: the default interface only
+        return found
+    request = 0x8915 if sys.platform.startswith("linux") else 0xC0206921    # SIOCGIFADDR
+    with contextlib.suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        for _, name in socket.if_nameindex():
+            with contextlib.suppress(OSError):
+                ifreq = fcntl.ioctl(s.fileno(), request, struct.pack("256s", name[:15].encode()))
+                found.append(socket.inet_ntoa(ifreq[20:24]))          # ifreq: name[16] + sockaddr_in
+    return [a for a in dict.fromkeys(found) if not a.startswith("127.")]
+
+
+def _join_everywhere(s: socket.socket) -> list[str]:
+    """Join the mDNS group on every interface; returns the interface addresses joined."""
+    joined = []
+    for addr in interface_addresses() or ["0.0.0.0"]:
+        with contextlib.suppress(OSError):
+            s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(GROUP) + socket.inet_aton(addr))
+            joined.append(addr)
+    if not joined:
+        s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(GROUP) + socket.inet_aton("0.0.0.0"))
+        joined = ["0.0.0.0"]
+    return joined
+
+
+def _send_everywhere(s: socket.socket, data: bytes, interfaces: list[str]) -> None:
+    """Send to the mDNS group out of each interface (the default route alone misses the others)."""
+    sent = False
+    for addr in interfaces:
+        with contextlib.suppress(OSError):
+            if addr != "0.0.0.0":
+                s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(addr))
+            s.sendto(data, (GROUP, PORT))
+            sent = True
+    if not sent:
+        with contextlib.suppress(OSError):
+            s.sendto(data, (GROUP, PORT))
 
 
 # ── the client side (T7.1) ──────────────────────────────────────────────────
@@ -292,22 +341,46 @@ def collect(messages: list[Message]) -> list[Found]:
 
 
 def browse(timeout: float = 2.0) -> list[Found]:
-    """Ask the LAN for AutoPwn servers; returns what answered within `timeout`."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    """Ask the LAN for AutoPwn servers; returns what answered within `timeout`.
+
+    The question goes out of every interface, twice:
+    - from port 5353, so servers answer to the mDNS group: the answers a host firewall lets
+      through (ufw, firewalld and macOS allow mDNS multicast);
+    - from a one-shot port (legacy unicast), so servers answer that port directly: works
+      where port 5353 cannot be bound.
+    """
+    query = Message(questions=[(SERVICE, PTR, False)]).encode()
+    socks: list[socket.socket] = []
     try:
-        s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
-        s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_LOOP, 1)
-        s.bind(("", 0))                                     # one-shot (legacy unicast) query: answers come back here
-        s.sendto(Message(questions=[(SERVICE, PTR, False)]).encode(), (GROUP, PORT))
+        with contextlib.suppress(OSError):
+            m = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+            socks.append(m)
+            m.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            with contextlib.suppress(AttributeError, OSError):
+                m.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+            m.bind(("", PORT))
+            m.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
+            m.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_LOOP, 1)
+            _send_everywhere(m, query, _join_everywhere(m))
+        with contextlib.suppress(OSError):
+            u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+            socks.append(u)
+            u.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
+            u.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_LOOP, 1)
+            u.bind(("", 0))
+            _send_everywhere(u, query, interface_addresses() or ["0.0.0.0"])
+        socks = [x for x in socks if x.fileno() != -1]
         got, end = [], time.monotonic() + timeout
-        while (left := end - time.monotonic()) > 0:
-            ready, _, _ = select.select([s], [], [], left)
+        while socks and (left := end - time.monotonic()) > 0:
+            ready, _, _ = select.select(socks, [], [], left)
             if not ready:
                 break
-            with contextlib.suppress(OSError, ValueError, struct.error):
-                got.append(decode(s.recvfrom(9000)[0]))
+            for r in ready:
+                with contextlib.suppress(OSError, ValueError, struct.error):
+                    msg = decode(r.recvfrom(9000)[0])
+                    if msg.response:
+                        got.append(msg)
         return collect(got)
-    except OSError:
-        return []
     finally:
-        s.close()
+        for x in socks:
+            x.close()

@@ -39,8 +39,8 @@
 |---|---|
 | P1 Safety · P2 Data model · P3 Stages 1–4 · P4 Stages 5–8 · TI Threat intel · P5 Orchestrator + agent | done |
 | P6 Team server · P7 Clients · P8 Dashboard | done |
+| P9 Deployment & setup | done, except T9.7: the CI jobs are written and go green on GitHub after the push |
 | TI.7 Threat-intel dashboard panel | open |
-| P9 Deployment & setup | open |
 | P10 Evaluation & demo | open |
 
 ### Guiding decisions

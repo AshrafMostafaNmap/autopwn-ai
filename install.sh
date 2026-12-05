@@ -1,7 +1,17 @@
 #!/bin/sh
 # AutoPwn AI installer — Linux and macOS.
 #
-#   curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh                 # solo app
+#   curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh -s -- --client  # student
+#   curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh -s -- --server  # team server
+#
+# Modes:
+#   (default)            the solo app with every scanner on this computer
+#   --client             the team client only: no scanners, no keys; then `autopwnai login`
+#   --server             the team server (Linux, Docker): API, dashboard, workers, PostgreSQL,
+#                        Redis and OpenVAS, managed afterwards with `autopwn-server`
+# Server options: --with-lab (also the cyber range) · --build (build the image here) ·
+#   --admin-user <name> · --name <text> · --port <n> · --dir <path> (default /opt/autopwn)
 #
 # Options (after `sh -s --` when piped):
 #   --ref <tag|branch>   install a specific version (default: main)
@@ -30,6 +40,8 @@ RUN_SETUP=1
 UNINSTALL=0
 TOOLS=1
 SYSTEM_PKGS=ask
+MODE=solo
+SRV_LAB=""; SRV_BUILD=""; SRV_ADMIN=""; SRV_NAME=""; SRV_PORT=""; SRV_DIR="/opt/autopwn"
 
 if [ -t 1 ]; then
     G="$(printf '\033[32m')"; R="$(printf '\033[31m')"; D="$(printf '\033[2m')"
@@ -54,7 +66,15 @@ while [ $# -gt 0 ]; do
         --yes|-y) SYSTEM_PKGS=yes; shift ;;
         --no-system) SYSTEM_PKGS=no; shift ;;
         --uninstall) UNINSTALL=1; shift ;;
-        -h|--help) sed -n '2,24p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --client) MODE=client; TOOLS=0; SYSTEM_PKGS=no; RUN_SETUP=0; shift ;;
+        --server) MODE=server; shift ;;
+        --with-lab) SRV_LAB=1; shift ;;
+        --build) SRV_BUILD=1; shift ;;
+        --admin-user) [ $# -ge 2 ] || fail "--admin-user needs a value"; SRV_ADMIN="$2"; shift 2 ;;
+        --name) [ $# -ge 2 ] || fail "--name needs a value"; SRV_NAME="$2"; shift 2 ;;
+        --port) [ $# -ge 2 ] || fail "--port needs a value"; SRV_PORT="$2"; shift 2 ;;
+        --dir) [ $# -ge 2 ] || fail "--dir needs a value"; SRV_DIR="$2"; shift 2 ;;
+        -h|--help) sed -n '2,35p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) fail "unknown option: $1 (see --help)" ;;
     esac
 done
@@ -72,6 +92,11 @@ find_uv() {
     done
     return 0
 }
+
+if [ "$UNINSTALL" = 1 ] && [ "$MODE" = server ]; then
+    command -v autopwn-server >/dev/null 2>&1 || fail "no team server installed here (autopwn-server not found)"
+    exec autopwn-server uninstall
+fi
 
 if [ "$UNINSTALL" = 1 ]; then
     UV="$(find_uv)"
@@ -105,6 +130,40 @@ say "${B}AutoPwn AI${N} ${D}— purple-team vulnerability discovery agent${N}"
 say ""
 detect_system
 step "system: ${DISTRO:-$OS_NAME} · $ARCH · ${PM:-no package manager} · $PRIV"
+
+# ── team server: fetch the source, then hand over to deploy/server/install.sh ──
+if [ "$MODE" = server ]; then
+    [ "$OS_NAME" = Linux ] || fail "the team server runs on Linux; on this computer install the client: --client"
+    command -v curl >/dev/null 2>&1 || fail "curl is required"
+    if [ "$PRIV" = root ]; then SUDO=""; elif [ "$PRIV" = sudo ]; then SUDO="sudo"; else fail "the server install needs root or sudo"; fi
+    if [ -n "$SOURCE" ] && [ -d "$SOURCE" ]; then
+        SRC="$(cd "$SOURCE" && pwd)"
+        step "using the source tree $SRC"
+    else
+        [ -n "$SOURCE" ] && REPO="${SOURCE#git+}"
+        REPO="${REPO%.git}"
+        SRC="$SRV_DIR/src"
+        step "downloading AutoPwn AI ($REF) into $SRC"
+        $SUDO mkdir -p "$SRV_DIR"
+        $SUDO rm -rf "$SRV_DIR/src.new"
+        $SUDO mkdir -p "$SRV_DIR/src.new"
+        curl -fsSL "$REPO/archive/$REF.tar.gz" | $SUDO tar -xz -C "$SRV_DIR/src.new" --strip-components 1 \
+            || fail "could not download $REPO/archive/$REF.tar.gz"
+        # keep Greenbone's downloaded compose file across updates
+        [ -f "$SRC/deploy/openvas/greenbone.yml" ] && $SUDO cp "$SRC/deploy/openvas/greenbone.yml" "$SRV_DIR/src.new/deploy/openvas/"
+        $SUDO rm -rf "$SRC" && $SUDO mv "$SRV_DIR/src.new" "$SRC"
+    fi
+    [ -f "$SRC/deploy/server/install.sh" ] || fail "$SRC has no deploy/server/install.sh (is $REF too old?)"
+    set -- --dir "$SRV_DIR"
+    [ "$SYSTEM_PKGS" = yes ] && set -- "$@" --yes
+    [ -n "$SRV_LAB" ] && set -- "$@" --with-lab
+    [ -n "$SRV_BUILD" ] && set -- "$@" --build
+    [ -n "$SRV_ADMIN" ] && set -- "$@" --admin-user "$SRV_ADMIN"
+    [ -n "$SRV_NAME" ] && set -- "$@" --name "$SRV_NAME"
+    [ -n "$SRV_PORT" ] && set -- "$@" --port "$SRV_PORT"
+    exec $SUDO env AUTOPWN_REF="$REF" AUTOPWN_SERVER_ADMIN_PASSWORD="${AUTOPWN_SERVER_ADMIN_PASSWORD:-}" \
+        sh "$SRC/deploy/server/install.sh" "$@"
+fi
 
 UV="$(find_uv)"
 if [ -z "$UV" ]; then
@@ -165,6 +224,16 @@ if [ "$ON_PATH" = 0 ]; then
 fi
 
 say ""
+if [ "$MODE" = client ]; then
+    say "  connect:    ${B}autopwnai login${N}   ${D}(finds the team server on the LAN; username + PIN)${N}"
+    say "  one goal:   ${B}autopwnai run --lab <LAB-ID> \"<goal>\"${N}"
+    say "  servers:    ${B}autopwnai servers${N}   ${D}(found on the LAN · pinned certificates)${N}"
+    say "  update:     ${B}curl -fsSL <this script> | sh -s -- --client${N}"
+    say "  uninstall:  ${B}curl -fsSL <this script> | sh -s -- --uninstall${N}"
+    say ""
+    say "${D}The scanners, the AI models and every key live on the team server; this computer holds none.${N}"
+    exit 0
+fi
 say "  start:      ${B}autopwnai${N}"
 say "  setup:      ${B}autopwnai setup${N}   ${D}(providers, keys, model)${N}"
 say "  scanners:   ${B}autopwnai tools${N}   ${D}(status · install · update)${N}"

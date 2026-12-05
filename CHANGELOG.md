@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+- **Two install commands (Phase 9):**
+  - **Team server:** `curl -fsSL …/install.sh | sh -s -- --server` (Linux + Docker). One compose project
+    (`deploy/server/`): `api` (dashboard, HTTPS :8443, mDNS) and `worker` from one image on the host network,
+    PostgreSQL and Redis on 127.0.0.1, and Greenbone's official compose file included unchanged; `--with-lab` adds the
+    cyber range. The installer installs Docker if missing (asks), writes `/opt/autopwn/server.env` with random
+    passwords (kept on updates), pulls or builds the image, creates the supervisor, sets OpenVAS's admin password,
+    turns on weekly feed updates (systemd timer) and prints the dashboard URL and the TLS fingerprint.
+  - **`autopwn-server`:** status, up/down/restart/logs, fingerprint, init/users/roster/reset-pin, models (`llm.json`),
+    update-feeds, backup/restore, update, lab on/off, compose, uninstall.
+  - **Student client:** `curl -fsSL …/install.sh | sh -s -- --client`: the app without scanners, keys or the setup
+    wizard, then `autopwnai login`.
+  - **Server image** (`deploy/server/Dockerfile`, `ghcr.io/ashrafmostafanmap/autopwn-server`): every scanner, nuclei
+    templates (the build fails without them), Playwright's Chromium, nmap with only `CAP_NET_RAW`, non-root.
+  - **CI:** `client-install` (Ubuntu, macOS) and `server-compose` (ShellCheck, both compose models, image build,
+    api + PostgreSQL + Redis from the compose file). Releases publish the server image too, and image names are now
+    lowercase (the release image job failed before on the owner name).
+- **Fixes:**
+  - LAN discovery found no server when the client has more than one network (Wi-Fi + a VM, VPN or Docker network)
+    or a host firewall: the question now goes out of every interface, from port 5353 as well, so answers come back
+    as mDNS multicast, which firewalls allow. The announcer joins and answers on every interface too.
+  - `autopwnai server status` printed the Redis password; connection URLs are now shown with `***`.
+  - nuclei never ran in Stage 4 or in Stage 6 re-checks: AutoPwn asked for protocol type `network`, which nuclei v3
+    renamed `tcp`, so nuclei exited 2 at once (the unit tests mock the scanner and did not see it). Now `http,tcp`,
+    checked against nuclei's list of types.
+  - A scanner that hit its time limit lost everything it had found (rule B6): the runner now keeps the output
+    printed before the stop, the adapter returns those results marked `partial: timed out … kept N result(s)`,
+    and a timeout is no longer retried (the same limit would stop it again; nuclei used to cost 2 × 15 minutes).
+  - OpenVAS could report "completed, nothing found" when its scanner had loaded no tests (seen after a reboot):
+    a report without even log-level results now fails with the fix (`autopwn-server restart ospd-openvas`),
+    and `autopwn-server status` shows a scanner that failed to load its tests.
 - **Project layout:** the loose modules are grouped into `autopwn/core/` (config, settings),
   `autopwn/session/` (engine, transcript) and `autopwn/setup/` (onboarding, system checks); dead code is removed.
   Tests mirror the package (`tests/server/`, `tests/pipeline/`, …) with descriptive names, and the MCP server

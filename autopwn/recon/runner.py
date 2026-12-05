@@ -60,6 +60,13 @@ class CommandResult:
         return cls(ok=False, binary=binary, argv_redacted=[binary], error=reason)
 
 
+def _text(out: str | bytes | None) -> str:
+    """TimeoutExpired carries the partial output as bytes or str depending on the platform."""
+    if out is None:
+        return ""
+    return out.decode("utf-8", "replace") if isinstance(out, bytes) else out
+
+
 def run(
     binary: str,
     args: list[str],
@@ -96,8 +103,10 @@ def run(
             cwd=cwd,
             check=False,
         )
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as e:
+        # keep what the scanner printed before it was stopped (rule B6: a failure loses no results)
         return CommandResult(ok=False, binary=binary, argv_redacted=argv_display,
+                             stdout=_text(e.stdout)[:_MAX_OUTPUT], stderr=_text(e.stderr)[:_MAX_OUTPUT],
                              duration_ms=round((time.time() - started) * 1000, 1),
                              timed_out=True, error=f"timed out after {timeout}s")
     except Exception as e:

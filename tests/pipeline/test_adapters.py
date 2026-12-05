@@ -142,3 +142,29 @@ def test_passive_and_web_argv(sim):
     assert by["dnsx"]["input_text"] == "app.lab\napi.app.lab\n"
     assert by["ffuf"]["args"][1] == "http://app.lab/FUZZ"
     assert by["katana"]["args"][by["katana"]["args"].index("-d") + 1] == "3"          # depth capped
+
+
+def test_a_timed_out_scanner_keeps_what_it_found(monkeypatch):
+    """Rule B6: nuclei stopped by its time limit still hands over the matches it printed."""
+    row = {"template-id": "git-config", "matched-at": "http://app.lab/.git/config", "host": "app.lab",
+           "info": {"name": "Git Config", "severity": "medium"}}
+    monkeypatch.setattr(ab, "available", lambda b: True)
+    from autopwn.recon import installer
+    monkeypatch.setattr(installer, "template_count", lambda: 10)
+    monkeypatch.setattr(ab, "run", lambda binary, args, **kw: CommandResult(
+        ok=False, binary=binary, argv_redacted=[binary], stdout=json.dumps(row) + "\n", timed_out=True,
+        error="timed out after 900.0s"))
+    res = get("nuclei").run(AdapterJob(["http://app.lab"]))
+    assert res.ok and len(res.findings) == 1 and res.partial == "timed out after 900.0s — kept 1 result(s)"
+    monkeypatch.setattr(ab, "run", lambda binary, args, **kw: CommandResult(
+        ok=False, binary=binary, argv_redacted=[binary], timed_out=True, error="timed out after 900.0s"))
+    res = get("nuclei").run(AdapterJob(["http://app.lab"]))
+    assert not res.ok and res.error == "nuclei failed: timed out after 900.0s"
+
+
+def test_the_runner_keeps_output_printed_before_a_timeout(monkeypatch):
+    import autopwn.recon.runner as runner
+    monkeypatch.setattr(runner, "ALLOWED_BINARIES", runner.ALLOWED_BINARIES | {"sh"})
+    monkeypatch.setattr(runner, "which", lambda b: "/bin/sh")
+    res = runner.run("sh", ["-c", "echo first-match; sleep 5"], timeout=1.0)
+    assert res.timed_out and not res.ok and "first-match" in res.stdout and res.error == "timed out after 1.0s"

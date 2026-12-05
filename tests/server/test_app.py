@@ -57,3 +57,22 @@ def test_on_postgresql(tmp_path):
         with db.engine.begin() as conn:
             Base.metadata.drop_all(conn)
             conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+
+
+def test_status_never_prints_connection_passwords(tmp_path, monkeypatch):
+    import argparse
+
+    from rich.console import Console
+
+    from autopwn.server import commands
+    from autopwn.server.settings import redacted
+
+    assert redacted("redis://:s3cret@127.0.0.1:6380/0") == "redis://:***@127.0.0.1:6380/0"
+    assert redacted("postgresql+psycopg://autopwn:pw@db/autopwn") == "postgresql+psycopg://autopwn:***@db/autopwn"
+    assert redacted("redis://localhost:6379/0") == "redis://localhost:6379/0"
+    monkeypatch.setenv("AUTOPWN_SERVER_REDIS", "redis://:s3cret-pass@127.0.0.1:6380/0")
+    console = Console(record=True, width=200)
+    args = argparse.Namespace(action="status", dir=str(tmp_path / "srv"), host=None, port=None)
+    assert commands.main(args, console) == 0
+    out = console.export_text()
+    assert "s3cret-pass" not in out and "redis://:***@127.0.0.1:6380/0" in out

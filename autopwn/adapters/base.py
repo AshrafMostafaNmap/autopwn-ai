@@ -43,6 +43,7 @@ class AdapterResult:
     services: list[Service] = field(default_factory=list)
     findings: list[RawFinding] = field(default_factory=list)
     command: CommandResult | None = None
+    partial: str = ""                        # stopped early (e.g. timed out) but these results are real
 
     @classmethod
     def failed(cls, adapter: str, error: str, *, missing: bool = False,
@@ -83,8 +84,11 @@ class ScannerAdapter(ABC):
                         timeout=gov.timeout(self.timeout_key), vault=vault)
         out = self.parse(res, job)
         out.command = res
-        if not res.ok and not (out.rows or out.services or out.findings or out.assets):
+        kept = len(out.findings or out.services or out.assets or out.rows)
+        if not res.ok and not kept:
             return AdapterResult.failed(self.name, failure_text(res), command=res)
+        if res.timed_out:
+            out.ok, out.partial = True, f"{res.error} — kept {kept} result(s)"
         return out
 
 

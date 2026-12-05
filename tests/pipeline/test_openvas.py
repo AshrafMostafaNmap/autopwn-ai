@@ -31,8 +31,10 @@ REPORT = """<get_reports_response status="200"><report id="r-1"><report><results
 class FakeGvmd:
     """Answers one GMP command per recv with canned responses."""
 
-    def __init__(self, path, *, safe="yes", syncing=False, password="secret", statuses=("Running", "Done")):
+    def __init__(self, path, *, safe="yes", syncing=False, password="secret", statuses=("Running", "Done"),
+                 empty=False):
         self.path, self.safe, self.syncing, self.password = str(path), safe, syncing, password
+        self.empty = empty                       # a scanner with no VTs loaded: not even log results
         self.statuses = list(statuses)
         self.commands: list[str] = []
         self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -65,6 +67,8 @@ class FakeGvmd:
             self.statuses = ["Stopped"]
             return '<stop_task_response status="202"/>'
         if tag == "get_reports":
+            if self.empty:
+                return '<get_reports_response status="200"><report id="r-1"><report><results/></report></report></get_reports_response>'
             return REPORT
         return f'<{tag}_response status="200"/>'
 
@@ -171,3 +175,14 @@ def test_stage4_sends_openvas_the_hosts_and_ports(gvmd):
                          StageContext(scan=Scan(["10.0.0.0/24"]), scope=ScopeSpec(["10.0.0.0/24"])))
     assert run.adapters == {"openvas": "completed"} and {f.scanner for f in out.items} == {"openvas"}
     assert "<port_range>T:21,80</port_range>" in next(c for c in g.commands if c.startswith("<create_target"))
+
+
+def test_a_scan_that_ran_no_tests_is_a_failure_not_a_clean_result(gvmd):
+    """After a reboot the scanner can come up without its VTs: the scan 'finishes' at once with
+    no results of any level. Reporting that as 'completed, nothing found' would be a silent
+    false negative."""
+    g = gvmd(empty=True)
+    res = get("openvas").run(AdapterJob(["10.0.0.5"], {"ports": [80]}))
+    assert not res.ok and "ran no tests" in res.error and "restart ospd-openvas" in res.error
+    reports = [c for c in g.commands if c.startswith("<get_reports")]
+    assert len(reports) == 2 and "levels=hmlg" in reports[1] and "min_qod=0" in reports[1]

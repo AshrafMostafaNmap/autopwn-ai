@@ -7,6 +7,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
+def redacted(url: str) -> str:
+    """A connection URL with its password replaced by ***, safe to print or log."""
+    from urllib.parse import urlsplit, urlunsplit
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return "***"
+    if parts.password is None:
+        return url
+    user = f"{parts.username}:" if parts.username else ":"
+    host = parts.hostname or ""
+    if ":" in host:
+        host = f"[{host}]"
+    netloc = f"{user}***@{host}" + (f":{parts.port}" if parts.port else "")
+    return urlunsplit(parts._replace(netloc=netloc))
+
+
 def _default_dir() -> Path:
     from ..core.settings import data_dir
     return data_dir() / "server"

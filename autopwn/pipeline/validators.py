@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 
 from ..adapters import AdapterJob, get
 from ..adapters.nse import WEAK_SSH
+from ..adapters.web import NUCLEI_SERVICE_PROTOCOLS
 from ..core.findings import Finding
 from ..detect.model import VerifyResult
 from ..govern.rate import governed_client
@@ -196,7 +197,7 @@ def _nse_recheck(f, p, ctx):
 
 
 def _nuclei_recheck(f, p, ctx):
-    res = get("nuclei").run(AdapterJob([p["target"]], {"ids": p["templates"], "protocols": "http,network"}),
+    res = get("nuclei").run(AdapterJob([p["target"]], {"ids": p["templates"], "protocols": NUCLEI_SERVICE_PROTOCOLS}),
                             governor=ctx.governor)
     if not res.ok:
         return VerifyResult(False, "nuclei-recheck", note=res.error)

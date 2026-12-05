@@ -660,8 +660,8 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
 - [x] **T7.5 CLI** (Must · S)
   - `autopwn login` and `autopwn run --lab <ID>`.
   - Password and PIN are always prompted for, never passed as arguments.
-- ~~**T7.6 Supervisor TUI views**~~ — dropped: supervisor screens are web only (D14). If a supervisor account signs in from the TUI, it is told to use the dashboard.
   - **Done:** `autopwnai login` opens the app in team mode (the login screen; with `--server/--lab/--username` the terminal signs in first). `autopwnai run --lab <ID> "goal"` signs in from the terminal (server found or `--server`, fingerprint confirmed by typing yes the first time, lab chosen when not given, PIN through getpass, three tries, a one-time PIN replaced with a new one typed twice), runs the goal in the lab workspace, prints tool progress, notices and confirmed findings, answers HITL approvals on the terminal (off the reader thread), then closes the session and signs out. There is no `--pin` or `--password` (the parser refuses them); `--target/--authorize/--rate/--profile/--fallback/--operator` are refused with `--lab` (the lab sets them). Fingerprints are printed without Rich emoji parsing (`:CD:` was turning into 💿). Docs: USER_GUIDE "For students", ARCHITECTURE client table, CHANGELOG. 4 tests against the live TLS server.
+- ~~**T7.6 Supervisor TUI views**~~ — dropped: supervisor screens are web only (D14). If a supervisor account signs in from the TUI, it is told to use the dashboard.
 ## Phase 8 — Dashboard (React) — Stage 9
 
 - [x] **T8.1 App shell** (Must · M)
@@ -686,23 +686,35 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - **Done:** A student who signs in to a lab in the browser (username, lab, PIN) gets `/student`: My lab (their scope slice and exclusions, allowed techniques, validation rule, speed, testing windows, notes, AI budget used/left, models, and the labs they belong to), My scans (start one, inside their scope, policy-checked on the server; list; cancel their own), My findings (their own only, the same statistics, filters and detail page, without supervisor actions), My requests (every validation request and its answer: `GET /api/approvals?status=all`), My report (technical/executive HTML/PDF and CSV, if they may export). `/api/me` now also returns the lab, its rules and whether the window is open, and the budget. Docs: USER_GUIDE "For supervisors: the web dashboard" and the student web view, ARCHITECTURE dashboard table, CHANGELOG. Tests: 3 Python (what /api/me says, every list is theirs only, staff endpoints refused, requests with answers), 1 Vitest; checked in Chrome as a student.
 ## Phase 9 — Deployment & setup
 
-- [ ] **T9.1 docker compose** (Must · M)
+- [x] **T9.1 docker compose** (Must · M)
   - Services: api, worker, postgres, redis, web, **openvas** (Greenbone Community containers).
   - Optional profile: `lab`.
   - Documented minimum for the server: about 4 CPU / 8 GB RAM / 40 GB disk, mostly for OpenVAS and its feeds.
-- [ ] **T9.2 Worker image** (Must · M)
+  - **Done:** `deploy/server/compose.yaml`, one project named `autopwn`:
+    - `api` (`server run`, which also serves the dashboard) and `worker` (`server worker`) from one image, on the **host network**: the mDNS announcement reaches the LAN, the audit trail records real client addresses, and scans see the network as the server does;
+    - `postgres` (16) and `broker` (Redis 7, password) publish on 127.0.0.1 only; the API applies the migrations, and the worker waits for the API to be healthy;
+    - Greenbone's official compose file is **included unchanged** (downloaded, not shipped); the worker mounts its `gvmd_socket_vol` and signs in over GMP;
+    - `compose.lab.yaml` adds the cyber range (`deploy/lab`, included) and puts Greenbone's scanner on its network. The server's Redis is named `broker` because the range has a `redis` machine and compose merges same-named services across files;
+    - real minimum: the feeds take about 30 GB, so the documented disk is 60 GB.
+- [x] **T9.2 Worker image** (Must · M)
   - Every scanner + Chromium + the NVD/KEV/EPSS data.
   - nmap with only the raw-socket capability, running as non-root.
-- [ ] **T9.3 Server install** (Must · S)
+  - **Done:** `deploy/server/Dockerfile` (`ghcr.io/ashrafmostafanmap/autopwn-server`): the `server` and `pdf` extras, Playwright's Chromium with its libraries, the Go scanners through AutoPwn's own verified installer, the nuclei templates through AutoPwn's updater (the build fails without them; `git` is there for its clone fallback), nmap with `cap_net_raw` only and `AUTOPWN_NMAP_PRIVILEGED=1`, user 10001. `/data` is a volume shared by api and worker (server directory, evidence, AutoPwn home). The NVD/KEV/EPSS data is fetched into that volume on first start and weekly (T9.5) rather than baked into the image. A `.dockerignore` keeps `.venv`, `node_modules` and `runs/` out of every build.
+- [x] **T9.3 Server install** (Must · S)
   - `install.sh --server`: creates the supervisor account, generates TLS, prints the fingerprint.
-- [ ] **T9.4 Client install** (Must · S)
+  - **Done:** `install.sh --server` downloads the source (`--ref`) into `/opt/autopwn/src` and hands over to `deploy/server/install.sh`: checks the machine (CPU/RAM/disk), installs Docker if missing (asks; `--yes`), needs Compose 2.24+, writes `/opt/autopwn/server.env` (random passwords, mode 600, kept on updates), pulls the image or builds it, starts the project, waits for `/api/health`, creates the supervisor (prompted, or `--admin-user` + `AUTOPWN_SERVER_ADMIN_PASSWORD`), sets Greenbone's admin password, and prints the dashboard URL and the TLS fingerprint. It installs **`autopwn-server`**: status, up/down/restart/logs, fingerprint, init/users/roster/reset-pin, models (`llm.json`), lab on/off, update-feeds, backup/restore, update, compose, uninstall. Options: `--with-lab`, `--build`, `--name`, `--port`, `--dir`, `--no-auto-update`.
+- [x] **T9.4 Client install** (Must · S)
   - `uv tool install autopwnai`. No scanners and no API keys on clients.
-- [ ] **T9.5 Scheduled updates** (Should · S)
+  - **Done:** `install.sh --client`: the app through uv without scanners, system packages or the setup wizard, then it points to `autopwnai login`. Still open (needs a decision): moving solo-only dependencies (Playwright, LiteLLM, MCP) into an extra so clients download less.
+- [x] **T9.5 Scheduled updates** (Should · S)
   - nuclei templates, the NVD / KEV / EPSS feeds, and the Greenbone feed sync.
-- [ ] **T9.6 Backup & restore** (Should · S)
+  - **Done:** `autopwn-server update-feeds` (nuclei templates in the worker and the API through AutoPwn's updater, `autopwnai data update` into the shared volume, Greenbone's feed images pulled and re-run), weekly through the systemd timer `autopwn-feeds` (randomized, persistent); the first run starts at install. `--no-auto-update` for servers without internet access.
+- [x] **T9.6 Backup & restore** (Should · S)
   - PostgreSQL + the evidence store.
-- [ ] **T9.7 CI** (Must · S)
+  - **Done:** `autopwn-server backup [dir]`: `pg_dump` (custom format) + the `/data` volume (signing key, TLS certificate, `llm.json`, evidence; not the re-downloadable CVE database) + the settings, in one mode-600 archive. `autopwn-server restore <file>` stops api and worker, recreates the database, restores both and starts them again.
+- [~] **T9.7 CI** (Must · S)
   - A compose-based integration test job; build and publish images on release.
+  - **Done:** `ci.yml` adds `client-install` (Ubuntu and macOS: `install.sh --client`, no scanners installed) and `server-compose` (ShellCheck on the installers, both compose models validated, the server image built, then api + PostgreSQL + Redis started from the compose file: health, supervisor, roster, status, fingerprint). `release.yml` publishes both images, `autopwn-ai` and `autopwn-server`; it also fixes the image name, which must be lowercase while the owner name isn't. Checked locally (YAML, ShellCheck, both compose models, the same steps on the test server); **open until the jobs have run green on GitHub.**
 
 ## Phase 10 — Evaluation & demo
 

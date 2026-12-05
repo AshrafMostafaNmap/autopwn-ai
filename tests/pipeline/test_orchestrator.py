@@ -10,6 +10,7 @@ from autopwn.pipeline.orchestrator import ORDER, Orchestrator, PipelineOptions, 
 from autopwn.pipeline.stages.normalize import NormalizeStage
 from autopwn.pipeline.stages.risk import RiskStage
 from autopwn.pipeline.stages.scope import ScopeStage
+from autopwn.recon.runner import CommandResult
 
 CALLS: list[str] = []
 
@@ -132,3 +133,40 @@ def test_failing_adapters_are_retried_with_backoff():
     absent = Flaky(0, missing=True)
     _, st = Stage.run_adapters([absent], AdapterJob(["x"]), ctx)
     assert st["flaky"] == "skipped: not installed" and absent.calls == 1
+
+
+class Slow(ScannerAdapter):
+    """A scanner that always hits its time limit, with or without output."""
+    name, binary, timeout_key, capabilities = "slow", "nmap", "nmap", frozenset()
+
+    def __init__(self, kept: int):
+        self.kept, self.calls = kept, 0
+
+    def build_argv(self, job, governor):
+        return []
+
+    def parse(self, res, job):
+        return None
+
+    def run(self, job, *, governor=None, vault=None):
+        self.calls += 1
+        cmd = CommandResult(ok=False, binary="nmap", argv_redacted=["nmap"], timed_out=True,
+                            error="timed out after 900.0s")
+        if self.kept:
+            return AdapterResult(self.name, rows=[{"n": i} for i in range(self.kept)], command=cmd,
+                                 partial=f"timed out after 900.0s — kept {self.kept} result(s)")
+        return AdapterResult.failed(self.name, "nmap failed: timed out after 900.0s", command=cmd)
+
+
+def test_a_timeout_is_not_retried_and_partial_results_count():
+    ctx = _ctx()
+    ctx.sleep, ctx.retries = (lambda s: None), 2
+    empty = Slow(kept=0)
+    _, st = Stage.run_adapters([empty], AdapterJob(["x"]), ctx)
+    assert st == {"slow": "failed: nmap failed: timed out after 900.0s"} and empty.calls == 1
+    some = Slow(kept=3)
+    results, st = Stage.run_adapters([some], AdapterJob(["x"]), ctx)
+    assert some.calls == 1 and len(results) == 1
+    assert st == {"slow": "partial: timed out after 900.0s — kept 3 result(s)"}
+    assert StageOutput([1, 2, 3], st).status is RunStatus.PARTIAL
+    assert StageOutput([1], {"slow": st["slow"], "fast": "failed: boom"}).status is RunStatus.PARTIAL

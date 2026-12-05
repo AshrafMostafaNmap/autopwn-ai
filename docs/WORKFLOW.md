@@ -1,8 +1,7 @@
 # AutoPwn AI v2 — End-to-End Workflow
 
 How one engagement runs, from the people at the keyboards to the server and back.
-Steps 1–7 describe what the code does today (Phases 1–8). The one-command docker compose server in
-Step 0 is Phase 9 and still to come. Tasks are tracked in [`TASKS.md`](TASKS.md).
+Every step describes what the code does today (Phases 1–9). Tasks are tracked in [`TASKS.md`](TASKS.md).
 
 **Running example:**
 - Lab **LAB-7K2Q9M, "Network Pentest 101"**, scope `10.10.0.0/24`.
@@ -30,15 +29,16 @@ Clients never run scanners or hold API keys. Everything runs on the server's wor
 
 ## Step 0 — Server setup (once, by the admin)
 
-1. Today: `pip install 'autopwn-ai[server]'`, then `autopwnai server init` and `autopwnai server run`
-   (plus `autopwnai server worker` when Redis is configured). **Planned (Phase 9):** `docker compose up`
-   or `install.sh --server`.
-2. In the planned compose deployment, the worker image already contains:
+1. One command: `curl -fsSL …/install.sh | sh -s -- --server`. It installs Docker if needed and starts one
+   compose project: api, worker, PostgreSQL, Redis and OpenVAS (`deploy/server/`). Afterwards the admin uses
+   `autopwn-server` (status, roster, models, backup, update). Each student runs
+   `curl -fsSL …/install.sh | sh -s -- --client`.
+2. The server image (one for the API and the workers) already contains:
    - nmap, with only the raw-socket capability it needs for SYN scans;
    - nuclei and its templates;
    - Chromium;
    - the offline CVE data (NVD, KEV, EPSS).
-3. `server init` creates the **supervisor account** (username + password).
+3. The installer asks for the **supervisor account** (username + password).
 4. The server generates a TLS certificate and prints its **fingerprint**.
 5. LLM provider keys are entered **on the server only**.
 6. The server starts announcing itself on the LAN over mDNS (`_autopwn._tcp`).

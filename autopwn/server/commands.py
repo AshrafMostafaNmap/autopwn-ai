@@ -1,7 +1,7 @@
 """`autopwnai server …` — run and administer the team server."""
 from __future__ import annotations
 
-from .settings import ServerSettings
+from .settings import ServerSettings, redacted
 
 
 def _settings(args) -> ServerSettings:
@@ -32,7 +32,7 @@ def status(args, console, s: ServerSettings) -> int:
     try:
         console.print(f"[bold]team server[/]  {s.data_dir}")
         console.print(f"  database  {ctx.db.url}  (schema {ctx.db.revision()})")
-        console.print(f"  events    {'redis ' + s.redis_url if s.redis_url else 'in-process (single server)'}")
+        console.print(f"  events    {'redis ' + redacted(s.redis_url) if s.redis_url else 'in-process (single server)'}")
         console.print(f"  listen    {s.host}:{s.port}")
     finally:
         ctx.close()

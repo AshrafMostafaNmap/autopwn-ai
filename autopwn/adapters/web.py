@@ -10,6 +10,10 @@ from .base import AdapterJob, AdapterResult, ScannerAdapter, jsonl, register
 
 NUCLEI_EXCLUDED_TAGS = "dos,intrusive,fuzz,fuzzing,bruteforce,brute-force,rce,lfi,file-upload,takeover,headless"
 NUCLEI_DEFAULT_TAGS = "exposure,misconfig,panel,tech"
+# nuclei v3 `-pt` values; v2's "network" is now "tcp" (an unknown value makes nuclei exit 2 at once)
+NUCLEI_PROTOCOL_TYPES = frozenset({"dns", "file", "http", "headless", "tcp", "workflow", "ssl", "websocket", "whois",
+                                   "code", "javascript"})
+NUCLEI_SERVICE_PROTOCOLS = "http,tcp"                # web templates + plain-TCP network templates
 NUCLEI_CVSS = {"critical": 9.5, "high": 7.5, "medium": 5.3, "low": 3.1, "info": 0.0, "unknown": 0.0}
 MAX_ITEMS = 200
 

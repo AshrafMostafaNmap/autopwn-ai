@@ -89,7 +89,7 @@ class StageContext:
 @dataclass
 class StageOutput:
     items: list[Any] = field(default_factory=list)
-    adapters: dict[str, str] = field(default_factory=dict)     # adapter → completed | failed: … | skipped: …
+    adapters: dict[str, str] = field(default_factory=dict)     # adapter → completed | partial: … | failed: … | skipped: …
     note: str = ""
     error: str = ""                                            # the stage refuses to go on (FAILED)
 
@@ -97,8 +97,8 @@ class StageOutput:
     def status(self) -> RunStatus:
         if self.error:
             return RunStatus.FAILED
-        failed = [a for a, s in self.adapters.items() if s.startswith("failed")]
-        worked = [a for a, s in self.adapters.items() if s == "completed"]
+        failed = [a for a, s in self.adapters.items() if s.startswith(("failed", "partial"))]
+        worked = [a for a, s in self.adapters.items() if s == "completed" or s.startswith("partial")]
         if failed and not worked and not self.items:
             return RunStatus.FAILED
         return RunStatus.PARTIAL if failed else RunStatus.COMPLETED
@@ -131,6 +131,8 @@ class Stage(ABC):
                     res, crash = None, f"{type(e).__name__}: {e}"
                 if res is not None and (res.ok or res.missing):
                     break
+                if res is not None and res.command is not None and res.command.timed_out:
+                    break                                # the same limit would stop it again: no retry
             if res is None:
                 statuses[adapter.name] = f"failed: {crash}"[:300]
                 continue
@@ -139,7 +141,7 @@ class Stage(ABC):
             elif not res.ok:
                 statuses[adapter.name] = f"failed: {res.error}"[:300]
             else:
-                statuses[adapter.name] = "completed"
+                statuses[adapter.name] = f"partial: {res.partial}"[:300] if res.partial else "completed"
                 results.append(res)
                 Stage.keep_output(adapter.name, res, job, ctx)
         return results, statuses

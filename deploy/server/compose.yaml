@@ -1,0 +1,107 @@
+# AutoPwn team server: the whole server as one compose project (T9.1).
+#
+#   api        FastAPI + web dashboard, HTTPS :8443, mDNS announce   (host network)
+#   worker     Celery: runs every scan stage and scanner              (host network)
+#   postgres   AutoPwn's database                                     (127.0.0.1 only)
+#   broker     Redis: job queue + live events                         (127.0.0.1 only)
+#   Greenbone  OpenVAS Community Edition, Greenbone's own compose file, included unchanged
+#
+# api and worker use the host network so that the mDNS announcement reaches the LAN,
+# the audit trail records the students' real addresses, and scans see the network
+# exactly as the server does. Nothing else listens beyond 127.0.0.1.
+#
+# Installed and managed by deploy/server/install.sh and the `autopwn-server` command;
+# the settings come from the env file it writes (see env.example).
+name: autopwn
+
+include:
+  # Greenbone's official file is downloaded by the installer (not shipped with AutoPwn).
+  - ../openvas/greenbone.yml
+
+x-autopwn: &autopwn
+  image: ${AUTOPWN_IMAGE:-ghcr.io/ashrafmostafanmap/autopwn-server:latest}
+  build:
+    context: ../..
+    dockerfile: deploy/server/Dockerfile
+  restart: unless-stopped
+  network_mode: host
+  volumes:
+    - autopwn_data:/data
+  environment:
+    AUTOPWN_SERVER_DB: postgresql+psycopg://autopwn:${AUTOPWN_PG_PASSWORD:?run the installer}@127.0.0.1:${AUTOPWN_PG_PORT:-5433}/autopwn
+    AUTOPWN_SERVER_REDIS: redis://:${AUTOPWN_REDIS_PASSWORD:?run the installer}@127.0.0.1:${AUTOPWN_REDIS_PORT:-6380}/0
+    AUTOPWN_SERVER_PORT: ${AUTOPWN_PORT:-8443}
+    AUTOPWN_SERVER_NAME: ${AUTOPWN_SERVER_NAME:-AutoPwn server}
+    AUTOPWN_SERVER_ANNOUNCE: ${AUTOPWN_ANNOUNCE:-1}
+  depends_on:
+    postgres:
+      condition: service_healthy
+    broker:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: autopwn
+      POSTGRES_DB: autopwn
+      POSTGRES_PASSWORD: ${AUTOPWN_PG_PASSWORD:?run the installer}
+    volumes:
+      - autopwn_pg:/var/lib/postgresql/data
+    ports:
+      - 127.0.0.1:${AUTOPWN_PG_PORT:-5433}:5432
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U autopwn -d autopwn"]
+      interval: 5s
+      retries: 30
+
+  broker:                                # Redis (named so it never clashes with the range's "redis" machine)
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${AUTOPWN_REDIS_PASSWORD:?run the installer}", "--appendonly", "yes"]
+    volumes:
+      - autopwn_redis:/data
+    ports:
+      - 127.0.0.1:${AUTOPWN_REDIS_PORT:-6380}:6379
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PW\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      retries: 30
+    environment:
+      REDIS_PW: ${AUTOPWN_REDIS_PASSWORD:?run the installer}
+
+  api:
+    <<: *autopwn
+    command: ["server", "run"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsk https://127.0.0.1:${AUTOPWN_PORT:-8443}/api/health >/dev/null"]
+      interval: 10s
+      start_period: 30s
+      retries: 12
+
+  worker:
+    <<: *autopwn
+    command: ["server", "worker"]
+    volumes:
+      - autopwn_data:/data
+      - gvmd_socket_vol:/run/gvmd          # Greenbone's GMP socket (stage 4: OpenVAS)
+    environment:
+      AUTOPWN_SERVER_DB: postgresql+psycopg://autopwn:${AUTOPWN_PG_PASSWORD}@127.0.0.1:${AUTOPWN_PG_PORT:-5433}/autopwn
+      AUTOPWN_SERVER_REDIS: redis://:${AUTOPWN_REDIS_PASSWORD}@127.0.0.1:${AUTOPWN_REDIS_PORT:-6380}/0
+      AUTOPWN_SERVER_NAME: ${AUTOPWN_SERVER_NAME:-AutoPwn server}
+      AUTOPWN_GMP_SOCKET: /run/gvmd/gvmd.sock
+      AUTOPWN_GMP_USER: admin
+      AUTOPWN_GMP_PASSWORD: ${GVM_ADMIN_PASSWORD:?run the installer}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+      api:
+        condition: service_healthy        # the API applies the database migrations first
+
+volumes:
+  autopwn_data:
+  autopwn_pg:
+  autopwn_redis:

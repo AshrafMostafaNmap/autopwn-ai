@@ -9,7 +9,10 @@
 ![Platforms](https://img.shields.io/badge/platform-linux%20%7C%20macOS-4ADE80)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh
+# team server (Linux + Docker): API, dashboard, workers, PostgreSQL, Redis, OpenVAS
+curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh -s -- --server
+# student client: then `autopwnai login`
+curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh -s -- --client
 ```
 
 </div>
@@ -80,8 +83,8 @@ labs and security teams, built from the supervisor's specification. Built today:
 - **students who open labs with username + PIN** (`autopwnai login`), with
   their own web view of their scans and findings.
 
-Still to come: the one-command docker compose deployment (Phase 9) and the
-cyber-range evaluation and demo (Phase 10). See [`docs/ROADMAP.md`](docs/ROADMAP.md),
+It installs with **two commands**, one for the server and one for each student (see
+[Install](#install)). Still to come: the cyber-range evaluation and demo (Phase 10). See [`docs/ROADMAP.md`](docs/ROADMAP.md),
 [`docs/WORKFLOW.md`](docs/WORKFLOW.md) and the task list in [`docs/TASKS.md`](docs/TASKS.md).
 
 ![AutoPwn AI v2 architecture](docs/diagrams/v2-system.png)
@@ -95,7 +98,58 @@ Textual TUI, an evaluation harness, and a self-contained container. See the
 
 ## Install
 
-One line on Linux or macOS:
+There are three ways to install, all from the same script:
+
+| who | command | what you get |
+|---|---|---|
+| **Lab admin** — once, on the server (Linux) | `curl -fsSL …/install.sh \| sh -s -- --server` | the whole team server in Docker, managed with `autopwn-server` |
+| **Student** — on each computer (Linux, macOS) | `curl -fsSL …/install.sh \| sh -s -- --client` | the terminal client only: no scanners, no keys; then `autopwnai login` |
+| **Solo user** — one person, one computer | `curl -fsSL …/install.sh \| sh` | the full app with every scanner on your machine |
+
+`…` is `https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main`.
+
+### Team server
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh -s -- --server
+```
+
+It needs Linux with about **4 CPU, 8 GB RAM and 60 GB free disk** (OpenVAS and its feeds take most of it), and:
+
+1. installs Docker if it is missing (it asks first);
+2. puts the source in `/opt/autopwn/src` and the settings in `/opt/autopwn/server.env` (random passwords, mode 600);
+3. starts one compose project (`deploy/server/compose.yaml`): the **API and web dashboard** (HTTPS :8443, announced
+   on the LAN over mDNS), the **workers** that run every scanner, **PostgreSQL**, **Redis** and **OpenVAS**
+   (Greenbone Community Edition);
+4. asks for the **supervisor** account, sets OpenVAS's admin password, and turns on weekly feed updates;
+5. prints the dashboard address and the **TLS fingerprint** students confirm the first time.
+
+Then manage it with `autopwn-server`:
+
+```bash
+autopwn-server status                 # containers, database, OpenVAS feed state
+autopwn-server roster class.csv       # enrol students (username[,full name]) → one-time PINs
+autopwn-server models llm.json        # AI models and provider keys (they stay on the server)
+autopwn-server backup                 # database + server data → /opt/autopwn/backups
+autopwn-server update                 # new version, same settings and data
+autopwn-server help                   # everything else
+```
+
+Server options: `--with-lab` (also run the isolated cyber range), `--admin-user <name>`, `--name <text>` (what
+students see), `--port <n>`, `--build` (build the image on the server), `--no-auto-update` (no feed downloads),
+`--ref <tag>`.
+
+### Student client
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh -s -- --client
+autopwnai login
+```
+
+`autopwnai login` finds the server on the LAN (or takes its address), asks you to confirm its fingerprint the first
+time, lists the labs and opens yours with your **username + PIN**. Nothing secret is stored on your computer.
+
+### Solo app
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh
