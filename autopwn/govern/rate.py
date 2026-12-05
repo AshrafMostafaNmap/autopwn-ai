@@ -14,7 +14,9 @@ Rate — the active noise profile:
   each strike (2 s, 4 s, … 60 s). A normal response clears the strikes.
 * External scanners (nuclei, katana, ffuf, httpx, naabu, nmap) cannot share
   the bucket, so they get the profile's rate and concurrency as their own
-  command-line flags.
+  command-line flags. Their rate flags are global to the process, so a scanner
+  given several hosts at once (nuclei) gets the per-host rate times the hosts it
+  works on in parallel (at most PARALLEL_HOSTS), and works host by host.
 
 Waiting happens in an httpx *request hook*, before the request is timed, so
 the governor never inflates `response.elapsed` (time-based verification
@@ -22,11 +24,16 @@ relies on it).
 
 Time — every network operation and every external scanner run has a timeout
 (DEFAULT_TIMEOUTS), overridable per run profile in config.toml
-(`[profiles.<name>.timeouts]`). The `quiet` profile paces scanners slowly, so
-it stretches the default whole-scanner timeouts (not explicit overrides).
+(`[profiles.<name>.timeouts]`), or on a team server by AUTOPWN_TIMEOUTS
+(`nuclei=3600,openvas=10800`). The `quiet` profile paces scanners slowly, so
+it stretches the default whole-scanner timeouts (not explicit overrides). A
+scanner whose work grows with the job (nuclei) gets a timeout sized from it
+(`sized_timeout`), between its default and SIZED_TIMEOUT_MAX.
 """
 from __future__ import annotations
 
+import math
+import os
 import random
 import threading
 import time
@@ -48,6 +55,9 @@ DEFAULT_TIMEOUTS: dict[str, float] = {
 SCANNER_TIMEOUTS = frozenset({"httpx", "subfinder", "dnsx", "gau", "katana", "ffuf", "nuclei", "naabu", "nmap",
                               "openvas"})
 MAX_TIMEOUT = 6 * 3600.0
+SIZED_TIMEOUT_MAX = 2 * 3600.0   # ceiling of a job-sized scanner timeout (before the profile's factor)
+PARALLEL_HOSTS = 10              # hosts a multi-host scanner works on at the same time
+TIMEOUT_ENV = "AUTOPWN_TIMEOUTS"
 
 
 def clean_timeouts(raw: dict | None) -> tuple[dict[str, float], list[str]]:
@@ -69,6 +79,19 @@ def clean_timeouts(raw: dict | None) -> tuple[dict[str, float], list[str]]:
             continue
         out[name] = seconds
     return out, problems
+
+
+def env_timeouts(roe=None) -> dict[str, float]:
+    """Timeout overrides for server scans: AUTOPWN_TIMEOUTS (`nuclei=3600,
+    openvas=10800`), then the lab's rules of engagement when they carry a
+    `timeouts` table. Invalid entries are dropped (see clean_timeouts)."""
+    raw: dict = {}
+    for part in os.environ.get(TIMEOUT_ENV, "").replace(";", ",").split(","):
+        name, _, value = part.partition("=")
+        if name.strip() and value.strip():
+            raw[name.strip()] = value.strip()
+    raw.update(getattr(roe, "timeouts", None) or {})
+    return clean_timeouts(raw)[0]
 
 
 @dataclass(frozen=True)
@@ -162,6 +185,21 @@ class RateGovernor:
         base = DEFAULT_TIMEOUTS[name]
         return base * self.profile.timeout_factor if name in SCANNER_TIMEOUTS else base
 
+    def sized_timeout(self, name: str, *, hosts: int, requests_per_host: float) -> float:
+        """Seconds for a scanner run whose length grows with the job: the
+        requests it will send at this profile's per-host rate, hosts worked on
+        PARALLEL_HOSTS at a time, with 50% headroom. Never below the default
+        timeout nor above SIZED_TIMEOUT_MAX (both stretched by the profile);
+        an explicit override always wins."""
+        if name in self._timeout_overrides:
+            return self._timeout_overrides[name]
+        floor = self.timeout(name)
+        ceiling = max(floor, SIZED_TIMEOUT_MAX * self.profile.timeout_factor)
+        n = max(1, int(hosts))
+        waves = math.ceil(n / min(n, PARALLEL_HOSTS))
+        needed = waves * max(0.0, requests_per_host) / max(0.1, self.profile.rps) * 1.5 + 120
+        return float(round(min(ceiling, max(floor, needed))))
+
     def _limits(self, kind: str) -> tuple[float, int]:
         if kind == "port":
             return float(self.profile.port_rate), max(1, self.profile.port_rate)
@@ -233,12 +271,16 @@ class RateGovernor:
 
         return {"request": [before], "response": [after]}
 
-    def scanner_flags(self, tool: str) -> list[str]:
-        """Rate/concurrency flags for an external scanner under this profile."""
+    def scanner_flags(self, tool: str, *, hosts: int = 1) -> list[str]:
+        """Rate/concurrency flags for an external scanner under this profile.
+        `hosts`: how many hosts the run covers (nuclei works on up to
+        PARALLEL_HOSTS of them at once, each at the per-host rate)."""
         p = self.profile
         rps, conc = str(p.scanner_rps), str(p.concurrency)
         if tool == "nuclei":
-            return ["-rl", rps, "-c", str(max(2, p.concurrency * 3))]
+            parallel = max(1, min(int(hosts or 1), PARALLEL_HOSTS))
+            return ["-rl", str(p.scanner_rps * parallel), "-bs", str(parallel),
+                    "-c", str(max(2, p.concurrency * 3))]
         if tool == "katana":
             return ["-rl", rps, "-c", conc]
         if tool == "httpx":

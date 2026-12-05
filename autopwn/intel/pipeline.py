@@ -132,6 +132,13 @@ class ThreatIntelMatcher:
                 out += [(row.get("host", ""), "SPF", inc) for inc in re.findall(r"include:(\S+)", txt)]
         return out
 
+    def skip_reason(self, ctx) -> str:
+        """No feeds to match against makes the check "skipped", never "completed"."""
+        intel = getattr(ctx, "intel", None)
+        if intel is None:
+            return "no intel database"
+        return "" if len(intel) else "the intel database has no indicators"
+
     def match(self, services: list[Service], ctx) -> list[RawFinding]:
         intel = getattr(ctx, "intel", None)
         if intel is None or not len(intel):

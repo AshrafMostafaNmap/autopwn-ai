@@ -1,15 +1,32 @@
 # AutoPwn team server image: one image, two roles (T9.2).
 #
-#   api     autopwnai server run       FastAPI + the web dashboard, HTTPS on :8443
-#   worker  autopwnai server worker    Celery: the only process that starts scanners
+#   api     autopwnai server run       FastAPI + the web dashboard, HTTPS on :8443, and the
+#                                      students' AI workspaces (their agent runs scanners here)
+#   worker  autopwnai server worker    Celery: runs the dashboard's queued scans
 #
 # Contains every scanner AutoPwn drives (nmap with only the raw-socket capability,
-# nuclei + templates, httpx, subfinder, katana, dnsx, naabu, ffuf, gau), Playwright's
-# Chromium for the browser tools, and the server extras (PostgreSQL, Celery, Redis,
-# argon2, PDF reports). Runs as a non-root user. Build from the repository root:
+# nuclei + templates, httpx, subfinder, katana, dnsx, naabu, ffuf, gau), a SecLists
+# word list for ffuf, Playwright's Chromium for the browser tools, and the server
+# extras (PostgreSQL, Celery, Redis, argon2, PDF reports). Runs as a non-root user.
+# Every downloaded tool is pinned (build args below) so a rebuild is reproducible;
+# `autopwn-server update-feeds` moves the nuclei templates on afterwards.
+# Build from the repository root:
 #
 #   docker build -f deploy/server/Dockerfile -t autopwn-server .
-FROM python:3.12-slim-bookworm
+#   docker build --build-arg NUCLEI_VERSION=v3.12.0 ...       # another pinned release
+ARG PYTHON_IMAGE=python:3.12-slim-trixie
+FROM ${PYTHON_IMAGE}
+
+# Release tags of the Go scanners (GitHub releases, SHA-256 verified) and of the templates.
+ARG NUCLEI_VERSION=v3.11.1 \
+    NUCLEI_TEMPLATES_VERSION=v10.5.4 \
+    HTTPX_VERSION=v1.13.0 \
+    SUBFINDER_VERSION=v2.17.0 \
+    KATANA_VERSION=v1.9.0 \
+    DNSX_VERSION=v1.3.1 \
+    NAABU_VERSION=v2.8.0 \
+    FFUF_VERSION=v2.3.0 \
+    GAU_VERSION=v2.2.4
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -18,6 +35,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 
 # System scanners, DNS/TLS tools, setcap, and WeasyPrint's native libraries (PDF reports).
+# Debian 13 (trixie): nmap 7.95 with its 2024 NSE scripts and service fingerprints.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       nmap dnsutils openssl curl git ca-certificates libcap2-bin libatomic1 \
       libpango-1.0-0 libpangocairo-1.0-0 libcairo2 libgdk-pixbuf-2.0-0 libffi8 fonts-dejavu-core \
@@ -32,26 +50,44 @@ RUN pip install ".[server,pdf]" && rm -rf /src
 RUN python -m playwright install --with-deps chromium && rm -rf /var/lib/apt/lists/* \
     && chmod -R a+rX "$PLAYWRIGHT_BROWSERS_PATH"
 
-# The Go scanners from their official releases (SHA-256 verified by AutoPwn's installer).
-RUN AUTOPWN_HOME=/tmp/autopwn autopwnai tools install --no-system \
-    && mv /tmp/autopwn/data/bin/* /usr/local/bin/ && rm -rf /tmp/autopwn
-
 # SYN scans and OS detection without root: nmap gets only CAP_NET_RAW.
 RUN setcap cap_net_raw+eip "$(readlink -f /usr/bin/nmap)"
 
-RUN useradd -m -u 10001 -s /usr/sbin/nologin autopwn \
-    && mkdir -p /data && chown autopwn:autopwn /data
+# ffuf's word list on the server: SecLists Web-Content/common.txt (MIT, see wordlists/README).
+COPY deploy/server/wordlists/ /usr/share/autopwn/wordlists/
+
+RUN useradd -m -u 10001 -s /usr/sbin/nologin autopwn && mkdir -p /data && chown autopwn:autopwn /data
+
+# The Go scanners from their official releases (SHA-256 verified by AutoPwn's installer)
+# and the nuclei templates (a shallow git clone), all at the pinned versions. The
+# templates land in the runtime user's home (~/nuclei-templates, its nuclei config in
+# ~/.config/nuclei): compose mounts volumes there that are seeded from the image.
+RUN HOME=/home/autopwn AUTOPWN_HOME=/tmp/autopwn \
+    AUTOPWN_TOOL_VERSIONS="nuclei=$NUCLEI_VERSION httpx=$HTTPX_VERSION subfinder=$SUBFINDER_VERSION \
+katana=$KATANA_VERSION dnsx=$DNSX_VERSION naabu=$NAABU_VERSION ffuf=$FFUF_VERSION gau=$GAU_VERSION \
+nuclei-templates=$NUCLEI_TEMPLATES_VERSION" \
+    autopwnai tools install --no-system \
+    && mv /tmp/autopwn/data/bin/* /usr/local/bin/ && rm -rf /tmp/autopwn \
+    && mkdir -p /home/autopwn/nuclei-templates /home/autopwn/.config/nuclei \
+    && chown -R autopwn:autopwn /home/autopwn
+
 USER autopwn
-# nuclei templates through AutoPwn's updater (nuclei's own, else a shallow git clone);
-# the build fails rather than ship a scanner with no templates.
-RUN python -c "import sys; from autopwn.recon.installer import update_nuclei_templates, template_count; \
-ok = update_nuclei_templates(print); print(template_count(), 'nuclei templates'); sys.exit(0 if ok else 1)"
+# The build fails rather than ship a scanner with no templates (a second try if the
+# clone above failed; it never moves a pinned set to the latest).
+RUN AUTOPWN_TOOL_VERSIONS="nuclei-templates=$NUCLEI_TEMPLATES_VERSION" python -c "import sys; \
+from autopwn.recon.installer import update_nuclei_templates as update, template_count as count; \
+ok = count() > 0 or update(print); print(count(), 'nuclei templates'); sys.exit(0 if ok else 1)" \
+    && nuclei -duc -silent -tl -id git-config | grep -q git-config
 
 # /data (a volume shared by api and worker) holds the server directory (signing key,
-# TLS certificate, llm.json, evidence) and AutoPwn's own data (offline CVE database).
+# TLS certificate, llm.json, evidence, workspaces) and AutoPwn's own data
+# (AUTOPWN_HOME/data: offline CVE database, threat-intel database).
+# AUTOPWN_TOOLS_FROM_PATH: the scanners above win over anything an older install
+# left in the data volume, and users are told to ask the administrator for tools.
 ENV AUTOPWN_SERVER_DIR=/data/server \
     AUTOPWN_HOME=/data/home \
-    AUTOPWN_RUN_ROOT=/data/runs \
+    AUTOPWN_TOOLS_FROM_PATH=1 \
+    AUTOPWN_WORDLIST=/usr/share/autopwn/wordlists/web-content-common.txt \
     AUTOPWN_NMAP_PRIVILEGED=1
 WORKDIR /data
 VOLUME ["/data"]

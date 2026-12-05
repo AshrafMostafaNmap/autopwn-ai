@@ -247,3 +247,74 @@ def test_installer_falls_back_to_release_pages_when_api_refuses(monkeypatch, tmp
         return httpx.Response(200, text=f"{digest}  dnsx_1.3.1_linux_amd64.zip\n")
     client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True)
     assert installer.install("dnsx", client=client).read_bytes().startswith(b"#!/bin/sh")
+
+
+def _exe(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("#!/bin/sh\n")
+    path.chmod(0o755)
+    return path
+
+
+def test_a_team_server_runs_the_images_scanners_not_stale_copies(monkeypatch, tmp_path):
+    stale = _exe(tmp_path / "data" / "bin" / "nuclei")
+    image = _exe(tmp_path / "usr" / "bin" / "nuclei")
+    monkeypatch.setattr(installer, "bin_dir", lambda: stale.parent)
+    monkeypatch.setenv("PATH", str(image.parent))
+    monkeypatch.delenv("AUTOPWN_TOOLS_FROM_PATH", raising=False)
+    assert installer.resolve("nuclei") == str(stale)                  # a workstation: AutoPwn's own copy first
+    monkeypatch.setenv("AUTOPWN_TOOLS_FROM_PATH", "1")
+    assert installer.resolve("nuclei") == str(image)                  # the server: the image's (pinned) build
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    assert installer.resolve("nuclei") == str(stale)                  # nothing on PATH: still usable
+
+
+def test_team_users_are_sent_to_their_administrator(make_session, monkeypatch):
+    monkeypatch.delenv("AUTOPWN_TOOLS_FROM_PATH", raising=False)
+    monkeypatch.delenv("AUTOPWN_SERVER_DIR", raising=False)
+    assert installer.missing_hint("nuclei", "update") == "run: autopwnai tools update nuclei"
+    monkeypatch.setenv("AUTOPWN_SERVER_DIR", "/data/server")
+    monkeypatch.setattr(ab, "available", lambda b: False)
+    r = _call(_session(make_session), "template_scan", targets=["http://app.lab"])
+    assert "ask your administrator" in r.error and "autopwnai tools" not in r.error
+
+
+def test_pinned_versions_install_that_release(monkeypatch, tmp_path):
+    import hashlib
+    monkeypatch.setattr(installer, "bin_dir", lambda: tmp_path / "bin")
+    monkeypatch.setattr(installer, "platform_tags", lambda: (("linux",), ("amd64",)))
+    monkeypatch.setenv("AUTOPWN_TOOL_VERSIONS", "katana=v1.9.0, nuclei-templates=v10.5.4")
+    assert installer.pinned_versions() == {"katana": "v1.9.0", "nuclei-templates": "v10.5.4"}
+    blob = _zip("katana")
+    asked = []
+
+    def handler(req: httpx.Request):
+        url = str(req.url)
+        asked.append(url)
+        if url.endswith("/releases/tags/v1.9.0"):
+            return httpx.Response(200, json={"tag_name": "v1.9.0", "assets": [
+                {"name": "katana_1.9.0_linux_amd64.zip", "browser_download_url": "https://dl/a"},
+                {"name": "katana_1.9.0_checksums.txt", "browser_download_url": "https://dl/sums"}]})
+        if url == "https://dl/a":
+            return httpx.Response(200, content=blob)
+        if url == "https://dl/sums":
+            return httpx.Response(200, text=f"{hashlib.sha256(blob).hexdigest()}  katana_1.9.0_linux_amd64.zip\n")
+        return httpx.Response(404)
+    installer.install("katana", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert asked[0] == "https://api.github.com/repos/projectdiscovery/katana/releases/tags/v1.9.0"
+    monkeypatch.setenv("AUTOPWN_TOOL_VERSIONS", "katana=v0.0.1")
+    with pytest.raises(installer.InstallError, match="no release v0.0.1"):
+        installer.install("katana", client=httpx.Client(transport=httpx.MockTransport(handler)))
+
+
+def test_template_scan_runs_web_and_network_targets_separately(make_session, fake_bins):
+    calls, outputs = fake_bins
+    outputs["nuclei"] = json.dumps({"template-id": "exposed-redis", "matched-at": "10.0.0.5:6379",
+                                    "info": {"name": "Redis without auth", "severity": "high"}}) + "\n"
+    s = make_session(targets=["10.0.0.5"])
+    s.set_scope(authorized=True)
+    r = _call(s, "template_scan", targets=["http://10.0.0.5", "10.0.0.5:6379"])
+    runs = [c for c in calls if c[0] == "nuclei"]
+    assert [c[2] for c in runs] == ["http://10.0.0.5\n", "10.0.0.5:6379\n"]
+    assert runs[1][1][runs[1][1].index("-pt") + 1] == "tcp,ssl,javascript"
+    assert len(r.data["matches"]) == 2                                # one per run (same simulated output)

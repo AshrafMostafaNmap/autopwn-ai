@@ -3,8 +3,10 @@ katana, dnsx and nuclei, plus ffuf and gau.
 
 Every run is rate-limited and time-boxed, and intrusive behaviour is switched
 off: nuclei excludes DoS, fuzzing, brute-force, RCE, LFI, upload and takeover
-templates; ffuf uses a short bundled wordlist at a low rate. Targets pass the
-scope gate before any of these run (see govern/scope.py).
+templates, and web URLs and other host:port services get separate runs (HTTP
+templates vs network ones); ffuf uses the server's SecLists word list (else a
+short bundled one) at a low rate. Targets pass the scope gate before any of
+these run (see govern/scope.py).
 
 Calling and parsing each scanner is its adapter's job (autopwn/adapters);
 these handlers turn adapter results into what the agent sees.
@@ -16,7 +18,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from ..adapters import AdapterJob, AdapterResult, get
-from ..adapters.web import MAX_ITEMS, NUCLEI_CVSS, NUCLEI_DEFAULT_TAGS, NUCLEI_EXCLUDED_TAGS, wordlist_path
+from ..adapters.web import MAX_ITEMS, NUCLEI_CVSS, NUCLEI_DEFAULT_TAGS, NUCLEI_EXCLUDED_TAGS, nuclei_jobs, wordlist_path
 from ..agent.tools import ToolRegistry, ToolResult
 from ..detect.model import Candidate
 from ..govern.scope import host_of
@@ -125,7 +127,7 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
         inside, outside = g.filter_hosts(hosts) if g is not None else (hosts, [])
         store("subdomain_discovery", {"domain": domain, "in_scope": inside, "out_of_scope": outside})
         note = (f" {len(outside)} found outside scope are listed but must not be tested unless the "
-                f"operator adds them (/scope)." if outside else "")
+                f"supervisor adds them to the lab's scope (/scope shows it)." if outside else "")
         return ToolResult(content=f"{len(hosts)} subdomain(s) of {domain}, {len(inside)} in scope.{note}",
                           data={"in_scope": inside[:MAX_ITEMS], "out_of_scope": outside[:MAX_ITEMS]})
 
@@ -219,7 +221,7 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
 
     registry.add("content_discovery",
                  "Discover common sensitive paths (admin panels, backups, .git, .env, API docs) with ffuf "
-                 "using a short built-in list at a low request rate.",
+                 "using a common-paths word list at a low request rate.",
                  content_discovery, phase="recon",
                  parameters={"type": "object", "properties": {"url": {"type": "string"}},
                              "required": ["url"]})
@@ -228,14 +230,17 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
         targets = _targets(args, "targets", "url", "host")
         if not targets:
             return ToolResult.fail("'targets' is required")
-        res = _scan("nuclei", targets, governor=governor, vault=vault, severity=args.get("severity"),
-                    tags=args.get("tags"), full=bool(args.get("full")))
-        if not res.ok:
-            return _fail(res)
-        rows = res.rows
+        # web targets and other host:port services in separate runs (no HTTP template meets an SSH port)
+        runs = [get("nuclei").run(job, governor=governor, vault=vault)
+                for _, job in nuclei_jobs(targets, tags=args.get("tags"), severity=args.get("severity"),
+                                          full=bool(args.get("full")))]
+        done = [r for r in runs if r.ok]
+        if not done:
+            return _fail(runs[0])
+        rows = [row for r in done for row in r.rows]
         findings: list[dict] = []
         added = 0
-        for raw in res.findings:
+        for raw in (f for r in done for f in r.findings):
             sev, d = raw.severity, raw.data
             findings.append({"template": raw.rule_id, "name": raw.title, "severity": sev,
                              "matched_at": d["matched_at"], "matchers": d["matchers"], "extracted": d["extracted"],
@@ -262,13 +267,17 @@ def register_scanner_tools(registry: ToolRegistry, *, ctx=None, vault=None, reda
         summary = ", ".join(f"{n} {s}" for s, n in sorted(by_sev.items(), key=lambda x: -NUCLEI_CVSS.get(x[0], 0)))
         tail = (f"; {added} added to findings as detected — run verify_findings next" if added
                 else "; nothing above informational")
+        tail += "".join(f" (stopped early: {r.partial})" for r in done if r.partial)
+        tail += "".join(f" ({r.error})" for r in runs if not r.ok)
         return ToolResult(next=["verify_findings"] if added else [],
                           content=f"nuclei: {len(findings)} result(s)" + (f" — {summary}" if summary else "") + tail,
                           data={"matches": findings})
 
     registry.add("template_scan",
                  "Scan with nuclei's community templates for known CVEs, exposures and misconfigurations. "
-                 "By default it runs the exposure, misconfiguration, admin-panel and technology checks; "
+                 "URLs get the web templates (by default the exposure, misconfiguration, admin-panel and "
+                 "technology checks), "
+                 "host:port services that are not web get the network ones (TCP/TLS/protocol checks); "
                  "pass tags to focus (e.g. ['cve'] for a CVE sweep) or full=true for everything (slow). Safe mode: DoS, fuzzing, brute-force, RCE, LFI, "
                  "upload and takeover templates are excluded; rate-limited. Matches become detected findings.",
                  template_scan, phase="detection",

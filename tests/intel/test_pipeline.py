@@ -140,3 +140,18 @@ def test_nothing_is_checked_without_intel_data(tmp_path):
     ctx = StageContext(scan=Scan(["10.10.0.5"]), scope=ScopeSpec(["10.10.0.5"]),
                        intel=Matcher(indicators=[]))
     assert m.match([Service("10.10.0.5", 80, name="http")], ctx) == [] and m.fetched == []
+
+
+def test_scans_read_the_database_that_intel_update_writes(monkeypatch, tmp_path):
+    """`autopwnai intel update` writes data_dir()/intel.sqlite; server scans
+    (open_matcher with no path) read that same file."""
+    from autopwn.core.settings import data_dir
+    from autopwn.intel import open_matcher
+    monkeypatch.setenv("AUTOPWN_HOME", str(tmp_path))
+    assert open_matcher(lab="LAB-1") is None
+    store = IntelStore(data_dir() / "intel.sqlite")
+    store.add([Indicator("172.30.66.66", Kind.IP, Category.C2, source="lab-feed")], source="lab-feed",
+              allow_private=True)
+    m = open_matcher(lab="LAB-1")
+    assert m is not None and len(m) == 1 and ThreatIntelMatcher().skip_reason(StageContext(
+        scan=Scan(["x"]), scope=ScopeSpec(["x"]), intel=m)) == ""

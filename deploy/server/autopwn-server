@@ -17,6 +17,13 @@ dc() {
     docker compose -p autopwn --env-file "$AUTOPWN_ENV" -f "$SRC/deploy/server/compose.yaml" "$@"
 }
 api() { dc exec -T api autopwnai server "$@"; }
+# Scanners an older install downloaded into the shared data volume: the image's own
+# (pinned, on PATH) are the ones to run, so these copies only cause confusion.
+clean_stale_tools() {
+    # shellcheck disable=SC2016  # expanded inside the container
+    dc exec -T api sh -c 'b="$AUTOPWN_HOME/data/bin"; [ -d "$b" ] || exit 0
+        for f in "$b"/*; do [ -e "$f" ] && echo "  removed stale $f"; done; rm -rf "$b"' 2>/dev/null || true
+}
 
 usage() {
     cat <<'EOF'
@@ -33,13 +40,13 @@ autopwn-server <command>
   reset-pin <username>   give a student a new one-time PIN
   models <llm.json>      install the AI model list and provider keys (server only)
 
-  update-feeds           nuclei templates, NVD/KEV/EPSS, Greenbone feeds (weekly timer)
+  update-feeds           nuclei templates, NVD/KEV/EPSS, threat intel, Greenbone feeds (weekly timer)
   backup [dir]           database + server data -> dir/autopwn-<time>.tar.gz (default /opt/autopwn/backups)
   restore <file>         put a backup back (replaces the current database and data)
 
   lab on | off           run or stop the isolated cyber range
   gvm-password           (re)apply Greenbone's admin password from the settings
-  build                  build the AutoPwn image from the source tree
+  build                  build the AutoPwn image from the source tree (then: up)
   update                 update the source, the images and the running server
   compose <args>         any docker compose command on this project
   uninstall [--purge]    stop and remove the containers (--purge: also every volume)
@@ -50,11 +57,11 @@ cmd="${1:-help}"; [ $# -gt 0 ] && shift
 case "$cmd" in
     help|-h|--help) usage ;;
     compose) dc "$@" ;;
-    up) dc --progress quiet up -d --remove-orphans && dc ps --format '{{.Service}}\t{{.Status}}' | sort ;;
+    up) dc --progress quiet up -d --remove-orphans && clean_stale_tools && dc ps --format '{{.Service}}\t{{.Status}}' | sort ;;
     down) dc down ;;
     restart) dc restart "$@" ;;
     logs) dc logs -f --tail 100 "$@" ;;
-    build) dc build api ;;
+    build) dc build api && clean_stale_tools && echo "built; apply it with: autopwn-server up" ;;
     status)
         dc ps -a --format '{{.Service}}\t{{.Status}}' | grep -v -E 'Exited \(0\)' | sort
         echo
@@ -97,13 +104,14 @@ case "$cmd" in
         tmp=$(mktemp); sed "s/^AUTOPWN_LAB=.*/AUTOPWN_LAB=$v/" "$AUTOPWN_ENV" >"$tmp"; cat "$tmp" >"$AUTOPWN_ENV"; rm -f "$tmp"
         dc --progress quiet up -d --remove-orphans ;;
     update-feeds)
+        # api and worker share the templates volume: one update serves both
         echo "› nuclei templates"
-        for svc in worker api; do
-            dc exec -T "$svc" python -c 'import sys; from autopwn.recon.installer import update_nuclei_templates as u; sys.exit(0 if u() else 1)' \
-                || echo "  ! nuclei templates not updated in $svc"
-        done
+        dc exec -T api python -c 'import sys; from autopwn.recon.installer import update_nuclei_templates as u, template_count as n; ok = u(); print(f"  {n()} templates"); sys.exit(0 if ok else 1)' \
+            || echo "  ! nuclei templates not updated"
         echo "› offline CVE data (NVD, CISA KEV, EPSS)"
         dc exec -T api autopwnai data update || echo "  ! CVE data not updated"
+        echo "› threat-intel feeds"
+        dc exec -T api autopwnai intel update || echo "  ! threat-intel feeds not updated"
         echo "› Greenbone feeds"
         feeds="vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data-objects report-formats"
         # shellcheck disable=SC2086

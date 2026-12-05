@@ -100,5 +100,7 @@ def test_scanner_tools_use_the_session_timeouts(make_session, monkeypatch):
              "known_urls": {"domain": "app.lab"}}
     for name, args in calls.items():
         s.registry.dispatch(ToolCall("x", name, args), s.ctx)
-    assert seen and all(seen[b] == s.governor.timeout(b) for b in seen)
-    assert seen["nuclei"] == 1800                    # quiet stretches the default
+    sized = {"nuclei", "ffuf"}                       # these size their limit from the job, never below it
+    assert seen and all(seen[b] == s.governor.timeout(b) for b in seen if b not in sized)
+    assert all(seen[b] >= s.governor.timeout(b) for b in sized)
+    assert s.governor.timeout("nuclei") == 1800      # quiet stretches the default

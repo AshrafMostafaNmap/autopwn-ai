@@ -11,6 +11,12 @@ from functools import cache
 
 from .settings import ServerSettings
 
+# Tasks are acknowledged when they finish (a worker that dies hands its scan back).
+# Redis re-delivers an unacknowledged task after the visibility timeout (1 h by
+# default), and full scans take longer: give them 12 h. A task that still
+# arrives twice is refused by jobs.run_job (it claims the scan first).
+VISIBILITY_TIMEOUT = 12 * 3600
+
 
 @cache
 def _celery(redis_url: str):
@@ -19,6 +25,7 @@ def _celery(redis_url: str):
     app.conf.update(task_serializer="json", accept_content=["json"], result_serializer="json",
                     task_acks_late=True, task_reject_on_worker_lost=True, worker_prefetch_multiplier=1,
                     task_default_queue="scans", broker_connection_retry_on_startup=True,
+                    broker_transport_options={"visibility_timeout": VISIBILITY_TIMEOUT},
                     result_expires=7 * 86400)
 
     @app.task(name="autopwn.scan", bind=True, max_retries=0)

@@ -292,3 +292,39 @@ def test_browser_paces_navigations_only():
     for i in range(20):
         b._route(Route(), Req(f"http://app.lab/img{i}.png", False))
     assert len(t.slept) == 2                           # 6 navigations, burst 4; sub-resources unpaced
+
+
+# ── nuclei: per-host rate over many hosts, job-sized timeouts (server scans) ──
+
+def test_nuclei_rate_is_per_host_times_the_hosts_worked_in_parallel():
+    g, _ = _gov("balanced")
+    flags = g.scanner_flags("nuclei", hosts=3)
+    assert _flag(flags, "-rl") == "15" and _flag(flags, "-bs") == "3" and _flag(flags, "-c") == "6"
+    many = g.scanner_flags("nuclei", hosts=250)
+    assert _flag(many, "-rl") == "50" and _flag(many, "-bs") == "10"       # at most 10 hosts at once
+    assert _flag(g.scanner_flags("nuclei"), "-rl") == "5"                  # one host: the profile's rate
+
+
+def test_sized_timeout_grows_with_the_job_within_bounds():
+    g, _ = _gov("balanced")
+    assert g.sized_timeout("nuclei", hosts=1, requests_per_host=100) == 900        # never below the default
+    one = g.sized_timeout("nuclei", hosts=1, requests_per_host=4000)
+    assert one == round(4000 / 5 * 1.5 + 120)
+    assert g.sized_timeout("nuclei", hosts=10, requests_per_host=4000) == one       # 10 hosts run side by side
+    assert g.sized_timeout("nuclei", hosts=11, requests_per_host=4000) > one        # ... then a second wave
+    assert g.sized_timeout("nuclei", hosts=500, requests_per_host=20000) == 7200    # capped
+    quiet = RateGovernor(PROFILES["quiet"])
+    assert quiet.sized_timeout("nuclei", hosts=500, requests_per_host=20000) == 14400
+    fixed = RateGovernor(PROFILES["balanced"], timeouts={"nuclei": 60})
+    assert fixed.sized_timeout("nuclei", hosts=500, requests_per_host=20000) == 60  # an override always wins
+
+
+def test_server_timeouts_come_from_the_environment_and_the_lab(monkeypatch):
+    from types import SimpleNamespace
+
+    from autopwn.govern.rate import env_timeouts
+    monkeypatch.setenv("AUTOPWN_TIMEOUTS", "nuclei=3600, openvas=10800,bogus=5,nmap=soon")
+    assert env_timeouts() == {"nuclei": 3600.0, "openvas": 10800.0}
+    assert env_timeouts(SimpleNamespace(timeouts={"nuclei": 1200})) == {"nuclei": 1200.0, "openvas": 10800.0}
+    monkeypatch.delenv("AUTOPWN_TIMEOUTS")
+    assert env_timeouts(SimpleNamespace(windows=[])) == {}
