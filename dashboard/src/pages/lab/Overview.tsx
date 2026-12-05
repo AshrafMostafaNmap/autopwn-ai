@@ -9,7 +9,7 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default function Overview({ lab, onChange }: { lab: LabDetail; onChange: () => void }) {
   const { session } = useAuth();
-  const edit = canChange(session);
+  const edit = canChange(session, lab);
   const [name, setName] = useState(lab.name);
   const [inScope, setInScope] = useState(lab.scope.in_scope.join("\n"));
   const [outScope, setOutScope] = useState(lab.scope.out_of_scope.join("\n"));

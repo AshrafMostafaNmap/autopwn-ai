@@ -7,12 +7,13 @@ import Findings from "./pages/Findings";
 import LabDetail from "./pages/LabDetail";
 import Student from "./pages/student/Student";
 import Labs from "./pages/Labs";
+import Profile from "./pages/Profile";
 import Users from "./pages/Users";
 
 export interface AppRoute {
   path: string;
   element: ReactNode;
-  staff?: boolean; // true: supervisors and viewers; false: students; undefined: anyone signed in
+  staff?: boolean; // true: admins, supervisors and viewers; false: students; undefined: anyone signed in
 }
 
 export const routes: AppRoute[] = [
@@ -25,4 +26,5 @@ export const routes: AppRoute[] = [
   { path: "/audit", element: <Audit />, staff: true },
   { path: "/users", element: <Users />, staff: true },
   { path: "/student", element: <Student />, staff: false },
+  { path: "/profile", element: <Profile /> },
 ];

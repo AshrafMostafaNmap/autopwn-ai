@@ -8,6 +8,7 @@ import Members from "./lab/Members";
 import Overview from "./lab/Overview";
 import Scans from "./lab/Scans";
 import Sessions from "./lab/Sessions";
+import Staff from "./lab/Staff";
 import { extraTabs } from "./lab/extra";
 
 export type LabTab = "overview" | "members" | "sessions" | "scans" | string;
@@ -26,6 +27,7 @@ export default function LabDetail() {
     ["scans", "Scans"],
     ...extraTabs.map((t) => [t.id, t.label] as [LabTab, string]),
     ["overview", "Scope & rules"],
+    ["staff", "Staff"],
   ];
   const extra = extraTabs.find((t) => t.id === tab);
 
@@ -44,6 +46,7 @@ export default function LabDetail() {
           <span className="row">
             <span className="mono faint">{lab.id}</span>
             <Badge kind={lab.open ? "open" : "closed"} />
+            {lab.my_role && <Badge kind="info">{lab.my_role === "supervisor" ? "co-supervisor" : lab.my_role}</Badge>}
             <span className="muted">
               <span className={`dot ${live ? "on" : ""}`} />
               {live ? "live" : "connecting…"}
@@ -61,6 +64,7 @@ export default function LabDetail() {
           {tab === "members" && <Members lab={lab} onChange={reload} />}
           {tab === "sessions" && <Sessions lab={lab} tick={tick} />}
           {tab === "scans" && <Scans lab={lab} tick={tick} />}
+          {tab === "staff" && <Staff lab={lab} onChange={reload} />}
           {extra && extra.render(lab, tick)}
         </>
       )}

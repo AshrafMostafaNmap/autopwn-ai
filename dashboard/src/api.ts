@@ -4,7 +4,7 @@
 // browser's storage). The client id is random per tab and binds the tokens to
 // it; a 401 refreshes once (rotating the refresh token) and retries.
 
-export type Role = "supervisor" | "viewer" | "student";
+export type Role = "admin" | "supervisor" | "viewer" | "student";
 
 export interface User {
   id: string;
@@ -13,6 +13,18 @@ export interface User {
   display_name: string;
   must_change: boolean;
   active: boolean;
+  email?: string;
+  student_number?: string;
+  group?: string;
+  created_at?: number;
+  labs?: string[];
+  preferences?: Preferences;
+}
+
+export interface Preferences {
+  model?: string;
+  mode?: "autonomous" | "hitl";
+  ui?: { theme?: "system" | "dark" | "light"; compact?: boolean; page_size?: number };
 }
 
 export interface LabSummary {

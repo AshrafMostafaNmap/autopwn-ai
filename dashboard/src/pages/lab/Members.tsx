@@ -27,7 +27,7 @@ export function permissionSummary(p: Partial<Permissions>): string {
 
 export default function Members({ lab, onChange }: { lab: LabDetail; onChange: () => void }) {
   const { session } = useAuth();
-  const edit = canChange(session);
+  const edit = canChange(session, lab);
   const members = (Array.isArray(lab.members) ? lab.members : []) as Member[];
   const students = useLoad(() => api.get<User[]>("/api/users", { role: "student" }), [lab.id]);
   const [open, setOpen] = useState<string | null>(null);

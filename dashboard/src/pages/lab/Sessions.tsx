@@ -14,7 +14,7 @@ export function workspaceState(w: WorkspaceSummary | null, signedIn: boolean): s
 
 export default function Sessions({ lab, tick }: { lab: LabDetail; tick: number }) {
   const { session } = useAuth();
-  const edit = canChange(session);
+  const edit = canChange(session, lab);
   const [poll, setPoll] = useState(0);
   useEffect(() => {
     const t = window.setInterval(() => setPoll((p) => p + 1), 10000);

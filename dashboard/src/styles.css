@@ -174,3 +174,12 @@ pre.block { background: var(--panel-2); border: 1px solid var(--line); border-ra
   .who { display: none; }
   .content { padding: 16px; }
 }
+
+/* profile preferences: a light theme and compact tables (set on <html> from the profile) */
+:root[data-theme="light"] {
+  --bg: #f6f7f6; --panel: #ffffff; --panel-2: #eef1ef; --line: #dfe4e0; --line-2: #c9d0cb;
+  --text: #111412; --gray: #59625c; --faint: #8a938d; --green: #15803d; --green-dim: #dcfce7;
+  --orange: #c2410c; --red: #b91c1c; --blue: #1d4ed8; --yellow: #a16207;
+  color-scheme: light;
+}
+.compact th, .compact td { padding: 4px 8px; }

@@ -4,9 +4,9 @@ import { when } from "../../format";
 import type { ScanRow } from "../../types";
 import { Badge, Empty, ErrorBox, Loading, useAction, useLoad } from "../../ui";
 
-export default function Scans({ lab, tick }: { lab: { id: string }; tick: number }) {
+export default function Scans({ lab, tick }: { lab: { id: string; my_role?: string | null }; tick: number }) {
   const { session } = useAuth();
-  const mayCancel = canChange(session) || session?.user.role === "student"; // a student: their own scans
+  const mayCancel = canChange(session, lab) || session?.user.role === "student"; // a student: their own scans
   const { data, error, loading, reload } = useLoad(() => api.get<ScanRow[]>(`/api/labs/${lab.id}/scans`), [lab.id, tick]);
   const [run, busy, actionError] = useAction();
   const cancel = (id: string) => run(async () => (await api.post(`/api/scans/${id}/cancel`), reload()));

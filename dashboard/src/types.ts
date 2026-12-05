@@ -35,6 +35,14 @@ export interface LabDetail {
   roe: Roe;
   members: number | Member[];
   sessions?: SignInSession[];
+  my_role?: "admin" | "owner" | "supervisor" | "viewer" | null;
+  staff?: StaffEntry[];
+}
+
+export interface StaffEntry extends User {
+  lab_role: "owner" | "supervisor" | "viewer";
+  added_by: string;
+  added_at: number;
 }
 
 export interface Permissions {

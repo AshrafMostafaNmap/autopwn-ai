@@ -13,7 +13,7 @@ export default function Labs() {
   return (
     <Page
       title="Labs"
-      sub="Each lab has a scope, rules of engagement and members."
+      sub="The labs you run or watch: each has a scope, rules of engagement, members and staff."
       actions={canChange(session) && <button className="primary" onClick={() => setCreating((c) => !c)}>{creating ? "Cancel" : "New lab"}</button>}
     >
       {creating && <NewLab onDone={reload} />}
@@ -29,6 +29,7 @@ export default function Labs() {
               <th>Scope</th>
               <th className="num">Members</th>
               <th>Created</th>
+              <th>Your role</th>
             </tr>
           </thead>
           <tbody>
@@ -48,6 +49,7 @@ export default function Labs() {
                 <td className="muted">
                   {when(lab.created_at)} by {lab.created_by}
                 </td>
+                <td>{lab.my_role === "supervisor" ? "co-supervisor" : lab.my_role}</td>
               </tr>
             ))}
           </tbody>
