@@ -1,7 +1,8 @@
 # AutoPwn team server: the whole server as one compose project (T9.1).
 #
-#   api        FastAPI + web dashboard, HTTPS :8443, mDNS announce   (host network)
-#   worker     Celery: runs every scan stage and scanner              (host network)
+#   api        FastAPI + web dashboard, HTTPS :8443, mDNS announce,  (host network)
+#              the students' AI workspaces (their agent's scanners)
+#   worker     Celery: runs the queued scans from the dashboard/API   (host network)
 #   postgres   AutoPwn's database                                     (127.0.0.1 only)
 #   broker     Redis: job queue + live events                         (127.0.0.1 only)
 #   Greenbone  OpenVAS Community Edition, Greenbone's own compose file, included unchanged
@@ -18,6 +19,10 @@ include:
   # Greenbone's official file is downloaded by the installer (not shipped with AutoPwn).
   - ../openvas/greenbone.yml
 
+# api and worker are the same image with the same mounts and settings: both run scans
+# (the worker the dashboard's queued scans, the api the students' agent workspaces,
+# whose start_scan pipeline runs in-process), so both reach Greenbone's GMP socket and
+# share one copy of the nuclei templates.
 x-autopwn: &autopwn
   image: ${AUTOPWN_IMAGE:-ghcr.io/ashrafmostafanmap/autopwn-server:latest}
   build:
@@ -25,14 +30,22 @@ x-autopwn: &autopwn
     dockerfile: deploy/server/Dockerfile
   restart: unless-stopped
   network_mode: host
+  shm_size: 1gb                          # Chromium (browser tools) needs more than Docker's 64 MB /dev/shm
   volumes:
     - autopwn_data:/data
+    - gvmd_socket_vol:/run/gvmd                                   # Greenbone's GMP socket (stage 4: OpenVAS)
+    - nuclei_templates:/home/autopwn/nuclei-templates             # seeded from the image on first start;
+    - nuclei_config:/home/autopwn/.config/nuclei                  # `autopwn-server update-feeds` updates both
   environment:
     AUTOPWN_SERVER_DB: postgresql+psycopg://autopwn:${AUTOPWN_PG_PASSWORD:?run the installer}@127.0.0.1:${AUTOPWN_PG_PORT:-5433}/autopwn
     AUTOPWN_SERVER_REDIS: redis://:${AUTOPWN_REDIS_PASSWORD:?run the installer}@127.0.0.1:${AUTOPWN_REDIS_PORT:-6380}/0
     AUTOPWN_SERVER_PORT: ${AUTOPWN_PORT:-8443}
     AUTOPWN_SERVER_NAME: ${AUTOPWN_SERVER_NAME:-AutoPwn server}
     AUTOPWN_SERVER_ANNOUNCE: ${AUTOPWN_ANNOUNCE:-1}
+    AUTOPWN_GMP_SOCKET: /run/gvmd/gvmd.sock
+    AUTOPWN_GMP_USER: admin
+    AUTOPWN_GMP_PASSWORD: ${GVM_ADMIN_PASSWORD:?run the installer}
+    AUTOPWN_TIMEOUTS: ${AUTOPWN_TIMEOUTS:-}                       # e.g. nuclei=5400,openvas=10800 (seconds)
   depends_on:
     postgres:
       condition: service_healthy
@@ -83,16 +96,6 @@ services:
   worker:
     <<: *autopwn
     command: ["server", "worker"]
-    volumes:
-      - autopwn_data:/data
-      - gvmd_socket_vol:/run/gvmd          # Greenbone's GMP socket (stage 4: OpenVAS)
-    environment:
-      AUTOPWN_SERVER_DB: postgresql+psycopg://autopwn:${AUTOPWN_PG_PASSWORD}@127.0.0.1:${AUTOPWN_PG_PORT:-5433}/autopwn
-      AUTOPWN_SERVER_REDIS: redis://:${AUTOPWN_REDIS_PASSWORD}@127.0.0.1:${AUTOPWN_REDIS_PORT:-6380}/0
-      AUTOPWN_SERVER_NAME: ${AUTOPWN_SERVER_NAME:-AutoPwn server}
-      AUTOPWN_GMP_SOCKET: /run/gvmd/gvmd.sock
-      AUTOPWN_GMP_USER: admin
-      AUTOPWN_GMP_PASSWORD: ${GVM_ADMIN_PASSWORD:?run the installer}
     depends_on:
       postgres:
         condition: service_healthy
@@ -105,3 +108,5 @@ volumes:
   autopwn_data:
   autopwn_pg:
   autopwn_redis:
+  nuclei_templates:
+  nuclei_config:
