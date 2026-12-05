@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **Team-only: the solo mode is removed (D17).** AutoPwn is a platform for university labs: the agent, every
+  scanner, the models and their keys run on the team server; the terminal app is the student's view of a lab, and
+  supervisors use the web dashboard only.
+  - **Student app:** `autopwnai` with no arguments opens the team login (server → fingerprint → lab → PIN). `/model`
+    lists only the models the lab offers (asked from the server); `/scope` is read-only. With no model offered, the
+    app says "ask your supervisor to enable a model for this lab". Removed: the setup wizard, the provider and MCP
+    dialogs, `/provider`, `/mcp`, `/setup`, `/fallback` and the F3 operator roles.
+  - **CLI:** removed `app`/`tui`, `setup`, `doctor`, `providers`, `connect`, `models`, `mcp-serve`, `export`,
+    `--config`, and the local one-shot `run` (`run` needs `--lab`). Server commands (`server`, `tools`, `data`,
+    `intel`, `evidence`, `eval`) stay; on a student install they say they run on the team server.
+  - **A thin client:** the base install is `rich`, `textual`, `httpx` and `websockets` (websockets was used but not
+    declared). LiteLLM, tenacity, cryptography, Jinja2, MCP, jsonschema, SQLAlchemy, Alembic and Playwright moved to
+    the `server` extra (the server image already installs `.[server,pdf]`); pyfiglet was unused and is gone. The
+    client's result types are standard-library copies (`service/types.py`), so it never imports the engine — a test
+    checks it in a fresh interpreter with the server packages blocked, and CI checks the installed client.
+  - **Installer:** `install.sh` installs the student app by default (`--client`) or the team server (`--server`);
+    the solo scanner install, setup-wizard prompt and solo options are gone. The solo Docker image (root
+    `Dockerfile`, `autopwn-ai`) is no longer built or released.
+  - **Removed code:** `EngineService`'s `LocalTransport` and solo-only commands (provider keys, scope, rate,
+    fallbacks, settings, MCP management), `setup/onboarding.py`, `llm/keycheck.py`, `mcp/server.py`,
+    `tui/setup.py`, `tools/preview.py`. Engine messages point students to their supervisor instead of `/provider`.
 - **Two install commands (Phase 9):**
   - **Team server:** `curl -fsSL …/install.sh | sh -s -- --server` (Linux + Docker). One compose project
     (`deploy/server/`): `api` (dashboard, HTTPS :8443, mDNS) and `worker` from one image on the host network,
