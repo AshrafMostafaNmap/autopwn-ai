@@ -77,9 +77,17 @@ class EngineSession:
                memory_path: str | Path | None = None, goal: str = "interactive session",
                targets: list[str] | None = None, domain: str | None = None, echo: bool = False,
                console=None, provider_factory: ProviderFactory | None = None,
-               ephemeral: bool = False, resume: str | Path | None = None) -> EngineSession:
+               ephemeral: bool = False, resume: str | Path | None = None,
+               run_root: str | Path | None = None, database: str | Path | None = None,
+               evidence_root: str | Path | None = None, scope_key: str | None = None) -> EngineSession:
         """`ephemeral` puts the run folder in a temp dir that is removed on close
-        (status checks). `resume` reopens an earlier session's run folder."""
+        (status checks). `resume` reopens an earlier session's run folder (one
+        directly under the run root, nothing else).
+
+        A team-server workspace pins where everything of one student lives:
+        `run_root` (wins over config and AUTOPWN_RUN_ROOT), the v2 `database`
+        (wins over AUTOPWN_DATABASE_URL), `evidence_root` and the store's
+        `scope_key`."""
         cfg = config or load_config(config_path)
         settings = settings if settings is not None else Settings.load()
         creds = credentials if credentials is not None else CredentialStore()
@@ -98,7 +106,7 @@ class EngineSession:
                 cfg.llm.model = auto_selected
                 _align_llm(cfg, settings, creds)
 
-        cfg.run.root = str(runs_root(cfg))
+        cfg.run.root = str(run_root) if run_root is not None else str(runs_root(cfg))
         ephemeral_root = None
         if ephemeral:
             ephemeral_root = tempfile.mkdtemp(prefix="autopwn-check-")
@@ -106,12 +114,13 @@ class EngineSession:
         cfg.logging.console = echo
 
         if resume:
-            ctx = RunContext.resume(cfg, Path(resume), console=console)
+            ctx = RunContext.resume(cfg, Path(resume), console=console, root=Path(cfg.run.root))
         else:
             ctx = RunContext.create(cfg, goal=goal, console=console,
                                     targets=list(targets if targets is not None else cfg.scope.in_scope))
         session = cls(cfg, settings, creds, ctx, domain=domain, memory_path=memory_path,
-                      provider_factory=provider_factory)
+                      provider_factory=provider_factory, database=database, evidence_root=evidence_root,
+                      scope_key=scope_key)
         session._ephemeral_root = ephemeral_root
         session.auto_selected = auto_selected
         if resume:
@@ -119,7 +128,9 @@ class EngineSession:
         return session
 
     def __init__(self, cfg: Config, settings: Settings, creds: CredentialStore, ctx: RunContext,
-                 *, domain: str | None, memory_path, provider_factory: ProviderFactory | None):
+                 *, domain: str | None, memory_path, provider_factory: ProviderFactory | None,
+                 database: str | Path | None = None, evidence_root: str | Path | None = None,
+                 scope_key: str | None = None):
         self.config, self.settings, self.creds, self.ctx = cfg, settings, creds, ctx
         self._provider_factory = provider_factory or LLMProvider
         self._provider = None
@@ -149,7 +160,7 @@ class EngineSession:
         if problems := clean_timeouts(prof.timeouts)[1]:
             ctx.logger.warning("config.timeouts", ignored=problems)
 
-        self.database, self.repo = _open_database(cfg, ctx)
+        self.database, self.repo = _open_database(cfg, ctx, target=database, scope_key=scope_key)
         self.target_model = TargetModel(ctx)
         self.pipeline = FindingsPipeline(ctx, store=self.repo)
         self.verifier = SafeVerifier(governor=self.governor)
@@ -179,7 +190,8 @@ class EngineSession:
         register_output_tools(self.registry, self.outputs)
         self.mcp = MCPManager(self.registry, log_dir=ctx.run_dir)
         register_workflows(self.registry, ctx=ctx)
-        self.evidence = EvidenceStore(data_dir() / "evidence", audit=self.audit)
+        self.evidence = EvidenceStore(Path(evidence_root) if evidence_root else data_dir() / "evidence",
+                                      audit=self.audit)
         self.intel = _open_intel(ctx)
         register_pipeline_tools(self.registry, session=self)
         register_intel_tools(self.registry, session=self)
@@ -861,15 +873,16 @@ def _open_intel(ctx: RunContext):
         return None
 
 
-def _open_database(cfg: Config, ctx: RunContext):
+def _open_database(cfg: Config, ctx: RunContext, *, target: str | Path | None = None,
+                   scope_key: str | None = None):
     """(Database, Store), or (None, None) when it cannot be opened: the session
     still works on its per-run store, and the reason is logged."""
     try:
-        db = Database.open(database_target(cfg))
+        db = Database.open(target if target is not None else database_target(cfg))
     except Exception as e:
         ctx.logger.warning("db.unavailable", url=cfg.database.url or "local sqlite", error=str(e)[:300])
         return None, None
-    return db, Store(db)
+    return db, Store(db, scope_key=scope_key)
 
 
 def _align_llm(cfg: Config, settings: Settings, creds: CredentialStore) -> None:

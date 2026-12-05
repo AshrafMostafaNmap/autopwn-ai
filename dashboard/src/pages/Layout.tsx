@@ -1,5 +1,8 @@
+import { useEffect } from "react";
 import { NavLink, Outlet } from "react-router-dom";
+import { api, type Preferences } from "../api";
 import { useAuth } from "../auth";
+import { applyUiPreferences } from "./Profile";
 
 const STAFF_NAV: [string, string][] = [
   ["/labs", "Labs"],
@@ -8,12 +11,25 @@ const STAFF_NAV: [string, string][] = [
   ["/alerts", "Alerts"],
   ["/audit", "Audit"],
   ["/users", "Users"],
+  ["/profile", "Profile"],
 ];
 
-const STUDENT_NAV: [string, string][] = [["/student", "My lab"]];
+const STUDENT_NAV: [string, string][] = [
+  ["/student", "My lab"],
+  ["/profile", "Profile"],
+];
 
 export default function Layout() {
   const { session, signOut } = useAuth();
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (!userId) return;
+    api
+      .get<{ preferences?: Preferences }>("/api/me/profile")
+      .then((p) => applyUiPreferences(p.preferences?.ui))
+      .catch(() => undefined);
+    return () => applyUiPreferences(undefined);
+  }, [userId]);
   if (!session) return null;
   const nav = session.user.role === "student" ? STUDENT_NAV : STAFF_NAV;
   return (

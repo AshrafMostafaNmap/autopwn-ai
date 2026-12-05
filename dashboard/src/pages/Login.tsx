@@ -7,7 +7,7 @@ import { ErrorBox, Field, Tabs } from "../ui";
 type Mode = "staff" | "student";
 
 export default function Login() {
-  const { signInStaff, signInStudent, changePin, session } = useAuth();
+  const { signInStaff, signInStudent, changePin, changePassword, session } = useAuth();
   const nav = useNavigate();
   const [mode, setMode] = useState<Mode>("staff");
   const [username, setUsername] = useState("");
@@ -16,6 +16,7 @@ export default function Login() {
   const [labId, setLabId] = useState("");
   const [oldPin, setOldPin] = useState("");
   const [newPin, setNewPin] = useState(["", ""]);
+  const [oldPassword, setOldPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -33,11 +34,12 @@ export default function Login() {
 
   const findLabs = () =>
     run(async () => {
-      const list = await api.get<LabSummary[]>("/api/labs/public", { username: username.trim() });
+      // the server does not say who is in which lab; a lab you are not in refuses your PIN
+      const list = await api.get<LabSummary[]>("/api/labs/public");
       setLabs(list);
-      const mine = list.filter((l) => l.member);
+      const mine = list.filter((l) => l.member !== false);
       setLabId(mine.length === 1 ? mine[0].id : "");
-      if (!mine.length) setError(`${username.trim()} is not in any open lab — check the username, or ask your supervisor`);
+      if (!mine.length) setError("no lab is open right now — ask your supervisor");
     });
 
   const submit = (e: FormEvent) => {
@@ -45,6 +47,7 @@ export default function Login() {
     if (mode === "staff") {
       run(async () => {
         await signInStaff(username.trim(), secret);
+        setOldPassword(secret);
         setSecret("");
         nav("/");
       });
@@ -59,6 +62,36 @@ export default function Login() {
       });
     }
   };
+
+  if (session?.mustChangePassword) {
+    const save = (e: FormEvent) => {
+      e.preventDefault();
+      if (newPin[0] !== newPin[1]) return setError("the two passwords differ");
+      run(async () => {
+        await changePassword(oldPassword, newPin[0]);
+        setOldPassword("");
+        nav("/");
+      });
+    };
+    return (
+      <main className="login">
+        <form className="card" onSubmit={save}>
+          <h1>Choose your password</h1>
+          <p className="sub">You signed in with a one-time password. Choose your own: 12 characters or more.</p>
+          <Field label="New password">
+            <input type="password" autoComplete="new-password" value={newPin[0]} onChange={(e) => setNewPin([e.target.value, newPin[1]])} autoFocus />
+          </Field>
+          <Field label="Again">
+            <input type="password" autoComplete="new-password" value={newPin[1]} onChange={(e) => setNewPin([newPin[0], e.target.value])} />
+          </Field>
+          <ErrorBox error={error} />
+          <button className="primary" disabled={busy || !newPin[0]}>
+            Save password
+          </button>
+        </form>
+      </main>
+    );
+  }
 
   if (session?.mustChangePin) {
     const save = (e: FormEvent) => {
@@ -99,7 +132,7 @@ export default function Login() {
         </div>
         <Tabs<Mode>
           tabs={[
-            ["staff", "Supervisor / viewer"],
+            ["staff", "Staff"],
             ["student", "Student"],
           ]}
           value={mode}
@@ -124,8 +157,8 @@ export default function Login() {
               <select value={labId} onChange={(e) => setLabId(e.target.value)}>
                 <option value="">choose a lab…</option>
                 {labs.map((l) => (
-                  <option key={l.id} value={l.id} disabled={!l.member}>
-                    {l.name} ({l.id}){l.member ? "" : " — not a member"}
+                  <option key={l.id} value={l.id} disabled={l.member === false}>
+                    {l.name} ({l.id}){l.member === false ? " — not a member" : ""}
                   </option>
                 ))}
               </select>

@@ -84,6 +84,8 @@ class Policy:
         member = self.labs.member(lab.id, p.user.id) if p.role == "student" else None
         if p.role == "student" and member is None:
             return Decision(False, "identity", "not a member of this lab")
+        if p.role != "student" and self.labs.staff_role(lab.id, p.user) not in ("admin", "owner", "supervisor"):
+            return Decision(False, "identity", "not a lab you supervise")
         data = member.data if member else {}
         # permission
         perms = effective(lab, data) if p.role == "student" else Permissions(validation="allowed", mcp=True)

@@ -2,8 +2,12 @@
 
 Per lab: scope (in/out, asset criticality, exposure, authorization hash),
 rules of engagement (time windows, allowed techniques, rate profile,
-validation approval), open/closed status and members. A lab opens only for
-a member student with their own username + PIN (D5, D6).
+validation approval), open/closed status, members and staff. A lab opens
+only for a member student with their own username + PIN (D5, D6).
+
+Staff (`lab_staff`): the supervisor who creates a lab owns it; the owner
+(or an admin) adds co-supervisors and viewers. A supervisor or viewer sees
+only the labs they are staff of; an admin sees every lab.
 """
 from __future__ import annotations
 
@@ -11,16 +15,17 @@ import secrets
 import time
 from dataclasses import dataclass
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from ..db import Database, Store
-from ..db.tables import LabMemberRow, LabRow
+from ..db.tables import LabMemberRow, LabRow, LabStaffRow
 from ..models import Lab, RulesOfEngagement, ScopeSpec
 from ..models.serde import from_dict, to_dict
 from .accounts import Accounts, User
 
 ID_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"          # no 0/O, 1/I/L, U: easy to read out loud
 RATES = ("quiet", "balanced", "aggressive")
+STAFF_ROLES = ("owner", "supervisor", "viewer")
 
 
 class LabError(ValueError):
@@ -94,6 +99,11 @@ class Labs:
                 break
         lab = Lab(name=name.strip()[:200], scope=scope, roe=roe, created_by=created_by, id=lab_id)
         self.store.save_lab(lab)
+        owner = self.accounts.by_username(created_by) if created_by else None
+        if owner is not None and owner.role in ("supervisor", "admin"):
+            with self.db.session() as s:
+                s.add(LabStaffRow(lab_id=lab.id, user_id=owner.id, role="owner", added_by=owner.username,
+                                  added_at=time.time()))
         return lab
 
     def get(self, lab_id: str) -> Lab | None:
@@ -125,10 +135,92 @@ class Labs:
         return lab
 
     def delete(self, lab_id: str) -> None:
+        """The lab and everything recorded in it (members, staff, scans and
+        their results, findings, approvals, events). The audit trail stays."""
+        from ..db.tables import (
+            AlertRow,
+            ApprovalRow,
+            AssetRow,
+            EventRow,
+            EvidenceRow,
+            FindingRow,
+            LabFindingRow,
+            LockoutRow,
+            ScanRow,
+            ServiceRow,
+        )
+        mine = f"{lab_id}/%"
         with self.db.session() as s:
+            for table in (LabFindingRow, ApprovalRow, EventRow, AlertRow, LockoutRow):
+                s.execute(delete(table).where(table.lab_id == lab_id))
+            for table in (FindingRow, AssetRow, ServiceRow, EvidenceRow):
+                s.execute(delete(table).where((table.scope_key == lab_id) | table.scope_key.like(mine)))
+            s.execute(delete(ScanRow).where(ScanRow.lab_id == lab_id))
             s.execute(delete(LabMemberRow).where(LabMemberRow.lab_id == lab_id))
+            s.execute(delete(LabStaffRow).where(LabStaffRow.lab_id == lab_id))
             if (row := s.get(LabRow, lab_id)) is not None:
                 s.delete(row)
+
+    # ── staff ──────────────────────────────────────────────────────────
+    def add_staff(self, lab_id: str, username: str, role: str, *, added_by: str = "") -> dict:
+        lab = self.require(lab_id)
+        if role not in STAFF_ROLES:
+            raise LabError(f"a lab role is one of {', '.join(STAFF_ROLES)}")
+        user = self.accounts.by_username(username)
+        if user is None or user.role not in ("supervisor", "viewer", "admin"):
+            raise LabError(f"no supervisor or viewer {username!r}")
+        if user.role == "viewer" and role != "viewer":
+            raise LabError(f"{user.username} is a viewer account: it can only be a lab viewer")
+        with self.db.session() as s:
+            row = s.get(LabStaffRow, (lab.id, user.id))
+            if row is None:
+                row = LabStaffRow(lab_id=lab.id, user_id=user.id, role=role, added_by=added_by, added_at=time.time())
+                s.add(row)
+            else:
+                row.role = role
+            return {**user.public(), "lab_role": role, "added_by": row.added_by, "added_at": row.added_at}
+
+    def remove_staff(self, lab_id: str, username: str) -> bool:
+        user = self.accounts.by_username(username)
+        if user is None:
+            return False
+        with self.db.session() as s:
+            row = s.get(LabStaffRow, (lab_id, user.id))
+            if row is None:
+                return False
+            if row.role == "owner" and s.scalar(select(func.count()).select_from(LabStaffRow).where(
+                    LabStaffRow.lab_id == lab_id, LabStaffRow.role == "owner")) <= 1:
+                raise LabError("a lab keeps at least one owner: make someone else owner first")
+            s.delete(row)
+            return True
+
+    def staff(self, lab_id: str) -> list[dict]:
+        with self.db.session() as s:
+            rows = list(s.scalars(select(LabStaffRow).where(LabStaffRow.lab_id == lab_id)))
+        out = [{**u.public(), "lab_role": r.role, "added_by": r.added_by, "added_at": r.added_at}
+               for r in rows if (u := self.accounts.get(r.user_id)) is not None]
+        return sorted(out, key=lambda x: (STAFF_ROLES.index(x["lab_role"]), x["username"]))
+
+    def staff_role(self, lab_id: str, user: User) -> str | None:
+        """admin | owner | supervisor | viewer, or None. A viewer account is a
+        viewer in every lab it is attached to, whatever the row says."""
+        if not user.active:
+            return None
+        if user.role == "admin":
+            return "admin"
+        if user.role not in ("supervisor", "viewer"):
+            return None
+        with self.db.session() as s:
+            row = s.get(LabStaffRow, ((lab_id or "").strip().upper(), user.id))
+            r = row.role if row else None
+        return "viewer" if r and user.role == "viewer" else r
+
+    def staff_labs(self, user_id: str, *, write: bool = False) -> set[str]:
+        with self.db.session() as s:
+            q = select(LabStaffRow.lab_id).where(LabStaffRow.user_id == user_id)
+            if write:
+                q = q.where(LabStaffRow.role.in_(("owner", "supervisor")))
+            return set(s.scalars(q))
 
     # ── members ────────────────────────────────────────────────────────
     def add_member(self, lab_id: str, username: str, *, added_by: str = "", data: dict | None = None) -> Member:

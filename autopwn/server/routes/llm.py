@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from ..deps import principal, staff, supervisor
+from ..deps import lab_filter, lab_writer, principal, staff
 from ..llm import BudgetExceeded, GatewayError
 from ..permissions import effective
 from ..sessions import Principal
@@ -42,7 +42,7 @@ def setup(app: FastAPI, ctx) -> None:
             return {"models": offered}
         lab_id, budget, allowed = student_budget(p)
         return {"models": [m for m in offered if not allowed or m in allowed],
-                "budget": ctx.llm.budget(lab_id=lab_id, user_id=p.user.id, token_budget=budget)}
+                "budget": ctx.llm.budget(lab_id=lab_id, user_id=p.user.id, token_budget=budget, own_only=True)}
 
     @r.post("/chat")
     def chat(body: Chat, p: Principal = Depends(principal)) -> dict:
@@ -65,15 +65,18 @@ def setup(app: FastAPI, ctx) -> None:
             raise HTTPException(502, str(e)) from e
         ctx.audit.record("llm.chat", actor=body.model, actor_type="model", lab_id=lab_id, session_id=p.session_id,
                          ip=p.ip, user=p.user.username, tools=[c["name"] for c in out["tool_calls"]], **out["usage"])
-        return {**out, "budget": ctx.llm.budget(lab_id=lab_id, user_id=p.user.id, token_budget=budget)}
+        return {**out, "budget": ctx.llm.budget(lab_id=lab_id, user_id=p.user.id, token_budget=budget,
+                                                own_only=True)}
 
     @r.get("/usage")
-    def usage(lab_id: str | None = None, _: Principal = Depends(staff)) -> list[dict]:
+    def usage(lab_id: str | None = None, p: Principal = Depends(staff)) -> list[dict]:
+        lab_id, allowed = lab_filter(ctx, p, lab_id)
         names = {u.id: u.username for u in ctx.accounts.list()}
-        return [{**row, "username": names.get(row["user_id"], row["user_id"])} for row in ctx.llm.usage(lab_id=lab_id)]
+        return [{**row, "username": names.get(row["user_id"], row["user_id"])}
+                for row in ctx.llm.usage(lab_id=lab_id, lab_ids=allowed)]
 
     @r.put("/budget/{lab_id}")
-    def set_budget(lab_id: str, body: Budget, _: Principal = Depends(supervisor)) -> dict:
+    def set_budget(lab_id: str, body: Budget, _: Principal = Depends(lab_writer)) -> dict:
         ctx.labs.require(lab_id)
         try:
             ctx.llm.set_lab_budget(lab_id, body.tokens)

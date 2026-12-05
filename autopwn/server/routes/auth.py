@@ -54,21 +54,11 @@ def setup(app: FastAPI, ctx) -> None:
 
     @r.get("/labs/public")
     def public_labs(request: Request, username: str | None = None) -> list[dict]:
-        """Open labs, for the client's lab list: id and name only. With
-        `username`, each lab also says whether that student is a member, so
-        the client can grey out the others (T7.3). An unknown username looks
-        like a student in no lab. Rate-limited per address."""
-        labs = ctx.labs.list(open_only=True)
-        if username is None:
-            return [lab_summary(lab) for lab in labs]
-        try:
-            ctx.limiter.hit(f"labs:{client_ip(request)}")
-        except RateLimited as e:
-            raise HTTPException(429, str(e), headers={"Retry-After": str(e.retry_after)}) from e
-        user = ctx.accounts.by_username(username.strip()[:64])
-        mine = {lab.id for lab in ctx.labs.labs_of(user.id)} if user and user.role == "student" and user.active \
-            else set()
-        return [{**lab_summary(lab), "member": lab.id in mine} for lab in labs]
+        """Open labs, for the client's lab list: id and name only. Membership
+        is never said here (it would tell anyone on the LAN who is in which
+        lab); `username` is accepted for older clients and ignored. Opening a
+        lab you are not in fails like a wrong PIN."""
+        return [lab_summary(lab) for lab in ctx.labs.list(open_only=True)]
 
     @r.post("/auth/lab")
     def open_lab(body: LabLogin, request: Request) -> dict:
@@ -78,13 +68,13 @@ def setup(app: FastAPI, ctx) -> None:
             lab, user = ctx.labs.authenticate(body.lab_id, body.username, body.pin)
         except LabAuthError as e:
             staff = ctx.accounts.by_username(body.username)
-            if staff is not None and staff.role in ("supervisor", "viewer") and \
+            if staff is not None and staff.is_staff and \
                     ctx.accounts.check(body.username, body.pin, kind="password") is not None:
                 # the right password, the wrong app: no token, no failure counted (T7.6)
                 ctx.audit.record("auth.lab_open", actor=staff.username, ip=ip, result="staff",
                                  reason="supervisor account in the student client")
-                raise HTTPException(403, "supervisor and viewer accounts use the web dashboard, not the student "
-                                         "client") from e
+                raise HTTPException(403, "admin, supervisor and viewer accounts use the web dashboard, not the "
+                                         "student client") from e
             left = ctx.guard.failure(body.username, body.lab_id, ip=ip)
             ctx.audit.record("auth.lab_open", actor=body.username.lower()[:64], lab_id=body.lab_id.upper()[:32],
                              ip=ip, result="locked" if left == 0 else "denied", reason=str(e))
@@ -103,7 +93,7 @@ def setup(app: FastAPI, ctx) -> None:
         cid = client(request)
         ip = guarded(request, body.username, "")
         user = ctx.accounts.check(body.username, body.password, kind="password")
-        if user is None or user.role not in ("supervisor", "viewer"):
+        if user is None or not user.is_staff:
             left = ctx.guard.failure(body.username, "", ip=ip)
             ctx.audit.record("auth.sign_in", actor=body.username.lower()[:64], ip=ip,
                              result="locked" if left == 0 else "denied")
@@ -157,7 +147,9 @@ def setup(app: FastAPI, ctx) -> None:
                           "roe": {"windows": to_dict(lab.roe.windows), "allowed": list(lab.roe.allowed),
                                   "rate": lab.roe.rate, "notes": lab.roe.notes,
                                   "validation_needs_approval": lab.roe.validation_needs_approval}}
-            out["budget"] = ctx.llm.budget(lab_id=lab.id, user_id=p.user.id, token_budget=perms.token_budget)
+            # their own use only: the lab's total would tell them what the others are doing
+            out["budget"] = ctx.llm.budget(lab_id=lab.id, user_id=p.user.id, token_budget=perms.token_budget,
+                                           own_only=True)
         return out
 
     app.include_router(r)

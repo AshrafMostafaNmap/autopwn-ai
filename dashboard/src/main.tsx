@@ -9,14 +9,14 @@ import "./styles.css";
 
 function Guard({ staff, children }: { staff?: boolean; children: ReactNode }) {
   const { session } = useAuth();
-  if (!session || session.mustChangePin) return <Navigate to="/login" replace />;
+  if (!session || session.mustChangePin || session.mustChangePassword) return <Navigate to="/login" replace />;
   if (staff !== undefined && staff !== isStaff(session)) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
 function Home() {
   const { session } = useAuth();
-  if (!session || session.mustChangePin) return <Navigate to="/login" replace />;
+  if (!session || session.mustChangePin || session.mustChangePassword) return <Navigate to="/login" replace />;
   return <Navigate to={isStaff(session) ? "/labs" : "/student"} replace />;
 }
 

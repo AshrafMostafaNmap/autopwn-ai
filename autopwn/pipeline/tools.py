@@ -108,7 +108,9 @@ def register_pipeline_tools(registry: ToolRegistry, *, session) -> None:
     def scan_status(args: dict[str, Any], _ctx) -> ToolResult:
         if session.repo is None:
             return ToolResult.fail("the v2 database is not available")
-        scan = session.repo.get_scan(str(args.get("scan_id") or ""))
+        scan_id = str(args.get("scan_id") or "")
+        # only this session's own scans: one in another scope (another student's) does not exist here
+        scan = session.repo.get_scan(scan_id) if session.repo.scan_scope(scan_id) == session.repo.scope else None
         if scan is None:
             return ToolResult.fail(f"no scan '{args.get('scan_id')}'")
         return ToolResult(content=f"scan {scan.id}: {scan.status.value}", data=summary(scan))
@@ -120,7 +122,7 @@ def register_pipeline_tools(registry: ToolRegistry, *, session) -> None:
     def list_assets(args: dict[str, Any], _ctx) -> ToolResult:
         if session.repo is None:
             return ToolResult.fail("the v2 database is not available")
-        services = session.repo.services()
+        services = session.repo.services()                  # the session's own scope only
         by_host: dict[str, list] = {}
         for s in services:
             by_host.setdefault(s.address, []).append(f"{s.port}/{s.protocol} {s.name} {s.product} {s.version}".strip())

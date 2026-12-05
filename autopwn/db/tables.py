@@ -10,7 +10,18 @@ compares these tables with the migrated database.
 """
 from __future__ import annotations
 
-from sqlalchemy import JSON, Boolean, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Float,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -31,9 +42,10 @@ class LabRow(Base):
 class ScanRow(Base):
     __tablename__ = "scans"
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
-    lab_id: Mapped[str | None] = mapped_column(ForeignKey("labs.id"), index=True)
+    lab_id: Mapped[str | None] = mapped_column(ForeignKey("labs.id", ondelete="CASCADE"), index=True)
     scope_key: Mapped[str] = mapped_column(String(32), index=True)
-    created_by: Mapped[str] = mapped_column(String(120), default="")
+    created_by: Mapped[str] = mapped_column(String(120), default="")          # username, for display
+    owner_id: Mapped[str | None] = mapped_column(String(32), index=True)      # users.id of who asked (team server)
     status: Mapped[str] = mapped_column(String(16), index=True)
     created_at: Mapped[float] = mapped_column(Float)
     finished_at: Mapped[float | None] = mapped_column(Float)
@@ -103,9 +115,11 @@ class RawFindingRow(Base):
 
 
 class FindingRow(Base):
+    """Keyed by (scope, finding id): finding ids are deterministic per target
+    and issue, so two students who find the same issue each keep their own."""
     __tablename__ = "findings"
+    scope_key: Mapped[str] = mapped_column(String(32), primary_key=True, index=True)
     id: Mapped[str] = mapped_column(String(40), primary_key=True)
-    scope_key: Mapped[str] = mapped_column(String(32), index=True)
     scan_id: Mapped[str | None] = mapped_column(String(32), index=True)
     fingerprint: Mapped[str] = mapped_column(String(80), default="", index=True)
     title: Mapped[str] = mapped_column(String(300))
@@ -123,7 +137,10 @@ class FindingRow(Base):
 class FindingSourceRow(Base):
     """Which raw scanner reports were merged into a finding (Stage 5)."""
     __tablename__ = "finding_sources"
-    finding_id: Mapped[str] = mapped_column(ForeignKey("findings.id", ondelete="CASCADE"), primary_key=True)
+    __table_args__ = (ForeignKeyConstraint(["scope_key", "finding_id"], ["findings.scope_key", "findings.id"],
+                                           ondelete="CASCADE"),)
+    scope_key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    finding_id: Mapped[str] = mapped_column(String(40), primary_key=True)
     raw_finding_id: Mapped[int] = mapped_column(ForeignKey("raw_findings.id", ondelete="CASCADE"),
                                                 primary_key=True)
     scanner: Mapped[str] = mapped_column(String(32))
@@ -132,6 +149,7 @@ class FindingSourceRow(Base):
 class EvidenceRow(Base):
     __tablename__ = "evidence"
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    scope_key: Mapped[str | None] = mapped_column(String(32), index=True)    # whose: the scan's / session's scope
     scan_id: Mapped[str | None] = mapped_column(String(32), index=True)
     finding_id: Mapped[str | None] = mapped_column(String(40), index=True)
     sha256: Mapped[str] = mapped_column(String(64), index=True)
@@ -161,8 +179,10 @@ class AuditRow(Base):
 # ── team server (Phase 6) ──────────────────────────────────────────────────
 
 class UserRow(Base):
-    """Supervisor / student / viewer. Supervisors sign in with a password,
-    students open labs with a PIN; both are stored as argon2id hashes."""
+    """Admin / supervisor / student / viewer. Staff sign in with a password,
+    students open labs with a PIN; both are stored as argon2id hashes.
+    The profile (email, student number, group) and the user's preferences
+    (model, AI mode, UI) carry across labs."""
     __tablename__ = "users"
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     username: Mapped[str] = mapped_column(String(64), unique=True)
@@ -174,6 +194,21 @@ class UserRow(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[float] = mapped_column(Float)
     data: Mapped[dict] = mapped_column(JSON, default=dict)
+    email: Mapped[str] = mapped_column(String(254), default="")
+    student_number: Mapped[str] = mapped_column(String(64), default="")
+    group_name: Mapped[str] = mapped_column(String(120), default="")
+    preferences: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class LabStaffRow(Base):
+    """Who runs a lab: its owner, co-supervisors and viewers. A supervisor
+    or viewer sees only the labs they are staff of; an admin sees all."""
+    __tablename__ = "lab_staff"
+    lab_id: Mapped[str] = mapped_column(ForeignKey("labs.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    role: Mapped[str] = mapped_column(String(16))                        # owner | supervisor | viewer
+    added_by: Mapped[str] = mapped_column(String(64), default="")
+    added_at: Mapped[float] = mapped_column(Float)
 
 
 class LabMemberRow(Base):
@@ -215,6 +250,7 @@ class ApprovalRow(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     lab_id: Mapped[str] = mapped_column(String(32), index=True)
     requested_by: Mapped[str] = mapped_column(String(64))
+    requested_by_id: Mapped[str | None] = mapped_column(String(32), index=True)
     session_id: Mapped[str] = mapped_column(String(64), default="")
     kind: Mapped[str] = mapped_column(String(32))                        # validation | tool | scan
     status: Mapped[str] = mapped_column(String(16), index=True)          # pending | approved | denied | expired
@@ -225,7 +261,9 @@ class ApprovalRow(Base):
 
 
 class EventRow(Base):
-    """Live events per lab with a gap-free sequence number, for resync (T6.10)."""
+    """Live events per lab with a gap-free sequence number, for resync (T6.10).
+    `audience` says who may see one: "staff" (the lab's staff only), "user"
+    (staff and the student `user_id`) or "lab" (everyone in the lab)."""
     __tablename__ = "events"
     __table_args__ = (UniqueConstraint("lab_id", "seq"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -234,6 +272,8 @@ class EventRow(Base):
     ts: Mapped[float] = mapped_column(Float)
     kind: Mapped[str] = mapped_column(String(64))
     data: Mapped[dict] = mapped_column(JSON, default=dict)
+    audience: Mapped[str] = mapped_column(String(8), default="staff")
+    user_id: Mapped[str | None] = mapped_column(String(32))
 
 
 class AlertRow(Base):
@@ -272,7 +312,8 @@ class LabFindingRow(Base):
                       Index("ix_lab_findings_lab_severity", "lab_id", "severity"))
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     lab_id: Mapped[str] = mapped_column(String(32), index=True)
-    owner: Mapped[str] = mapped_column(String(64), index=True)
+    owner: Mapped[str] = mapped_column(String(64), index=True)          # username, for display
+    owner_id: Mapped[str | None] = mapped_column(String(32), index=True)  # users.id: what ownership checks use
     finding_id: Mapped[str] = mapped_column(String(40))
     source: Mapped[str] = mapped_column(String(16))                 # scan | agent
     scan_id: Mapped[str | None] = mapped_column(String(32))

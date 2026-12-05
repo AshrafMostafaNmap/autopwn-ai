@@ -68,24 +68,40 @@ def cancel_requested(ctx, scan_id: str) -> bool:
         return row is None or bool((row.data or {}).get("cancel"))
 
 
-def scans(ctx, *, lab_id: str | None = None, created_by: str | None = None, limit: int = 200) -> list[dict]:
+def scans(ctx, *, lab_id: str | None = None, created_by: str | None = None, limit: int = 200,
+          owner_id: str | None = None, lab_ids: set[str] | None = None) -> list[dict]:
     with ctx.db.session() as s:
         q = select(ScanRow).order_by(ScanRow.created_at.desc())
         if lab_id:
             q = q.where(ScanRow.lab_id == lab_id)
+        if lab_ids is not None:
+            q = q.where(ScanRow.lab_id.in_(sorted(lab_ids)))
         if created_by:
             q = q.where(ScanRow.created_by == created_by)
-        return [{"id": r.id, "lab_id": r.lab_id, "created_by": r.created_by, "status": r.status,
-                 "created_at": r.created_at, "finished_at": r.finished_at, "targets": (r.data or {}).get("targets", [])}
+        if owner_id:
+            q = q.where(ScanRow.owner_id == owner_id)
+        return [{"id": r.id, "lab_id": r.lab_id, "created_by": r.created_by, "owner_id": r.owner_id,
+                 "status": r.status, "created_at": r.created_at, "finished_at": r.finished_at,
+                 "targets": (r.data or {}).get("targets", [])}
                 for r in s.scalars(q.limit(limit))]
 
 
-def submit(ctx, *, lab_id: str, requested_by: str, targets: list[str], options: JobOptions, rate: str) -> Scan:
+def owner_of(ctx, scan_id: str) -> str | None:
+    with ctx.db.session() as s:
+        return s.scalar(select(ScanRow.owner_id).where(ScanRow.id == scan_id))
+
+
+def submit(ctx, *, lab_id: str, requested_by: str, targets: list[str], options: JobOptions, rate: str,
+           owner_id: str | None = None) -> Scan:
+    """Queue a scan. Its results land in the requester's own scope in the lab
+    (owner_scope), so two students scanning the same host never collide."""
+    from ..db.store import Store, owner_scope
     scan = Scan(targets=list(targets), lab_id=lab_id, created_by=requested_by, rate=rate)
-    ctx.store.save_scan(scan)
+    Store(ctx.db, scope_key=owner_scope(lab_id, owner_id) if owner_id else None).save_scan(scan)
     with ctx.db.session() as s:
         row = s.get(ScanRow, scan.id)
         row.data = {**row.data, "options": asdict(options)}
+        row.owner_id = owner_id
     ctx.events.publish(lab_id, "scan.queued", scan=scan.id, by=requested_by, targets=targets[:50])
     dispatcher(ctx).send(scan.id)
     return scan
@@ -312,7 +328,8 @@ def run_retest(ctx, row_id: int, by: str) -> dict:
 
     def done(verdict: str, note: str) -> dict:
         ctx.findings.record(row_id, "retest", by=by, verdict=verdict, note=note[:500])
-        ctx.events.publish(row["lab_id"], "finding.retest", id=row_id, verdict=verdict, by=by)
+        ctx.events.publish(row["lab_id"], "finding.retest", to_user=row.get("owner_id"), id=row_id, verdict=verdict,
+                           by=by)
         ctx.audit.record("finding.retest", actor=by, lab_id=row["lab_id"], finding=row["finding_id"],
                          owner=row["owner"], row=row_id, result=verdict, note=note[:200])
         return {"verdict": verdict, "note": note}

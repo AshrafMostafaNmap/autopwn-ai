@@ -62,9 +62,26 @@ class Database:
         cfg = Config()
         cfg.set_main_option("script_location", str(resources.files("autopwn.db").joinpath("migrations")))
         cfg.set_main_option("sqlalchemy.url", self.url)
-        with self.engine.begin() as conn:
-            cfg.attributes["connection"] = conn
-            command.upgrade(cfg, revision)
+        if self.engine.dialect.name != "sqlite":
+            with self.engine.begin() as conn:
+                cfg.attributes["connection"] = conn
+                command.upgrade(cfg, revision)
+            return
+        # SQLite changes a table by copying it; with foreign keys on, dropping the
+        # old copy would cascade-delete the rows that reference it. The pragma only
+        # takes effect outside a transaction, so it is set around the migration.
+        with self.engine.connect() as conn:
+            conn.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            conn.commit()
+            try:
+                with conn.begin():
+                    cfg.attributes["connection"] = conn
+                    command.upgrade(cfg, revision)
+                    if bad := conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall():
+                        raise RuntimeError(f"migration left dangling references: {bad[:5]}")
+            finally:
+                conn.exec_driver_sql("PRAGMA foreign_keys=ON")
+                conn.commit()
 
     def revision(self) -> str | None:
         from alembic.runtime.migration import MigrationContext

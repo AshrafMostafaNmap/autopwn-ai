@@ -1,7 +1,7 @@
 """Lab workspaces (T7.4): the student's agent runs on the server.
 
-One engine session per (lab, student), behind the same JSON service as the
-solo app (T5.2). The student's client attaches over a WebSocket and detaches
+One engine session per (lab, student), behind the JSON command service
+(autopwn.service). The student's client attaches over a WebSocket and detaches
 when it goes offline or locks; the session (a running turn included) stays
 on the server, so the supervisor sees one transcript and nothing depends on
 the student's machine.
@@ -15,11 +15,20 @@ On the server the session is fenced in:
   or a supervisor approval per check;
 - only a list of student commands is accepted: no provider keys, no MCP
   servers (they would run programs on the server), no settings.
+
+Each (lab, student) workspace is a world of its own under
+<server dir>/workspaces/<lab>/<user id>/: run folders, the v2 database
+(scans, assets, findings, evidence index), evidence files, memory, keys and
+settings. Nothing is shared with another student, environment variables
+such as AUTOPWN_RUN_ROOT cannot move it, a session is resumed only by its
+run id from inside this folder, and the client is never sent a server path.
 """
 from __future__ import annotations
 
 import base64
 import json
+import re
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -33,12 +42,15 @@ STUDENT_COMMANDS = frozenset({
     "session.start", "session.new", "session.close", "state", "ready", "chat", "cancel", "wait_idle",
     "approval.answer", "set_mode", "set_model", "tools_info", "context_stats", "findings", "chat_entries",
     "chat_meta", "conversation", "answer_count", "compact", "memory_overview", "sessions", "audit",
-    "provider_status", "connected_providers", "mcp_configs", "mcp_status", "export_chat", "generate_report"})
+    "provider_status", "connected_providers", "mcp_configs", "mcp_status", "export_chat", "generate_report",
+    "offered_models"})
 # what a paused student may still do: look, not act
 READ_ONLY = frozenset({"state", "ready", "wait_idle", "cancel", "tools_info", "context_stats", "findings",
                        "chat_entries", "chat_meta", "conversation", "answer_count", "memory_overview", "sessions",
                        "audit", "provider_status", "connected_providers", "mcp_configs", "mcp_status",
-                       "approval.answer"})
+                       "approval.answer", "offered_models"})
+RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+CLIENT_ACTION = re.compile(r"^[a-z][a-z0-9_.-]{0,39}$")
 PAUSED = "paused by your supervisor"
 MAX_DOWNLOAD = 25 * 1024 * 1024
 APPROVAL_TIMEOUT = 15 * 60
@@ -95,9 +107,11 @@ class GatewayProvider:
 
 class Workspace:
     def __init__(self, ctx, lab_id: str, user_id: str, username: str):
+        from ..db.store import owner_scope
         from ..service import EngineService
         self.ctx, self.lab_id, self.user_id, self.username = ctx, lab_id, user_id, username
-        self.dir = ctx.settings.data_dir / "workspaces" / lab_id / user_id
+        self.dir = workspace_dir(ctx, lab_id, user_id)
+        self.scope_key = owner_scope(lab_id, user_id)
         self.session_id: str | None = None
         self.ip = ""
         self.clients = 0
@@ -124,6 +138,21 @@ class Workspace:
         allowed = d.permissions.models if d.permissions else []
         return [m for m in self.ctx.llm.offered() if not allowed or m in allowed]
 
+    @property
+    def runs(self) -> Path:
+        return self.dir / "runs"
+
+    def run_path(self, run_id: Any) -> str:
+        """A saved session of this student, by run id; anything else (a path,
+        another student's run, `..`) is refused."""
+        from ..core.context import contained_run
+        if not isinstance(run_id, str) or not RUN_ID.match(run_id) or run_id in (".", ".."):
+            raise PermissionError("resume takes the id of one of your saved sessions")
+        try:
+            return str(contained_run(self.runs, run_id))
+        except ValueError as e:
+            raise PermissionError(f"no saved session {run_id!r} in this lab") from e
+
     # ── the engine session ─────────────────────────────────────────────
     def _factory(self, resume: str | None = None):
         from cryptography.fernet import Fernet
@@ -137,8 +166,18 @@ class Workspace:
         scope = student_scope(lab, member.data if member else {})
         self.dir.mkdir(parents=True, exist_ok=True)
         cfg = Config()
-        cfg.run.root = str(self.dir / "runs")
         settings = Settings.load(self.dir / "settings.json")
+        # the student's own preferences are the defaults; what they chose in this lab wins
+        try:
+            chosen = json.loads((self.dir / "settings.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            chosen = {}
+        user = self.ctx.accounts.get(self.user_id)
+        prefs = (user.preferences if user else {}) or {}
+        if not chosen.get("model") and prefs.get("model"):
+            settings.model = prefs["model"]
+        if "mode" not in chosen and prefs.get("mode") in ("autonomous", "hitl"):
+            settings.mode = prefs["mode"]
         models = self.models()
         if settings.model not in models:
             settings.model = models[0] if models else (settings.model or "none/none")
@@ -148,7 +187,9 @@ class Workspace:
                                  credentials=CredentialStore(self.dir / "keys", key=Fernet.generate_key()),
                                  memory_path=self.dir / "memory.db", goal=f"lab {lab.name}",
                                  targets=list(scope.in_scope), resume=resume,
-                                 provider_factory=lambda llm: GatewayProvider(self, llm.model))
+                                 provider_factory=lambda llm: GatewayProvider(self, llm.model),
+                                 run_root=self.runs, database=self.dir / "autopwn.db",
+                                 evidence_root=self.dir / "evidence", scope_key=self.scope_key)
         s.set_scope(targets=list(scope.in_scope), out_of_scope=list(scope.out_of_scope), authorized=True)
         s.set_rate_profile(lab.roe.rate)
         s.registry.policy = self._tool_policy
@@ -181,7 +222,8 @@ class Workspace:
                f"{':' + str(finding.port) if finding.port else ''}"
         a = self.ctx.approvals.request(lab_id=self.lab_id, requested_by=self.username, kind="validation",
                                        what=what, why=finding.title, details={"finding": finding.id,
-                                                                              "workspace": True})
+                                                                              "workspace": True},
+                                       requested_by_id=self.user_id, session_id=self.session_id or "")
         self.service._emit({"kind": "notice", "level": "system",
                             "text": f"waiting for your supervisor to approve: {what}"})
         if self.ctx.approvals.wait(a["id"], timeout=APPROVAL_TIMEOUT) != "approved":
@@ -206,7 +248,8 @@ class Workspace:
             repo = getattr(s, "repo", None)
             for f in s.findings():
                 ev = [to_dict(e) for e in repo.evidence(finding_id=f.id)] if repo is not None else []
-                self.ctx.findings.upsert(self.lab_id, self.username, f, source="agent", evidence=ev)
+                self.ctx.findings.upsert(self.lab_id, self.username, f, source="agent", evidence=ev,
+                                         owner_id=self.user_id)
                 n += 1
         except Exception as e:                    # never break the student's session over bookkeeping
             self.ctx.audit.record("findings.sync", actor="server", actor_type="system", lab_id=self.lab_id,
@@ -262,6 +305,16 @@ class Workspace:
         if self.paused and cmd not in READ_ONLY and cmd != "session.start":
             raise PermissionError(PAUSED)
         svc = self.service
+        if cmd == "offered_models":
+            return {"models": self.models()}
+        if cmd == "audit":
+            return self._client_note(args)
+        if cmd in ("session.start", "session.new"):
+            args = dict(args)
+            if args.get("resume"):
+                args["resume"] = self.run_path(args["resume"])
+            else:
+                args.pop("resume", None)
         if cmd == "session.start":
             with self._lock:
                 if svc.session is not None and not getattr(svc.session, "_closed", False) and not args.get("resume"):
@@ -269,6 +322,13 @@ class Workspace:
                 return svc.handle(cmd, args)
         if svc.session is None:
             raise RuntimeError("no session yet: send session.start")
+        if cmd == "sessions":
+            return [{**row, "path": Path(row["path"]).name, "id": Path(row["path"]).name}
+                    for row in svc.handle(cmd, args)]
+        if cmd == "context_stats":
+            out = svc.handle(cmd, args)
+            out["run_dir"] = Path(str(out.get("run_dir", ""))).name
+            return out
         if cmd == "set_model":
             if args.get("api_base"):
                 raise PermissionError("the server decides where models are reached")
@@ -288,6 +348,18 @@ class Workspace:
             svc.session._closed = True
             return out
         return svc.handle(cmd, args)
+
+    def _client_note(self, args: dict) -> None:
+        """The client's `audit` command: a note in the central trail, as the
+        student, under client.* — never an entry in the run's own audit log
+        (which records what the agent did and must not be forgeable)."""
+        action = str(args.get("action") or "")
+        if not CLIENT_ACTION.match(action):
+            raise PermissionError("an audit note needs a short lowercase action name")
+        fields = {str(k)[:40]: str(v)[:200] for k, v in list(args.items())[:20] if k != "action"}
+        self.ctx.audit.record(f"client.{action}", actor=self.username, lab_id=self.lab_id,
+                              session_id=self.session_id, ip=self.ip or None, **{"note": fields})
+        return None
 
     def handle_frame(self, frame: str) -> str:
         req = json.loads(frame)
@@ -329,6 +401,11 @@ def _with_files(cmd: str, out: Any) -> Any:
     return out
 
 
+def workspace_dir(ctx, lab_id: str, user_id: str = "") -> Path:
+    base = ctx.settings.data_dir / "workspaces" / lab_id
+    return base / user_id if user_id else base
+
+
 class Workspaces:
     def __init__(self, ctx):
         self.ctx = ctx
@@ -356,3 +433,16 @@ class Workspaces:
         for ws in gone:
             ws.close()
         return len(gone)
+
+    def archive(self, lab_id: str, user_id: str = "") -> str | None:
+        """Move a closed workspace folder (one student's, or a whole lab's) out
+        of the live tree into <server dir>/archive/, for an admin to keep or
+        delete. Returns where it went (relative to the server dir), or None."""
+        src = workspace_dir(self.ctx, lab_id, user_id)
+        if not src.is_dir():
+            return None
+        name = f"{lab_id}{'-' + user_id if user_id else ''}-{time.strftime('%Y%m%d-%H%M%S')}"
+        dst = self.ctx.settings.data_dir / "archive" / name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src), str(dst))
+        return str(dst.relative_to(self.ctx.settings.data_dir))

@@ -132,15 +132,22 @@ class LlmGateway:
                 q = q.where(LlmUsageRow.user_id == user_id)
             return int(s.scalar(q) or 0)
 
-    def budget(self, *, lab_id: str, user_id: str, token_budget: int) -> dict:
+    def budget(self, *, lab_id: str, user_id: str, token_budget: int, own_only: bool = False) -> dict:
+        """What is left. `own_only` (a student asking): just their own use,
+        not the lab's total, which would show what the others are doing."""
         student, lab = self.limits(lab_id, token_budget)
-        mine, all_ = self.used(lab_id=lab_id, user_id=user_id), self.used(lab_id=lab_id)
+        mine = self.used(lab_id=lab_id, user_id=user_id)
+        if own_only:
+            return {"student_limit": student, "student_used": mine,
+                    "student_left": max(0, student - mine) if student else None}
+        all_ = self.used(lab_id=lab_id)
         return {"student_limit": student, "student_used": mine,
                 "student_left": max(0, student - mine) if student else None,
                 "lab_limit": lab, "lab_used": all_, "lab_left": max(0, lab - all_) if lab else None}
 
-    def usage(self, *, lab_id: str | None = None) -> list[dict]:
-        """Totals per (lab, user, model) for the supervisor."""
+    def usage(self, *, lab_id: str | None = None, lab_ids: set[str] | None = None,
+              user_id: str | None = None) -> list[dict]:
+        """Totals per (lab, user, model): one lab, a set of labs (None = all), one user."""
         with self.db.session() as s:
             q = (select(LlmUsageRow.lab_id, LlmUsageRow.user_id, LlmUsageRow.model, func.count(),
                         func.sum(LlmUsageRow.prompt_tokens), func.sum(LlmUsageRow.completion_tokens),
@@ -148,6 +155,10 @@ class LlmGateway:
                  .group_by(LlmUsageRow.lab_id, LlmUsageRow.user_id, LlmUsageRow.model))
             if lab_id:
                 q = q.where(LlmUsageRow.lab_id == lab_id)
+            if lab_ids is not None:
+                q = q.where(LlmUsageRow.lab_id.in_(sorted(lab_ids)))
+            if user_id:
+                q = q.where(LlmUsageRow.user_id == user_id)
             return [{"lab_id": r[0], "user_id": r[1], "model": r[2], "calls": r[3], "prompt_tokens": int(r[4] or 0),
                      "completion_tokens": int(r[5] or 0), "cost_usd": round(float(r[6] or 0), 6)}
                     for r in s.execute(q)]
@@ -167,7 +178,7 @@ class LlmGateway:
             if student and mine + reserve > student:
                 raise BudgetExceeded(f"your token budget for this lab is used up ({mine:,} of {student:,})")
             if lab and all_ + reserve > lab:
-                raise BudgetExceeded(f"the lab's token budget is used up ({all_:,} of {lab:,})")
+                raise BudgetExceeded("the lab's token budget is used up: ask your supervisor")
             row = LlmUsageRow(ts=self.clock(), user_id=user_id, lab_id=lab_id, session_id=session_id, model=model,
                               prompt_tokens=reserve - max_tokens, completion_tokens=max_tokens, cost=0.0)
             s.add(row)

@@ -15,7 +15,7 @@ class Server:
         self.app = create_app(ServerSettings(data_dir=tmp_path / "srv", announce=False, **settings))
         self.ctx = self.app.state.ctx
         self.http = TestClient(self.app)
-        self.ctx.accounts.create("doctor", "supervisor", password="a long admin password")
+        self.ctx.accounts.create("doctor", "admin", password="a long admin password")
 
     def call(self, method, url, token=None, cid=CID, headers=None, **kw):
         headers = {"X-AutoPwn-Client": cid, **({"Authorization": f"Bearer {token}"} if token else {}),
@@ -123,7 +123,7 @@ def test_supervisor_management_and_viewer_read_only(srv):
     ch = srv.call("PATCH", f"/api/labs/{lab['id']}", sup, json={"open": False, "roe": {"rate": "quiet"}}).json()
     assert ch["open"] is False and ch["roe"]["rate"] == "quiet"
     assert srv.call("GET", "/api/labs/public").json() == []
-    assert srv.call("DELETE", f"/api/labs/{lab['id']}", sup).json() == {"deleted": lab["id"]}
+    assert srv.call("DELETE", f"/api/labs/{lab['id']}", sup).json() ["deleted"] == lab["id"]
 
 
 def test_disabling_a_student_ends_their_sessions(srv):
