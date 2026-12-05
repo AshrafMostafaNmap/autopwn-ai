@@ -21,6 +21,8 @@ from urllib.parse import urlsplit
 TARGET_KEYS = ("url", "target", "host", "domain", "hosts", "urls", "targets")
 
 MAX_RANGE_ADDRESSES = 65_536     # one target range may cover at most a /16 (IPv4)
+NO_SCOPE = ("no targets are in scope yet — the supervisor sets the lab's scope "
+            "(/scope shows it; students cannot change it)")
 
 Network = ipaddress.IPv4Network | ipaddress.IPv6Network
 
@@ -167,7 +169,7 @@ class ScopeGuard:
             return ScopeDecision(False, f"{host} is explicitly OUT of scope")
         scope = self._in()
         if not scope:
-            return ScopeDecision(False, "no targets are in scope yet — the operator must set them (/scope)")
+            return ScopeDecision(False, NO_SCOPE)
         if not any(matches(host, e) for e in scope):
             return ScopeDecision(False, f"{host} is not in scope (in scope: {', '.join(scope)})")
         return ScopeDecision(True)
@@ -183,7 +185,7 @@ class ScopeGuard:
                                         "target only the in-scope sub-ranges")
         scope = self._in()
         if not scope:
-            return ScopeDecision(False, "no targets are in scope yet — the operator must set them (/scope)")
+            return ScopeDecision(False, NO_SCOPE)
         if not _covered(net, scope):
             return ScopeDecision(False, f"{net} is not fully in scope (in scope: {', '.join(scope)})")
         return ScopeDecision(True)
@@ -193,8 +195,8 @@ class ScopeGuard:
         if not targets:
             return ScopeDecision(True)
         if active and not self._auth():
-            return ScopeDecision(False, "testing is not authorized yet — the operator must confirm "
-                                        "authorization for these targets (/scope)")
+            return ScopeDecision(False, "testing is not authorized yet — the supervisor authorizes the lab's "
+                                        "targets (/scope shows the scope; students cannot change it)")
         for t in targets:
             d = self.check_host(t)
             if not d.allowed:
