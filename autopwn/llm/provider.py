@@ -184,18 +184,19 @@ class LLMProvider:
         info = PROVIDERS.get(pid)
         label = info.label if info else pid
         if info is not None and info.needs_api_base and not self.config.api_base:
-            raise MissingEndpoint(f"{label} needs an endpoint (API base URL) — set it in /provider")
+            raise MissingEndpoint(f"{label} needs an endpoint (API base URL) — ask your supervisor to set it "
+                                  "on the team server")
         if info is not None and info.credentials_env and not _has_credentials(info.credentials_env):
             raise MissingAPIKey(f"{label} needs credentials in the environment "
                                 f"({' / '.join(info.credentials_env)}, or ~/.aws/credentials)")
         if is_local_endpoint(self.config.api_base) and not endpoint_reachable(self.config.api_base):
             raise ProviderUnreachable(f"{label} is not running at {self.config.api_base} — start it, "
-                                      f"or change the endpoint in /provider")
+                                      f"or ask your supervisor to change the endpoint on the team server")
         if self.config.requires_key and not self.config.api_key():
             where = f"${self.config.api_key_env}" if self.config.api_key_env else "a key"
             raise MissingAPIKey(
-                f"no API key for '{self.config.model}': connect the provider in the app "
-                f"(/provider) or set {where} in the environment"
+                f"no API key for '{self.config.model}': ask your supervisor to connect the provider "
+                f"on the team server (or set {where} in the server's environment)"
             )
         if self.config.require_tool_calling:
             support = self.tool_support()
@@ -338,18 +339,18 @@ def explain_error(e: Exception, model: str) -> str:
     if local and any(s in low for s in ("connection refused", "connection error", "connecterror",
                                         "failed to establish", "name or service not known")):
         return (f"could not reach the local model server for {model} — is it running? "
-                f"Start it, or check the endpoint in /provider.")
+                f"Ask your supervisor to start it or check the endpoint.")
     if name == "BadRequestError" and any(s in low for s in ("api key", "api_key", "apikey", "unauthorized")):
         name = "AuthenticationError"
     if "unable to locate credentials" in low:
         return f"no cloud credentials found for {model} — configure them (e.g. AWS_PROFILE) and retry."
     if name in ("AuthenticationError", "PermissionDeniedError"):
         return (f"the provider rejected the API key for {model} ({detail}). "
-                f"Reconnect it in /provider.")
+                f"Ask your supervisor to check the key on the team server.")
     if name == "NotFoundError":
         if "inaccessible" in low:
             return (f"{model} was not found or this API key cannot access it ({detail}). "
-                    f"Check the key in /provider or pick another model in /model.")
+                    f"Pick another model in /model, or ask your supervisor to check the key.")
         return f"model not found: {model} ({detail}). Pick an available one in /model."
     if name == "ContextWindowExceededError":
         return f"the conversation no longer fits {model}'s context window — use /compact or /new."

@@ -1,4 +1,5 @@
-"""The service side: commands over one EngineSession at a time."""
+"""The service side: commands over one EngineSession at a time. It runs on the
+team server, behind each student's lab workspace (`server.workspace`)."""
 from __future__ import annotations
 
 import itertools
@@ -114,21 +115,6 @@ class EngineService:
         return json.dumps(out, default=str)
 
 
-class LocalTransport:
-    """The embedded local server: the same JSON frames, in process."""
-
-    def __init__(self, service: EngineService):
-        self.service = service
-        self._ids = itertools.count(1)
-
-    def request(self, cmd: str, args: dict) -> dict:
-        frame = json.dumps({"id": next(self._ids), "cmd": cmd, "args": args}, default=str)
-        return json.loads(self.service.handle_frame(frame))
-
-    def subscribe(self, sink: Callable[[dict], None]) -> None:
-        self.service.subscribe(lambda ev: sink(json.loads(json.dumps({"event": ev}))["event"]))
-
-
 # ── commands ───────────────────────────────────────────────────────────────
 # Each takes the service and JSON arguments and returns JSON-able data.
 
@@ -183,16 +169,6 @@ def _set_model(svc: EngineService, model_id: str, api_base: str | None = None) -
     return to_dict(svc.session.set_model(model_id, api_base=api_base))
 
 
-@command("connect_provider")
-def _connect(svc: EngineService, provider_id: str, key: str | None = None, api_base: str | None = None) -> dict:
-    return to_dict(svc.session.connect_provider(provider_id, key, api_base=api_base))
-
-
-@command("disconnect_provider")
-def _disconnect(svc: EngineService, provider_id: str) -> bool:
-    return bool(svc.session.disconnect_provider(provider_id))
-
-
 @command("provider_status")
 def _provider_status(svc: EngineService) -> list:
     return _jsonable(svc.session.provider_status())
@@ -227,35 +203,6 @@ def _answer(svc: EngineService, id: str, approved: bool) -> bool:
 def _set_mode(svc: EngineService, mode: str) -> str:
     svc.session.set_mode(mode)
     return svc.session.mode
-
-
-@command("set_scope")
-def _set_scope(svc: EngineService, **kw) -> dict:
-    svc.session.set_scope(**kw)
-    return _state(svc)
-
-
-@command("set_rate_profile")
-def _set_rate(svc: EngineService, name: str) -> str:
-    svc.session.set_rate_profile(name)
-    return svc.session.rate_profile
-
-
-@command("set_fallbacks")
-def _set_fallbacks(svc: EngineService, models: list[str]) -> list:
-    return _jsonable(svc.session.set_fallbacks(models))
-
-
-@command("update_settings")
-def _update_settings(svc: EngineService, **fields) -> dict:
-    allowed = {"operator", "terms_accepted", "setup_done"}
-    st = svc.session.settings
-    for k, v in fields.items():
-        if k not in allowed:
-            raise ValueError(f"setting {k!r} can't be changed this way")
-        setattr(st, k, v)
-    st.save()
-    return _state(svc)["settings"]
 
 
 @command("audit")
@@ -333,36 +280,3 @@ def _mcp_status(svc: EngineService) -> list:
     return _jsonable(svc.session.mcp_status())
 
 
-@command("mcp_presets")
-def _mcp_presets(svc: EngineService) -> list:
-    return _jsonable(svc.session.mcp_presets())
-
-
-@command("add_mcp_server")
-def _add_mcp(svc: EngineService, **entry) -> dict:
-    return svc.session.add_mcp_server(**entry).to_dict()
-
-
-@command("add_mcp_preset")
-def _add_preset(svc: EngineService, name: str, directory: str | None = None) -> dict:
-    return svc.session.add_mcp_preset(name, directory=directory).to_dict()
-
-
-@command("remove_mcp_server")
-def _remove_mcp(svc: EngineService, name: str) -> bool:
-    return bool(svc.session.remove_mcp_server(name))
-
-
-@command("connect_mcp")
-def _connect_mcp(svc: EngineService, name: str) -> list:
-    return _jsonable(svc.session.connect_mcp(name))
-
-
-@command("disconnect_mcp")
-def _disconnect_mcp(svc: EngineService, name: str) -> None:
-    svc.session.disconnect_mcp(name)
-
-
-@command("connect_enabled_mcp")
-def _connect_enabled(svc: EngineService) -> dict:
-    return _jsonable(svc.session.connect_enabled_mcp())

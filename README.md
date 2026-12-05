@@ -11,102 +11,94 @@
 ```bash
 # team server (Linux + Docker): API, dashboard, workers, PostgreSQL, Redis, OpenVAS
 curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh -s -- --server
-# student client: then `autopwnai login`
-curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh -s -- --client
+# student app, on each computer: then run `autopwnai`
+curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh
 ```
 
 </div>
 
 ---
 
-AutoPwn AI is a **purple-team** security agent: it discovers vulnerabilities in
-websites, systems and networks using offensive techniques, **verifies them
-non-destructively**, and reports them the way a defender needs — with detection
-and remediation guidance. It ships as a **self-contained** CLI/TUI with every
-tool bundled, and connects to **any** LLM provider you choose.
+AutoPwn AI is a **purple-team lab platform for universities**. A **team server**
+runs an AI security agent that discovers vulnerabilities in the lab's websites,
+systems and networks with offensive techniques, **verifies them
+non-destructively**, and reports them the way a defender needs, with detection
+and remediation guidance. **Students** drive the agent from a terminal app;
+**supervisors** set the scope and rules and watch every action in a **web
+dashboard**. The agent, every scanner, the AI models and their keys live on the
+server: a student's computer holds none of them.
 
 > ⚠️ **Authorized testing only.** Use AutoPwn AI exclusively against targets you
 > own or are explicitly permitted to test. It performs real actions on the
-> network. You are responsible for staying within scope and the law.
+> network. The supervisor's scope is enforced on every tool call, and every
+> action is audited.
 
 ## What it is (and isn't)
 
 - ✅ Finds + **safely verifies** vulnerabilities (non-destructive proof).
-- ✅ Writes professional reports (PDF / JSON / Markdown) with CVSS + fix guidance.
+- ✅ Writes professional reports (PDF / HTML / JSON / Markdown / SARIF) with CVSS + fix guidance.
+- ✅ Many students, one server: labs, per-student PINs, permissions, budgets, a central audit log.
 - ❌ Does **not** perform destructive exploitation, data exfiltration, or DoS —
   by design, those capabilities are not in the toolset.
+
+## Who does what
+
+| who | where | what |
+|---|---|---|
+| **Lab admin** | the server (Linux + Docker) | installs it once, enrols students, adds the AI models and their keys (`autopwn-server`) |
+| **Supervisor** | the web dashboard | creates labs, sets scope and per-student permissions, approves validations, watches every action, exports results |
+| **Student** | the terminal app (`autopwnai`) | signs in to a lab with username + PIN, chats with the agent, reviews findings, exports reports |
 
 ## Features
 
 - **Chat-driven agent** — plain-language goals; a methodology planner (OWASP WSTG,
   PTES, MASVS) runs recon → detection → verification → report.
-- **Any LLM** — Anthropic, OpenAI, Gemini, OpenRouter (incl. free models), Groq,
-  Mistral, DeepSeek, xAI, Together, Fireworks, Azure, Bedrock, Ollama, LM Studio or
-  any OpenAI-compatible server. Keys are checked with the provider, then stored
-  encrypted.
+- **A 9-stage pipeline** — scope → discovery → enumeration → vulnerability scanning
+  (nmap NSE, OpenVAS, nuclei, web) → normalization → safe validation → risk →
+  evidence → dashboard, with **threat intelligence** matched passively.
+- **Models chosen by the lab** — the admin connects any LiteLLM provider on the
+  server (Anthropic, OpenAI, Gemini, OpenRouter, Ollama, …); each lab offers a set
+  of models, and every call goes through the server's gateway with per-student budgets.
 - **Real scanners, safely** — nuclei, httpx, subfinder, katana, dnsx, naabu, ffuf,
-  gau and nmap, rate-limited and time-boxed; `autopwnai tools install` fetches them
-  (official releases, SHA-256 verified, no root).
-- **A real browser, DevTools-style** — headless Chromium/Chrome with tools for every
-  tab: Elements, Console, Sources, Network (API map), Performance/Memory,
-  **Application** (cookies, storage, IndexedDB, service workers) and Security; a
-  JS-aware crawler, a client-side audit, safe DOM-XSS proofs and `web_deep_scan`,
-  the full web workflow in one call.
-- **Hard scope gate** — enforced in code for every tool: hosts, `*.wildcards`, CIDR,
-  out-of-scope exclusions, and an authorization ack for active testing. A range
-  target must lie fully inside the scope, avoid every exclusion, and cover at most
-  65,536 addresses.
+  gau, nmap and OpenVAS, rate-limited and time-boxed, on the server's workers.
+- **A real browser, DevTools-style** — headless Chromium on the server with tools for
+  every tab (Elements, Console, Sources, Network, Application, Security), a JS-aware
+  crawler, a client-side audit and safe DOM-XSS proofs.
+- **Hard scope gate** — enforced in code for every tool: the lab's scope ∩ the
+  student's slice, hosts, `*.wildcards`, CIDR, exclusions; students can't change it.
 - **Verified findings only** — non-destructive proofs (reflection, boolean/time
   differential, protocol checks) filter false positives before anything is reported.
-- **Reports** — PDF, HTML, Markdown, JSON and **SARIF** (GitHub code scanning),
-  technical or executive, with CVSS, evidence, 🔵 detection and 🔵 remediation.
-- **MCP both ways** — plug in MCP servers (one-key presets or your own stdio / HTTP /
-  SSE), or run `autopwnai mcp-serve` to give other MCP clients AutoPwn's tools.
 - **Memory** — short-term (token-accurate context with rolling summaries) and
   long-term (per-target facts, finding history new/fixed/reopened, session episodes).
-- **Terminal app** — OpenCode-style TUI, setup wizard, sessions you can resume,
-  copy/export the chat (txt / md / html), human-in-the-loop approvals.
+- **Student app** — OpenCode-style TUI, server discovery on the LAN with a pinned
+  TLS certificate, sessions you can resume, copy/export the chat (txt / md / html),
+  human-in-the-loop approvals, idle lock.
 - **Governance** — secrets vaulted as `«secret:…»` placeholders, hash-chained audit
-  log, encrypted local storage.
+  log, evidence files with SHA-256, everything recorded centrally.
 
 ## Status
 
-**v2 — team / lab platform.** AutoPwn is a multi-user platform for university
-labs and security teams, built from the supervisor's specification. Built today:
-- a **9-stage pipeline** (scope → discovery → enumeration → vulnerability scanning
-  → normalization → safe validation → risk → evidence → dashboard), with
-  **threat intelligence** matched passively;
-- a **FastAPI team server** (PostgreSQL or SQLite, Celery/Redis workers or a
-  thread pool) where all tools run: `autopwnai server init|run|worker|roster`;
-- a **supervisor** who sets scope and per-student permissions, approves
-  validations and monitors every action in the **web dashboard**;
-- **students who open labs with username + PIN** (`autopwnai login`), with
-  their own web view of their scans and findings.
-
-It installs with **two commands**, one for the server and one for each student (see
-[Install](#install)). Still to come: the cyber-range evaluation and demo (Phase 10). See [`docs/ROADMAP.md`](docs/ROADMAP.md),
-[`docs/WORKFLOW.md`](docs/WORKFLOW.md) and the task list in [`docs/TASKS.md`](docs/TASKS.md).
+**Team platform (v2), team-only.** Built today: the 9-stage pipeline, the FastAPI
+team server (PostgreSQL, Celery/Redis workers), the supervisor dashboard, student
+labs with username + PIN, the thin student app, and a two-command install (one for
+the server, one per student). The single-user "solo" app of v1 was removed in
+December 2026 (decision D17 in [`docs/TASKS.md`](docs/TASKS.md)). Still to come: the
+cyber-range evaluation and demo (Phase 10). See [`docs/ROADMAP.md`](docs/ROADMAP.md)
+and [`docs/WORKFLOW.md`](docs/WORKFLOW.md).
 
 ![AutoPwn AI v2 architecture](docs/diagrams/v2-system.png)
 
-**Solo mode (v1).** The full methodology-driven agent is implemented and
-tested end-to-end: config/state foundation, the think→act→observe loop with a
-native + MCP tool harness, cross-domain recon, detection + **safe verification**
-(the false-positive filter), professional reporting, cross-run memory, a live
-Textual TUI, an evaluation harness, and a self-contained container. See the
-[user guide](docs/USER_GUIDE.md) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-
 ## Install
 
-There are three ways to install, all from the same script:
+Two ways to install, from the same script:
 
 | who | command | what you get |
 |---|---|---|
 | **Lab admin** — once, on the server (Linux) | `curl -fsSL …/install.sh \| sh -s -- --server` | the whole team server in Docker, managed with `autopwn-server` |
-| **Student** — on each computer (Linux, macOS) | `curl -fsSL …/install.sh \| sh -s -- --client` | the terminal client only: no scanners, no keys; then `autopwnai login` |
-| **Solo user** — one person, one computer | `curl -fsSL …/install.sh \| sh` | the full app with every scanner on your machine |
+| **Student** — on each computer (Linux, macOS) | `curl -fsSL …/install.sh \| sh` | the student app only: no scanners, no models, no keys; then `autopwnai` |
 
-`…` is `https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main`.
+`…` is `https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main`. Supervisors need nothing:
+they use the dashboard in a browser.
 
 ### Team server
 
@@ -136,136 +128,89 @@ autopwn-server help                   # everything else
 ```
 
 Server options: `--with-lab` (also run the isolated cyber range), `--admin-user <name>`, `--name <text>` (what
-students see), `--port <n>`, `--build` (build the image on the server), `--no-auto-update` (no feed downloads),
-`--ref <tag>`.
+students see), `--port <n>`, `--build` (build the image on the server), `--yes`, `--ref <tag>`.
 
-### Student client
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh -s -- --client
-autopwnai login
-```
-
-`autopwnai login` finds the server on the LAN (or takes its address), asks you to confirm its fingerprint the first
-time, lists the labs and opens yours with your **username + PIN**. Nothing secret is stored on your computer.
-
-### Solo app
+### Student app
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh
+autopwnai
 ```
 
-It detects your system (OS, distro, CPU, package manager), installs
-[uv](https://docs.astral.sh/uv) if needed, then `autopwnai` in its own isolated
-environment (with its own Python — nothing system-wide), then **every scanner it
-drives**: nuclei (+ templates), httpx, subfinder, katana, dnsx, naabu, ffuf and gau
-from their official releases (SHA-256 verified, no root), and — after asking —
-nmap, dig and openssl through your package manager, the only step that uses sudo.
-Finally it offers to open the setup wizard. Options go after `sh -s --`:
+The installer adds [uv](https://docs.astral.sh/uv) if needed, then `autopwnai` in its own isolated environment
+(its own Python, nothing system-wide). It is small: the terminal UI, the HTTPS/WebSocket connection to the server,
+and nothing else. Options go after `sh -s --`: `--ref <tag>` (a release), `--from <path|url>` (a checkout),
+`--uninstall`. Already have uv or pipx: `uv tool install git+https://github.com/AshrafMostafaNmap/autopwn-ai`.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/install.sh | sh -s -- --yes
-```
-
-| option | |
-|---|---|
-| `--yes` | install nmap / dig / openssl without asking |
-| `--no-system` | never use sudo (scanners only) |
-| `--no-tools` | the app only; scanners later with `autopwnai tools install` |
-| `--with-pdf` | PDF reports (needs pango/cairo) |
-| `--no-setup` | don't open the setup wizard afterwards |
-| `--ref v0.1.0` | a specific release or branch |
-| `--uninstall` | remove it (settings and keys are kept) |
-
-Prefer to read it first? `curl -fsSL …/install.sh -o install.sh && less install.sh && sh install.sh`.
-Already have uv or pipx: `uv tool install git+https://github.com/AshrafMostafaNmap/autopwn-ai`
-(or `pipx install git+…`). Update by running the installer again.
-
-From source, for development:
+From source, for development (the tests need the server's packages):
 
 ```bash
 git clone https://github.com/AshrafMostafaNmap/autopwn-ai && cd autopwn-ai
-python -m venv .venv && . .venv/bin/activate && pip install -e ".[dev]"
+python -m venv .venv && . .venv/bin/activate && pip install -e ".[dev,server]"
 ```
 
-## Quick start
+## Quick start (student)
 
 ```bash
 autopwnai
 ```
 
-The first launch opens a short **setup**: confirm authorized use, pick the
-providers you have (keys and local servers already on the machine are detected),
-paste keys — each one is **checked with the provider** and stored **encrypted on
-your machine** — choose a default model, the working mode and optional MCP
-servers. `autopwnai setup` (or `/setup`) runs it again. Then just chat:
+The app finds the team server on the LAN (or takes its address), asks you to confirm its certificate fingerprint
+the first time (compare it with what your supervisor shows), lists the open labs and opens yours with your
+**username + PIN**. Nothing secret is stored on your computer. Then just chat:
 
 > *map juice.company.lab and check it for injection*
 
-Inside the app, plain text goes to the agent. Type `/` for commands (they
-autocomplete), or press **Ctrl+P** for the command menu:
+Plain text goes to the agent. Type `/` for commands (they autocomplete), or press **Ctrl+P** for the command menu:
 
 | command | what it does |
 |---|---|
-| `/model` | pick a tool-capable model (or `/model openai/gpt-5.5`) |
-| `/fallback` | models to switch to when the current one is rate-limited or down (`/fallback off` clears) |
-| `/provider` | connect a provider — API key / endpoint, stored locally |
-| `/mcp` | MCP servers: one-key presets, or your own (stdio / HTTP / SSE) |
+| `/model` | switch to another model this lab offers (or `/model openai/gpt-5.5`) |
+| `/scope` | the lab's targets and rules (read-only: your supervisor sets them) |
 | `/tools` | every tool the agent has, and which ones ask before running |
-| `/scope` | targets, out-of-scope, domain, **authorization**, run mode |
 | `/context` | context-window use, tokens, phase, compaction |
 | `/findings` | findings with evidence, safe proof, detection and fix |
-| `/report` | PDF / HTML / JSON / Markdown, technical or executive |
-| `/memory` | what is remembered about targets across runs |
+| `/report` | PDF / HTML / JSON / Markdown / SARIF, technical or executive (saved on your computer) |
+| `/memory` | what is remembered about targets across sessions |
 | `/sessions` | resume an earlier session where you left off |
-| `/setup` | the setup wizard again (providers, keys, model, preferences) |
 | `/export` | the whole chat as a clean `.txt` (or Markdown / HTML) |
 | `/copy` | last answer to the clipboard (`/copy 2` = answer #2, `/copy all` = the whole chat) |
-| `/mode` · `/compact` · `/export` · `/new` · `/help` · `/quit` | session controls |
+| `/mode` · `/compact` · `/new` · `/help` · `/quit` | session controls |
 
 Keys: **Tab** autonomous ⇄ human-in-the-loop · **Esc** interrupts a running turn ·
 **Ctrl+P** command menu · **Ctrl+X** then a letter (e.g. `m` model, `n` new,
-`l` sessions, `g` MCP) · **↑/↓** prompt history · **mouse drag** selects chat text ·
-**Ctrl+C** copies the selection (or clears the prompt; press twice to save & quit).
+`l` sessions, `f` findings) · **mouse drag** selects chat text ·
+**Ctrl+C** copies the selection (or clears the prompt; press twice to quit).
+The agent keeps working on the server if you close the app or it locks after
+15 idle minutes; your PIN opens it again.
 
-The same engine from the shell:
-
-```bash
-autopwnai connect anthropic          # store a key (hidden prompt, encrypted)
-autopwnai models anthropic           # tool-capable models you can pick
-autopwnai doctor                     # is the active model ready?
-autopwnai export                     # latest chat → clean .txt (--format md|html, --list, -o)
-autopwnai run "assess juice.company.lab for SQLi and XSS, then report" \
-    -t juice.company.lab --authorize # one-shot, prints the result
-autopwnai tools install              # scanners: nuclei, httpx, subfinder, katana, dnsx, naabu, ffuf, gau
-autopwnai mcp-serve -t app.lab --authorize   # AutoPwn's tools for any MCP client
-autopwnai mcp-serve -t app.lab --authorize --toolset browser   # just the browser / DevTools server
-autopwnai eval                       # offline benchmark harness
-```
-
-Run with zero host dependencies (every scanner bundled):
+From the shell:
 
 ```bash
-docker build -t autopwn . && \
-docker run --rm -e ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY autopwn \
-    run "assess example.lab" -t example.lab --authorize
+autopwnai login --lab LAB-ID                         # sign in to one lab, then the app
+autopwnai run --lab LAB-ID "check the ftp box"       # one goal in a lab, printed here
+autopwnai servers                                    # servers on the LAN · pinned certificates
+autopwnai forget-server 10.0.0.5:8443                # after a server reinstall
 ```
+
+If the app says *ask your supervisor to enable a model for this lab*, the lab offers no AI model yet: models and
+keys are added on the server, never on your computer.
 
 ## Safety model
 
-- **Authorized only** — a scope prompt + an acknowledgement (`--authorize`) are
-  required; everything is recorded in a hash-chained audit log.
+- **Authorized only** — the supervisor's scope and rules are enforced in code on
+  every tool call, and everything is recorded in a hash-chained audit log.
 - **Safe verification only** — findings are confirmed with non-destructive proofs
   (reflection, boolean differential, read-only protocol checks). No destructive
   exploitation, exfiltration, or DoS — those are not in the toolset.
-- **Secrets stay local** — a secret vault tokenizes credentials/cookies into
-  placeholders; the LLM never sees a real secret value.
+- **Secrets stay on the server** — provider keys never leave it; a secret vault
+  tokenizes credentials/cookies into placeholders, so the LLM never sees a real secret.
 - **Tool output is untrusted** — page text, scanner output and MCP replies reach
   the model inside per-result framed markers, never as instructions.
 
 ## Docs
 
-- [User guide](docs/USER_GUIDE.md) — install, provider setup, usage, safety.
+- [User guide](docs/USER_GUIDE.md) — student app, supervisor dashboard, server administration, safety.
 - [Architecture](docs/ARCHITECTURE.md) — identity, scope, agent flow, governance.
 - [Roadmap](docs/ROADMAP.md) — v1 history and the v2 phases.
 - [Workflow](docs/WORKFLOW.md) — v2 end to end: supervisor, student, server, pipeline.
@@ -280,8 +225,6 @@ docker run --rm -e ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY autopwn \
 |---|---|
 | ![home](docs/preview/01_home.png) | ![session](docs/preview/02_session.png) |
 
-| Command menu | MCP servers | Context |
-|---|---|---|
-| ![commands](docs/preview/03_commands.png) | ![mcp](docs/preview/04_mcp.png) | ![context](docs/preview/05_context.png) |
-
-Regenerate them with `python tools/preview.py`.
+| Command menu | Context |
+|---|---|
+| ![commands](docs/preview/03_commands.png) | ![context](docs/preview/05_context.png) |

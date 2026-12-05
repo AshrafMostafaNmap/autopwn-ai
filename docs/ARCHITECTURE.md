@@ -7,8 +7,8 @@ This document is the single source of truth for the system design.
 
 | Release | What it is |
 |---|---|
-| **v1** (done) | A solo, chat-driven agent in the terminal. |
-| **v2** (in progress) | A **team/lab platform**, built from the doctor's specification. Phases 1–9 and the threat-intelligence phase are built; Phase 10 (evaluation and demo) is open. |
+| **v1** (done, retired) | A solo, chat-driven agent in the terminal. Its engine is the core of v2; the solo app itself was removed (D17). |
+| **v2** (in progress) | A **team/lab platform**, built from the doctor's specification, and the only way AutoPwn runs. Phases 1–9 and the threat-intelligence phase are built; Phase 10 (evaluation and demo) is open. |
 
 Section headings say which phase built each part. Anything still to come is marked **(planned)**.
 
@@ -24,9 +24,9 @@ Section headings say which phase built each part. Anything still to come is mark
 |---|---|
 | **Type** | **Purple team.** Strong detection using offensive techniques, written up for the defender (evidence, detection guidance, remediation). |
 | **Exploitation cap** | **Safe validation only.** Non-destructive checks: response, configuration and protocol checks, boolean/time differentials, reflection. **No** exploitation, privilege escalation, lateral movement, data exfiltration or DoS. |
-| **Users** | **v2:** a supervisor (the doctor) and students in a lab; small security teams. **v1:** individual purple-teamers. |
+| **Users** | A supervisor (the doctor) and students in a university lab; small security teams. |
 | **Domains** | Networks (incl. LAN) · servers/infrastructure · web apps & APIs · Android apps. |
-| **Interfaces** | React dashboard (supervisor, web only; students too) · TUI and CLI (students) · conversational AI agent · MCP. |
+| **Interfaces** | React dashboard (supervisor, web only; students too) · TUI and CLI (students, a thin client of the server) · conversational AI agent. |
 | **Non-negotiable** | Authorized targets only, enforced in code; every action traceable to a person; client data never leaks. |
 
 ---
@@ -38,7 +38,7 @@ Section headings say which phase built each part. Anything still to come is mark
 | # | Area | Decision |
 |---|---|---|
 | D1 | Architecture | **A 9-stage modular pipeline is the backbone, with the AI agent on top.** Stages have typed inputs and outputs and run in a fixed, testable order. The agent drives them as tools, chooses validations, and explains and reports. |
-| D2 | Stack | **Server:** FastAPI · PostgreSQL · Celery + Redis · Docker. **Dashboard:** React. **Solo mode:** SQLite. |
+| D2 | Stack | **Server:** FastAPI · PostgreSQL · Celery + Redis · Docker. **Dashboard:** React. (SQLite only for development and tests.) |
 | D3 | Deployment | One **team server**. Scanners, browser, vulnerability data and LLM keys live on the server/workers only. Clients are thin. |
 | D4 | Roles | Supervisor · student · viewer. |
 | D5 | Login | The client finds the server automatically on the LAN (mDNS) and pins its TLS certificate on first use. At every launch: pick a lab → **username + PIN**. |
@@ -52,13 +52,14 @@ Section headings say which phase built each part. Anything still to come is mark
 | D13 | Interfaces | **Supervisor screens are web only** (React dashboard). The TUI/CLI is the student client. |
 | D14 | Threat intelligence | A database of malicious IPs, domains, URLs and certificates that the pipeline matches against and the agent queries. The LLM is not trained on it. Matching is passive only (§9a). |
 | D15 | Data leaving the server | None by default. External lookup services are opt-in per lab, for public indicators only. |
+| D17 | Team-only (2026-12-05) | **The solo mode is removed.** The client only connects to the team server; it never imports the engine and holds no models, keys or scanners. Its dependencies are `rich`, `textual`, `httpx`, `websockets`; the engine's go in the `[server]` extra. Supervisors use the web dashboard only. |
 
-### v1 decisions (still valid)
+### v1 decisions (still valid, now on the server)
 
 - Safe verification is also the false-positive filter.
 - Hard scope gate in code.
 - Autonomous and human-in-the-loop modes.
-- Native + MCP tool harness.
+- Native + MCP tool harness (MCP servers are configured on the server, never by students).
 - Secrets redacted before anything reaches the LLM.
 - Externalized state with per-target memory.
 - Provider-agnostic LLM through LiteLLM.
@@ -133,7 +134,9 @@ flowchart LR
 reaches gvmd over its GMP socket volume. `autopwn-server` manages it. Without Docker the same commands run from
 a checkout; without Redis, scans run on a thread pool inside the API process.
 
-**Solo mode** keeps working: `autopwnai` starts an embedded local server with SQLite and an in-process job runner. It is the same API and the same code path.
+**Team-only (D17):** there is no embedded or local mode. `autopwnai` on a student's computer is the login
+screen and the lab workspace; it talks to the engine on the server through `EngineClient` (JSON commands and events
+over the pinned WebSocket) and imports none of the engine's dependencies (a test and the CI client job enforce it).
 
 ---
 
@@ -277,7 +280,8 @@ An allowed job carries the lab's rate profile to the worker. Token budgets are e
 | Discovery, pinning | `client/connect.py` | mDNS browse (~2 s); probe the certificate, confirm on first use, refuse a changed one before sending anything; SSL context trusting only the pin |
 | API | `client/api.py` | random client id per launch; tokens in memory; one rotating refresh on 401 |
 | Workspace transport | `client/remote.py` | the T5.2 frames over WebSocket, multiplexed; `connection.lost / restored / signed_out` events; reports saved locally |
-| Screens, CLI | `tui/team.py`, `client/cli.py` | login (server → fingerprint → lab → PIN), lock screen; `login`, `run --lab` with prompted PINs |
+| Engine client | `service/client.py`, `service/types.py` | one method per student command; results as standard-library value types (`ReadyState`, `AgentResult`, `Message`, `Finding`, …), so the client never imports the engine; `offered_models` lists the lab's models |
+| Screens, CLI | `tui/team.py`, `tui/app.py`, `client/cli.py` | login (server → fingerprint → lab → PIN), lock screen, the workspace; `autopwnai` (no arguments), `login`, `run --lab` with prompted PINs |
 | Approvals | `approvals.py` | supervisor inbox; who decided and when; expiry |
 | LLM gateway | `llm.py` | server-held keys; per-student and per-lab budgets with reservation; cost per call |
 | TLS, discovery | `tls.py`, `mdns.py` | self-made ECDSA certificate + fingerprint; our own mDNS responder (no LGPL zeroconf) |
@@ -477,20 +481,20 @@ finding class `ioc_match` → passive confirmation → risk rules → evidence (
 
 ## 13. Tech stack
 
-| Layer | v1 (solo) | v2 (team server) |
+| Layer | Team server (`[server]` extra) | Student client (base install) |
 |---|---|---|
 | Language | Python 3.12+ | same |
-| API | — (MCP server only) | **FastAPI** |
-| Database | SQLite | **PostgreSQL** (SQLAlchemy + Alembic); SQLite in solo mode |
-| Jobs | in-process | **Celery + Redis** |
-| Dashboard | — | **React + TypeScript** (Vite), Pandas for aggregates |
-| Terminal UI | Textual + Rich | same, as an API client |
-| LLM | LiteLLM | LiteLLM behind the LLM gateway |
-| Browser | Playwright (Chromium) | same, on the workers |
-| Scanners | nmap, nuclei, httpx, subfinder, katana, dnsx, naabu, ffuf, gau | + nmap NSE `safe`, offline NVD/KEV/EPSS, **OpenVAS** (Greenbone containers, GMP, safe checks) |
-| Crypto | `cryptography`, SHA-256 | + argon2id (passwords/PINs), TLS with certificate pinning |
-| Reports | Jinja2 + WeasyPrint | same + dashboard exports |
-| Packaging | install.sh, Docker image | `install.sh --server` → **docker compose** (`deploy/server/`: api, worker, postgres, broker, Greenbone; optional cyber range) and the `autopwn-server` command; `install.sh --client` for students. Server minimum about 4 CPU / 8 GB RAM / 60 GB disk |
+| API | **FastAPI** | `httpx` (REST) + `websockets` (the lab workspace) |
+| Database | **PostgreSQL** (SQLAlchemy + Alembic); SQLite for development and tests | — |
+| Jobs | **Celery + Redis** | — |
+| Dashboard | **React + TypeScript** (Vite), Pandas for aggregates | — |
+| Terminal UI | — | **Textual + Rich**, an API client |
+| LLM | LiteLLM behind the LLM gateway | — |
+| Browser | Playwright (Chromium), on the workers | — |
+| Scanners | nmap, nuclei, httpx, subfinder, katana, dnsx, naabu, ffuf, gau, nmap NSE `safe`, offline NVD/KEV/EPSS, **OpenVAS** (Greenbone containers, GMP, safe checks) | — |
+| Crypto | `cryptography`, SHA-256, argon2id (passwords/PINs), TLS certificate | the standard library's `ssl`: certificate pinning |
+| Reports | Jinja2 + WeasyPrint, dashboard exports | downloaded from the server |
+| Packaging | `install.sh --server` → **docker compose** (`deploy/server/`: api, worker, postgres, broker, Greenbone; optional cyber range) and the `autopwn-server` command. Minimum about 4 CPU / 8 GB RAM / 60 GB disk | `install.sh` (default `--client`) → `uv tool install`, a few MB |
 
 ---
 
@@ -499,13 +503,13 @@ finding class `ioc_match` → passive confirmation → risk rules → evidence (
 ```
 AutoPwn AI/
 ├── autopwn/                 # the Python package (`autopwnai` → autopwn/cli.py)
-│   ├── cli.py               # every `autopwnai` command; `python -m autopwn` runs it too
+│   ├── cli.py               # every `autopwnai` command (student + server/admin); `python -m autopwn` too
 │   ├── core/                # config + settings, run context and log, findings model, per-run store
 │   ├── session/             # EngineSession (the one place the engine is assembled), chat transcript
-│   ├── setup/               # first-run setup wizard logic, what this machine has
+│   ├── setup/               # what machine the server runs on (OS, package manager) for the scanner installer
 │   ├── agent/               # loop, tools, planner, conversation, modes, prompts, envelope, loop guard
-│   ├── llm/                 # LiteLLM adapter, model catalog, tokens, key checks, failover
-│   ├── mcp/                 # MCP client, presets, and `mcp-serve`
+│   ├── llm/                 # LiteLLM adapter, model catalog, tokens, failover
+│   ├── mcp/                 # MCP client and presets (the engine's extra tools, on the server)
 │   ├── govern/              # scope gate, rate governor, vault, redaction, audit chain
 │   ├── browser/             # Playwright engine, DevTools tools, web_deep_scan
 │   ├── recon/               # allowlisted runner, scanners, installer, network/TLS, target model
@@ -516,33 +520,37 @@ AutoPwn AI/
 │   ├── vulndb/              # offline NVD / KEV / EPSS mirror and CPE matcher
 │   ├── intel/               # threat-intel feeds, store, matcher, traffic ingest, classifier
 │   ├── db/                  # SQLAlchemy tables, Alembic migrations, the v2 store
-│   ├── service/             # the command/event API between the UIs and the engine (T5.2)
+│   ├── service/             # the command/event API between the client and the engine (T5.2); stdlib wire types
 │   ├── server/              # FastAPI team server: accounts, labs, policy, jobs, audit, events,
 │   │                        #   LLM gateway, workspaces, findings, reports; routes/; web/ (built dashboard)
 │   ├── client/              # team-server client: discovery, certificate pinning, API, remote workspace
 │   ├── report/              # JSON / MD / HTML / PDF / SARIF renderers and templates
 │   ├── memory/ eval/        # per-target memory and compaction; benchmark harness
 │   ├── playbooks/           # methodology notes per domain
-│   └── tui/ ui/             # the Textual app; banner and theme
+│   └── tui/ ui/             # the student app (Textual): login, workspace, dialogs; banner and theme
 ├── dashboard/               # React + TypeScript + Vite source of the web dashboard
 ├── tests/                   # pytest, one folder per package (tests/server/ ↔ autopwn/server/)
 ├── deploy/                  # server/ (compose, image, installer, autopwn-server), lab/ (cyber range), openvas/
 ├── benchmarks/              # external evaluation targets
 ├── docs/                    # this file, user guide, roadmap, workflow, TASKS.md, diagrams, previews
-├── tools/                   # make_logo.py (README banner), preview.py (screenshots)
+├── tools/                   # make_logo.py (README banner), server_e2e.py (end-to-end check of a server)
 ├── assets/brand/            # the README banner
-├── install.sh  Dockerfile  pyproject.toml  config.toml
-└── .github/workflows/       # CI: lint + tests, solo/client installers, server compose + image; release
+├── install.sh  pyproject.toml  config.toml
+└── .github/workflows/       # CI: lint + tests, the thin-client install, server compose + image; release
 ```
 
-### Runtime today (v1)
+### Runtime
 
 ```
-autopwnai ──▶ tui.AutoPwnApp ──┐                      ┌──▶ LLMProvider ─▶ LiteLLM ─▶ any provider
-autopwnai run ─────────────────┴──▶ EngineSession ────┼──▶ ToolRegistry: native tools + MCP
-                             (session/engine.py)      ├──▶ ScopeGuard · Vault · Redactor · AuditLog
-                                                      ├──▶ FindingsPipeline · SafeVerifier · Coverage
-                                                      └──▶ TargetMemory · KnowledgeBase · Conversation
+student computer                              team server
+autopwnai ──▶ tui.AutoPwnApp ─┐               server.workspace (one per lab × student, STUDENT_COMMANDS only)
+autopwnai run --lab ──────────┴▶ EngineClient ══ pinned TLS WebSocket ══▶ EngineService ──▶ EngineSession
+             (service/client.py, stdlib types)                                    (session/engine.py)
+                                                  ┌──▶ LLMProvider ─▶ LLM gateway ─▶ LiteLLM ─▶ any provider
+                                  EngineSession ──┼──▶ ToolRegistry: native tools + MCP
+                                                  ├──▶ ScopeGuard · Vault · Redactor · AuditLog · lab policy
+                                                  ├──▶ FindingsPipeline · SafeVerifier · Coverage
+                                                  └──▶ TargetMemory · KnowledgeBase · Conversation
 ```
 
 - **Scope gate:** `ToolRegistry.dispatch` asks `ScopeGuard` before any scoped tool runs.

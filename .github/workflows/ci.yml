@@ -21,32 +21,13 @@ jobs:
       - name: Install
         run: |
           uv venv --python ${{ matrix.python }}
-          uv pip install -e ".[dev]"
+          uv pip install -e ".[dev,server]"
       - name: Lint
         run: .venv/bin/ruff check autopwn tests tools
       - name: Test
         run: .venv/bin/pytest -q
       - name: Offline benchmark (planted target)
         run: AUTOPWN_HOME=$RUNNER_TEMP/ap .venv/bin/autopwnai eval
-
-  install-script:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install with install.sh from this checkout
-        run: sh install.sh --from . --no-setup --no-tools
-      - name: Smoke test
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          export PATH="$HOME/.local/bin:$PATH"
-          autopwnai --version
-          autopwnai providers
-          autopwnai tools install dnsx --no-system
-          autopwnai tools
 
   client-install:
     runs-on: ${{ matrix.os }}
@@ -55,15 +36,35 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
-      - name: Install the team client with install.sh --client
-        run: sh install.sh --from . --client
-      - name: Smoke test (no scanners on a client)
+      - name: Install the student app with install.sh (the default mode is --client)
+        run: sh install.sh --from .
+      - name: Smoke test — a thin client
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           autopwnai --version
           autopwnai login --help >/dev/null
+          autopwnai run --help | grep -q -- --lab
           autopwnai servers
+          if autopwnai setup 2>/dev/null; then echo "solo commands must be gone"; exit 1; fi
           test ! -e "$HOME/.local/share/autopwn/bin/nuclei" || { echo "a client must not get scanners"; exit 1; }
+          PY="$(uv tool dir)/autopwn-ai/bin/python"
+          "$PY" - <<'EOF'
+          import importlib.util, sys
+          import websockets.sync.client  # the lab workspace connection
+          from autopwn.client.remote import RemoteTransport
+          from autopwn.service import EngineClient
+          from autopwn.tui.app import AutoPwnApp
+          AutoPwnApp(team={})
+          heavy = ["litellm", "sqlalchemy", "jsonschema", "mcp", "playwright", "jinja2", "alembic",
+                   "cryptography", "fastapi", "celery"]
+          installed = [m for m in heavy if importlib.util.find_spec(m)]
+          loaded = [m for m in sys.modules if m.split(".")[0] in heavy]
+          assert not installed, f"server packages on a client: {installed}"
+          assert not loaded, f"the client imported {loaded}"
+          print("thin client ok")
+          EOF
+          out="$(autopwnai eval 2>&1 || true)"
+          echo "$out" | grep -q "runs on the team server" || { echo "$out"; exit 1; }
 
   server-compose:
     runs-on: ubuntu-latest

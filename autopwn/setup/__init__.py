@@ -1,1 +1,1 @@
-"""First-run setup: what this machine has (OS, package manager, providers, scanners)."""
+"""What machine AutoPwn runs on (OS, package manager): used to install the team server's scanners."""

@@ -13,6 +13,10 @@ specification (kept privately, not in this repository).
 - **Must** = needed for the doctor's specification · **Should** = strong improvement · **Could** = later
 - **Stage n** = the doctor's pipeline stage · **B n** = the doctor's boundary rule n (listed at the end)
 
+> **Team-only since 2026-12-05 (D17).** The solo mode was removed. "Done" notes of earlier tasks that mention
+> solo mode, `LocalTransport`, the setup wizard, `/provider`, `/mcp` or `mcp-serve` describe the code when the
+> task was built; T9.8 records what changed.
+
 ---
 
 ## Decisions already taken
@@ -20,7 +24,7 @@ specification (kept privately, not in this repository).
 | # | Decision |
 |---|---|
 | D1 | **Architecture:** a modular 9-stage pipeline is the backbone. The AI agent sits on top: every stage is also a tool, and the agent chooses validations, explains results and writes the reports. |
-| D2 | **Tech stack:** the doctor's suggested stack: Python + FastAPI, PostgreSQL, Celery + Redis, React, Docker. SQLite stays for solo/offline mode. |
+| D2 | **Tech stack:** the doctor's suggested stack: Python + FastAPI, PostgreSQL, Celery + Redis, React, Docker. SQLite only for development and tests (the solo mode is gone, D17). |
 | D3 | **Deployment:** one team server; the scanners, browser and vulnerability data are installed **on the server/workers only**. Clients are thin. |
 | D4 | **Roles:** supervisor (the doctor), student, viewer. |
 | D5 | **Login:** the client finds the server on the LAN by itself (mDNS) and pins the server's TLS certificate on first use. At **every launch** the student picks a lab and opens it with **username + personal PIN**. |
@@ -35,6 +39,7 @@ specification (kept privately, not in this repository).
 | D14 | **Supervisor screens are web only** (React dashboard). The TUI/CLI is the student client. |
 | D15 | **Threat intelligence:** IPs, domains and URLs linked to malicious sites and communications form a threat-intelligence database. The pipeline matches against it and the agent queries it; the LLM is not trained on it. Matching is passive only: AutoPwn never contacts a listed indicator. |
 | D16 | **No lab data leaves the server by default.** External lookup services stay off unless the supervisor enables them for a lab. |
+| D17 | **Team-only, solo mode removed (2026-12-05).** AutoPwn is for university labs with many students. The client only connects to the team server (mDNS discovery, TLS pinning, username + per-student PIN); the agent, every tool, the LLM keys and all data live on the server; supervisors use the web dashboard only. The client never imports the engine: its dependencies are `rich`, `textual`, `httpx`, `websockets`, and everything else is in the `[server]` extra. |
 
 **Open questions:**
 - demo date/deadline;
@@ -705,7 +710,7 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - **Done:** `install.sh --server` downloads the source (`--ref`) into `/opt/autopwn/src` and hands over to `deploy/server/install.sh`: checks the machine (CPU/RAM/disk), installs Docker if missing (asks; `--yes`), needs Compose 2.24+, writes `/opt/autopwn/server.env` (random passwords, mode 600, kept on updates), pulls the image or builds it, starts the project, waits for `/api/health`, creates the supervisor (prompted, or `--admin-user` + `AUTOPWN_SERVER_ADMIN_PASSWORD`), sets Greenbone's admin password, and prints the dashboard URL and the TLS fingerprint. It installs **`autopwn-server`**: status, up/down/restart/logs, fingerprint, init/users/roster/reset-pin, models (`llm.json`), lab on/off, update-feeds, backup/restore, update, compose, uninstall. Options: `--with-lab`, `--build`, `--name`, `--port`, `--dir`, `--no-auto-update`.
 - [x] **T9.4 Client install** (Must · S)
   - `uv tool install autopwnai`. No scanners and no API keys on clients.
-  - **Done:** `install.sh --client`: the app through uv without scanners, system packages or the setup wizard, then it points to `autopwnai login`. Still open (needs a decision): moving solo-only dependencies (Playwright, LiteLLM, MCP) into an extra so clients download less.
+  - **Done:** `install.sh --client`: the app through uv without scanners, system packages or the setup wizard, then it points to `autopwnai login`. **Decided and done (D17, T9.8):** the client is the default mode of `install.sh`, and the engine's dependencies (LiteLLM, Playwright, MCP, SQLAlchemy/Alembic, jsonschema, Jinja2, cryptography, tenacity) moved into the `server` extra, so a client installs only rich, textual, httpx and websockets.
 - [x] **T9.5 Scheduled updates** (Should · S)
   - nuclei templates, the NVD / KEV / EPSS feeds, and the Greenbone feed sync.
   - **Done:** `autopwn-server update-feeds` (nuclei templates in the worker and the API through AutoPwn's updater, `autopwnai data update` into the shared volume, Greenbone's feed images pulled and re-run), weekly through the systemd timer `autopwn-feeds` (randomized, persistent); the first run starts at install. `--no-auto-update` for servers without internet access.
@@ -714,7 +719,10 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - **Done:** `autopwn-server backup [dir]`: `pg_dump` (custom format) + the `/data` volume (signing key, TLS certificate, `llm.json`, evidence; not the re-downloadable CVE database) + the settings, in one mode-600 archive. `autopwn-server restore <file>` stops api and worker, recreates the database, restores both and starts them again.
 - [~] **T9.7 CI** (Must · S)
   - A compose-based integration test job; build and publish images on release.
-  - **Done:** `ci.yml` adds `client-install` (Ubuntu and macOS: `install.sh --client`, no scanners installed) and `server-compose` (ShellCheck on the installers, both compose models validated, the server image built, then api + PostgreSQL + Redis started from the compose file: health, supervisor, roster, status, fingerprint). `release.yml` publishes both images, `autopwn-ai` and `autopwn-server`; it also fixes the image name, which must be lowercase while the owner name isn't. Checked locally (YAML, ShellCheck, both compose models, the same steps on the test server); **open until the jobs have run green on GitHub.**
+  - **Done:** `ci.yml` adds `client-install` (Ubuntu and macOS: `install.sh` in its default client mode; since D17 it checks the client is thin: websockets present, no server package installed or imported, server commands refuse with a clear message) and `server-compose` (ShellCheck on the installers, both compose models validated, the server image built, then api + PostgreSQL + Redis started from the compose file: health, supervisor, roster, status, fingerprint). `release.yml` publishes the `autopwn-server` image (the solo `autopwn-ai` image was dropped with D17); it also fixes the image name, which must be lowercase while the owner name isn't. Checked locally (YAML, ShellCheck, both compose models, the same steps on the test server); **open until the jobs have run green on GitHub.**
+- [x] **T9.8 Team-only: remove the solo mode** (Must · M · D17)
+  - The client only connects to the team server; no local engine, keys, scanners or MCP servers.
+  - **Done:** CLI: `app/tui`, `setup`, `doctor`, `providers`, `connect`, `models`, `mcp-serve`, `export`, `--config` and the local one-shot `run` are gone; `run` needs `--lab`; `autopwnai` with no arguments opens the team login. Server/admin commands (`server`, `tools`, `data`, `intel`, `evidence`, `eval`) import lazily and, on a client-only install, say they run on the team server. TUI: only the team path; the setup wizard, provider and MCP dialogs, `/provider /mcp /setup /fallback`, the F3 operator roles and the embedded `EngineService` are removed; `/scope` is read-only; `/model` lists the models the lab offers (`offered_models`, answered by the workspace); with no model offered the app says "ask your supervisor to enable a model for this lab". Service: `LocalTransport` and the solo-only commands (provider keys, scope, rate, fallbacks, settings, MCP management) are removed; `service/types.py` holds standard-library copies of the result types, kept in step with the engine's by a test. Deleted: `setup/onboarding.py`, `llm/keycheck.py`, `mcp/server.py`, `tui/setup.py`, the root `Dockerfile` (solo image), `tools/preview.py`. Engine messages point students to their supervisor instead of `/provider`. Dependencies split (T9.4). `install.sh`: `--client` (default) or `--server`. Tests: the app tests run against an in-process lab workspace that answers like the server; new thin-client tests (no heavy import in a fresh interpreter with the server packages blocked, solo commands gone, login on no arguments).
 
 ## Phase 10 — Evaluation & demo
 

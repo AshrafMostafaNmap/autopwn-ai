@@ -1,30 +1,27 @@
-"""The `autopwnai` terminal app, driven like an operator would drive it, on top of
-a real EngineSession with a scripted LLM."""
+"""The `autopwnai` terminal app, driven like a student would drive it. The app
+talks to a lab workspace that answers like the team server (`tests.service.lab`),
+in front of a real EngineSession with a scripted LLM."""
 
 from __future__ import annotations
 
 import json
 
 import pytest
-from textual.widgets import Checkbox, Input, OptionList, Select
+from textual.widgets import Checkbox, Input, OptionList
 
 from autopwn.core.findings import Status
-from autopwn.core.settings import Settings
 from autopwn.detect.model import Candidate
 from autopwn.govern import AuditLog
-from autopwn.llm.provider import LLMError, MissingAPIKey
+from autopwn.llm.provider import LLMError
 from autopwn.tui import commands
 from autopwn.tui.app import AutoPwnApp, LeaderDialog
 from autopwn.tui.dialogs import (
-    AddMCPDialog,
     ApprovalDialog,
     ContextDialog,
     FindingsDialog,
     HelpDialog,
-    MCPDialog,
     MemoryDialog,
     PickerDialog,
-    ProviderDialog,
     ReportDialog,
     ScopeDialog,
     ToolsDialog,
@@ -33,6 +30,7 @@ from autopwn.tui.dialogs import (
 from autopwn.tui.main import MainScreen
 from autopwn.tui.messages import FindingLine, ToolLine
 from tests.conftest import ScriptedLLM, call, say
+from tests.service.lab import MODELS, LabTransport
 
 SIZE = (140, 42)
 
@@ -83,15 +81,20 @@ def said(app, role: str | None = None) -> str:
     return "\n".join(t for r, t in app.main.history if role is None or r == role)
 
 
+def engine(app):
+    """The engine session behind the lab workspace (on the 'server')."""
+    return app.transport.session
+
+
 async def turn_done(pilot, app, timeout: float = 10.0) -> bool:
-    return await wait_for(pilot, lambda: not app.session.busy and app.main._working is None, timeout)
+    return await wait_for(pilot, lambda: not engine(app).busy and app.main._working is None, timeout)
 
 
 @pytest.fixture
 def app_with(make_session):
     def build(llm=None, **kw):
         llm = llm or ScriptedLLM()
-        return AutoPwnApp(session_factory=lambda resume=None: make_session(llm, resume=resume, **kw))
+        return AutoPwnApp(transport=LabTransport(lambda resume=None: make_session(llm, resume=resume, **kw)))
 
     return build
 
@@ -105,19 +108,26 @@ async def test_starts_on_home(app_with):
         assert app.main.prompt.has_focus
 
 
-async def test_unready_provider_opens_the_provider_picker(app_with):
-    app = app_with(ScriptedLLM(ready_error=MissingAPIKey("no API key for anthropic")))
+async def test_no_model_offered_asks_the_supervisor(make_session):
+    def factory(resume=None):
+        return make_session(ScriptedLLM(ready_error=LLMError("the server offers no model for you in this lab")))
+
+    app = AutoPwnApp(transport=LabTransport(factory, models=()))
     async with app.run_test(size=SIZE) as pilot:
-        screen = await opened(pilot, app, PickerDialog)
-        assert screen.TITLE == "Providers"
-        assert "no API key" in said(app, "error") and app.provider_ok is False
+        assert await wait_for(pilot, lambda: "ask your supervisor to enable a model for this lab" in said(app))
+        assert "offers no model" in said(app, "error") and app.provider_ok is False
+        assert isinstance(app.screen, MainScreen)                 # no provider dialog: keys live on the server
+        await send(pilot, app, "/model")
+        picker = await opened(pilot, app, PickerDialog)
+        ol = picker.query_one("#pick-list", OptionList)
+        assert await wait_for(pilot, lambda: "no model yet" in str(ol.get_option_at_index(0).prompt))
 
 
 async def test_fatal_screen_when_the_session_cannot_start():
     def broken():
         raise RuntimeError("cannot read config")
 
-    app = AutoPwnApp(session_factory=broken)
+    app = AutoPwnApp(transport=LabTransport(broken))
     async with app.run_test(size=SIZE) as pilot:
         await pilot.pause(0.2)
         assert app.screen.__class__.__name__ == "FatalScreen"
@@ -140,7 +150,7 @@ async def test_turn_shows_narration_tools_and_answer(app_with):
         assert line.tool == "recall_target" and line.state == "ok"
         assert "first assessment" in said(app, "agent")
         assert not app.main.query_one("#home").display and app.main.messages.display
-        assert app.session.title == "what do you know about app.lab?"
+        assert engine(app).title == "what do you know about app.lab?"
 
 
 async def test_failed_tool_is_marked(app_with):
@@ -167,10 +177,10 @@ async def test_escape_interrupts(app_with):
     async with app.run_test(size=SIZE) as pilot:
         await ready(pilot, app)
         await send(pilot, app, "go deep")
-        assert await wait_for(pilot, lambda: app.session.busy)
+        assert await wait_for(pilot, lambda: engine(app).busy)
         await pilot.press("escape")
         assert await wait_for(pilot, lambda: "interrupted" in said(app), timeout=12)
-        assert not app.session.busy
+        assert not engine(app).busy
 
 
 async def test_message_while_busy_is_refused(app_with):
@@ -179,7 +189,7 @@ async def test_message_while_busy_is_refused(app_with):
     async with app.run_test(size=SIZE) as pilot:
         await ready(pilot, app)
         await send(pilot, app, "first")
-        await wait_for(pilot, lambda: app.session.busy)
+        await wait_for(pilot, lambda: engine(app).busy)
         await send(pilot, app, "second")
         assert roles(app).count("user") == 1
         await pilot.press("escape")
@@ -190,7 +200,7 @@ async def test_verified_finding_is_announced(app_with):
     app = app_with(targets=["app.lab"])
     async with app.run_test(size=SIZE) as pilot:
         await ready(pilot, app)
-        f = app.session.pipeline.add(Candidate("sqli", host="app.lab", url="http://app.lab/x", param="id"))
+        f = engine(app).pipeline.add(Candidate("sqli", host="app.lab", url="http://app.lab/x", param="id"))
         f.status = Status.VERIFIED
         app.main.on_engine({"kind": "verify", "verified": True, "finding": f.id, "method": "boolean"})
         await pilot.pause(0.1)
@@ -207,12 +217,9 @@ async def test_verified_finding_is_announced(app_with):
         ("/findings", FindingsDialog),
         ("/report", ReportDialog),
         ("/memory", MemoryDialog),
-        ("/mcp", MCPDialog),
         ("/help", HelpDialog),
         ("/model", PickerDialog),
-        ("/provider", PickerDialog),
         ("/sessions", PickerDialog),
-        ("/connect", PickerDialog),
     ],
 )
 async def test_commands_open_their_dialogs(app_with, cmd, cls):
@@ -255,9 +262,9 @@ async def test_tab_toggles_mode(app_with):
     async with app.run_test(size=SIZE) as pilot:
         await ready(pilot, app)
         await pilot.press("tab")
-        assert app.session.mode == "hitl" and "HITL" in plain(app.main.query_one("#status"))
+        assert engine(app).mode == "hitl" and "HITL" in plain(app.main.query_one("#status"))
         await pilot.press("tab")
-        assert app.session.mode == "autonomous"
+        assert engine(app).mode == "autonomous"
 
 
 async def test_mode_command_with_argument(app_with):
@@ -265,7 +272,7 @@ async def test_mode_command_with_argument(app_with):
     async with app.run_test(size=SIZE) as pilot:
         await ready(pilot, app)
         await send(pilot, app, "/mode hitl")
-        assert app.session.mode == "hitl"
+        assert engine(app).mode == "hitl"
 
 
 async def test_command_menu_runs_a_command(app_with):
@@ -295,7 +302,9 @@ def test_command_table():
     cmd, arg = commands.parse("/model openai/gpt-4.1")
     assert cmd.name == "model" and arg == "openai/gpt-4.1"
     assert commands.parse("/exit")[0].name == "quit" and commands.parse("hi") is None
-    assert [c.name for c in commands.matches("/m")][:3] == ["model", "mcp", "mode"]
+    assert [c.name for c in commands.matches("/m")][:3] == ["model", "mode", "memory"]
+    for gone in ("/provider", "/connect", "/providers", "/mcp", "/servers", "/setup", "/fallback"):
+        assert commands.parse(gone) is None, gone
     assert len({c.key for c in commands.COMMANDS if c.key}) == len([c for c in commands.COMMANDS if c.key])
 
 
@@ -304,65 +313,45 @@ def test_fuzzy_score():
     assert fuzzy_score("xyz", "claude") == 0 and fuzzy_score("", "a") == 1
 
 
-async def test_model_picker_lists_connected_providers_and_switches(app_with):
+async def test_model_picker_lists_the_lab_models_and_switches(app_with):
     app = app_with()
     async with app.run_test(size=SIZE) as pilot:
         await ready(pilot, app)
-        app.session.creds.set("openai", "sk-openai-test-123456")
         await send(pilot, app, "/model")
         picker = await opened(pilot, app, PickerDialog)
         ol = picker.query_one("#pick-list", OptionList)
-        assert await wait_for(pilot, lambda: ol.option_count > 5)
+        assert await wait_for(pilot, lambda: {ol.get_option_at_index(i).id for i in range(ol.option_count)}
+                              >= set(MODELS))
         ids = [ol.get_option_at_index(i).id for i in range(ol.option_count)]
-        assert any(i and i.startswith("openai/") for i in ids)
+        assert {i for i in ids if i} == set(MODELS)                      # only what the lab offers
         picker.query_one("#pick-search", Input).value = "gpt-4.1-mini"
         await pilot.pause(0.2)
         await pilot.press("enter")
-        assert await wait_for(pilot, lambda: app.session.model.startswith("openai/gpt-4.1-mini"))
+        assert await wait_for(pilot, lambda: engine(app).model == "openai/gpt-4.1-mini")
 
 
-async def test_model_command_with_argument(app_with, tmp_path):
+async def test_model_command_with_argument(app_with):
     app = app_with()
     async with app.run_test(size=SIZE) as pilot:
         await ready(pilot, app)
+        await send(pilot, app, "/model openrouter/openrouter/free")
+        assert await wait_for(pilot, lambda: "model openrouter/openrouter/free" in said(app))
+        assert engine(app).model == "openrouter/openrouter/free"
         await send(pilot, app, "/model ollama/llama3.1")
-        assert await wait_for(pilot, lambda: "model ollama/llama3.1" in said(app))
-        assert Settings.load(tmp_path / "settings.json").model == "ollama/llama3.1"
+        assert await wait_for(pilot, lambda: "not offered to you in this lab" in said(app, "error"))
+        assert engine(app).model == "openrouter/openrouter/free"
 
 
-async def test_provider_flow_stores_key_then_offers_models(app_with):
-    app = app_with()
-    async with app.run_test(size=SIZE) as pilot:
-        await ready(pilot, app)
-        await send(pilot, app, "/provider")
-        picker = await opened(pilot, app, PickerDialog)
-        picker.query_one("#pick-search", Input).value = "openai"
-        await pilot.pause(0.1)
-        await pilot.press("enter")
-        dialog = await opened(pilot, app, ProviderDialog)
-        assert dialog.pid == "openai"
-        dialog.query_one("#prov-key", Input).value = "sk-openai-test-abcdef1234"
-        await pilot.press("enter")
-        picker = await opened(pilot, app, PickerDialog)
-        assert picker.TITLE == "Models"
-        assert app.session.creds.get("openai") == "sk-openai-test-abcdef1234"
-
-
-async def test_scope_dialog(app_with):
-    app = app_with()
+async def test_scope_dialog_is_read_only(app_with):
+    app = app_with(targets=["juice.lab", "api.juice.lab"])
     async with app.run_test(size=SIZE) as pilot:
         await ready(pilot, app)
         await send(pilot, app, "/scope")
         d = await opened(pilot, app, ScopeDialog)
-        d.query_one("#sc-in", Input).value = "juice.lab, api.juice.lab"
-        d.query_one("#sc-out", Input).value = "prod.juice.lab"
-        d.query_one("#sc-domain", Select).value = "network"
-        d.query_one("#sc-auth", Checkbox).value = True
-        d.query_one("#sc-save").press()
-        assert await wait_for(pilot, lambda: isinstance(app.screen, MainScreen))
-        s = app.session
-        assert s.targets == ["juice.lab", "api.juice.lab"] and s.authorized
-        assert s.config.scope.out_of_scope == ["prod.juice.lab"] and s.planner.domain == "network"
+        body = plain(d.query_one("#sc-body"))
+        assert "juice.lab, api.juice.lab" in body and "rate" in body
+        assert "supervisor" in plain(d.query_one("#sc-note"))
+        assert not d.query(Input) and not d.query(Checkbox) and not d.query("Button")
 
 
 @pytest.mark.parametrize("key,declined", [("a", False), ("d", True)])
@@ -370,79 +359,14 @@ async def test_hitl_approval(app_with, key, declined):
     app = app_with(ScriptedLLM([call("recall_target", host="x"), say("done")]))
     async with app.run_test(size=SIZE) as pilot:
         await ready(pilot, app)
-        app.session.set_mode("hitl")
+        engine(app).set_mode("hitl")
         await send(pilot, app, "recall")
         dialog = await opened(pilot, app, ApprovalDialog)
         assert dialog.tool == "recall_target"
         await pilot.press(key)
         assert await turn_done(pilot, app)
-        tool_msg = next(m.content for m in app.session.agent.conversation.messages if m.role == "tool")
+        tool_msg = next(m.content for m in engine(app).agent.conversation.messages if m.role == "tool")
         assert ('"declined": true' in tool_msg) is declined
-
-
-async def test_viewer_cannot_approve(app_with):
-    app = app_with(ScriptedLLM([call("recall_target", host="x"), say("done")]))
-    async with app.run_test(size=SIZE) as pilot:
-        await ready(pilot, app)
-        for _ in range(3):
-            await pilot.press("f3")
-        assert app.role == "Viewer"
-        app.session.set_mode("hitl")
-        await send(pilot, app, "recall")
-        assert await turn_done(pilot, app)
-        assert not any(isinstance(s, ApprovalDialog) for s in app.screen_stack)
-        assert "declined" in said(app)
-
-
-async def test_mcp_add_custom_server(app_with):
-    app = app_with()
-    async with app.run_test(size=SIZE) as pilot:
-        await ready(pilot, app)
-        await send(pilot, app, "/mcp")
-        await opened(pilot, app, MCPDialog)
-        await pilot.press("a")
-        d = await opened(pilot, app, AddMCPDialog)
-        d.query_one("#m-name", Input).value = "fs"
-        d.query_one("#m-cmd", Input).value = 'npx -y "@modelcontextprotocol/server-filesystem" /tmp'
-        d.query_one("#m-env", Input).value = "A=1, B=two"
-        d.query_one("#m-add").press()
-        await opened(pilot, app, MCPDialog)
-        entry = app.session.settings.mcp_servers[0]
-        assert entry["command"] == "npx"
-        assert entry["args"] == ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]
-        assert entry["env"] == {"A": "1", "B": "two"} and entry["transport"] == "stdio"
-
-
-async def test_mcp_add_http_server(app_with):
-    app = app_with()
-    async with app.run_test(size=SIZE) as pilot:
-        await ready(pilot, app)
-        await send(pilot, app, "/mcp")
-        await opened(pilot, app, MCPDialog)
-        await pilot.press("a")
-        d = await opened(pilot, app, AddMCPDialog)
-        d.query_one("#m-name", Input).value = "remote"
-        d.query("#m-transport RadioButton")[1].value = True
-        d.query_one("#m-url", Input).value = "http://127.0.0.1:9/mcp"
-        d.query_one("#m-env", Input).value = "Authorization=Bearer x"
-        await pilot.pause(0.05)
-        d.query_one("#m-add").press()
-        await opened(pilot, app, MCPDialog)
-        entry = app.session.settings.mcp_servers[0]
-        assert entry["transport"] == "http" and entry["headers"] == {"Authorization": "Bearer x"}
-
-
-async def test_mcp_presets_list(app_with):
-    app = app_with()
-    async with app.run_test(size=SIZE) as pilot:
-        await ready(pilot, app)
-        await send(pilot, app, "/mcp")
-        await opened(pilot, app, MCPDialog)
-        await pilot.press("p")
-        picker = await opened(pilot, app, PickerDialog)
-        ol = picker.query_one("#pick-list", OptionList)
-        ids = [ol.get_option_at_index(i).id for i in range(ol.option_count)]
-        assert {"fetch", "filesystem", "browser", "git"} <= set(ids)
 
 
 def _verified(session):
@@ -459,7 +383,7 @@ async def test_findings_dialog_detail(app_with):
     app = app_with(targets=["app.lab"])
     async with app.run_test(size=SIZE) as pilot:
         await ready(pilot, app)
-        _verified(app.session)
+        _verified(engine(app))
         await send(pilot, app, "/findings")
         d = await opened(pilot, app, FindingsDialog)
         detail = d.query_one("#dl-detail")
@@ -470,7 +394,7 @@ async def test_report_dialog(app_with):
     app = app_with(targets=["app.lab"])
     async with app.run_test(size=SIZE) as pilot:
         await ready(pilot, app)
-        _verified(app.session)
+        _verified(engine(app))
         await send(pilot, app, "/report")
         d = await opened(pilot, app, ReportDialog)
         d.query_one("#r-pdf", Checkbox).value = False
@@ -483,8 +407,8 @@ async def test_memory_dialog(app_with):
     app = app_with()
     async with app.run_test(size=SIZE) as pilot:
         await ready(pilot, app)
-        app.session.memory.remember("app.lab", "stack", {"server": "nginx"})
-        app.session.memory.add_episode("app.lab", "mapped the login form")
+        engine(app).memory.remember("app.lab", "stack", {"server": "nginx"})
+        engine(app).memory.add_episode("app.lab", "mapped the login form")
         await send(pilot, app, "/memory")
         d = await opened(pilot, app, MemoryDialog)
         detail = d.query_one("#dl-detail")
@@ -499,7 +423,7 @@ async def test_context_dialog_and_compact(app_with):
             await send(pilot, app, f"message {i}")
             await turn_done(pilot, app)
         await send(pilot, app, "/compact")
-        assert app.session.agent.conversation.compactions == 1
+        assert engine(app).agent.conversation.compactions == 1
         await send(pilot, app, "/context")
         d = await opened(pilot, app, ContextDialog)
         assert "1 compaction" in plain(d.query_one("#ctx-body"))
@@ -511,7 +435,7 @@ async def test_tools_dialog_lists_native_tools(app_with):
         await ready(pilot, app)
         await send(pilot, app, "/tools")
         d = await opened(pilot, app, ToolsDialog)
-        assert d.query_one("#dl-list", OptionList).option_count == len(app.session.registry)
+        assert d.query_one("#dl-list", OptionList).option_count == len(engine(app).registry)
 
 
 async def test_export(app_with):
@@ -524,14 +448,14 @@ async def test_export(app_with):
         picker = await opened(pilot, app, PickerDialog)
         assert picker.TITLE == "Export chat"
         await pilot.press("enter")
-        exports = app.session.ctx.run_dir / "exports"
+        exports = engine(app).ctx.run_dir / "exports"
         assert await wait_for(pilot, lambda: list(exports.glob("chat-*.txt")))
         text = next(exports.glob("chat-*.txt")).read_text()
         assert "[1] YOU" in text and "hello operator" in text and "**" not in text
         await send(pilot, app, "/export md")
         assert await wait_for(pilot, lambda: list(exports.glob("chat-*.md")))
         await send(pilot, app, "/export html clean")
-        assert await wait_for(pilot, lambda: list((app.session.ctx.run_dir / "exports").glob("chat-*.html")))
+        assert await wait_for(pilot, lambda: list((engine(app).ctx.run_dir / "exports").glob("chat-*.html")))
         assert "chat exported" in said(app)
 
 
@@ -541,20 +465,20 @@ async def test_new_session_and_resume(app_with):
         await ready(pilot, app)
         await send(pilot, app, "map app.lab")
         await turn_done(pilot, app)
-        first = app.session
+        first = engine(app)
         await send(pilot, app, "/new")
-        assert app.session is not first and first._closed
+        assert engine(app) is not first and first._closed
         assert not [r for r in roles(app) if r in ("user", "agent")]
         assert "previous session saved" in said(app)
         await send(pilot, app, "/sessions")
         picker = await opened(pilot, app, PickerDialog)
         assert picker.query_one("#pick-list", OptionList).option_count == 1
         await pilot.press("enter")
-        assert await wait_for(pilot, lambda: app.session.title == "map app.lab")
+        assert await wait_for(pilot, lambda: engine(app).title == "map app.lab")
         assert "map app.lab" in said(app, "user") and "first answer" in said(app, "agent")
         await send(pilot, app, "continue")
         assert await turn_done(pilot, app)
-        assert app.session.turns == 2
+        assert engine(app).turns == 2
 
 
 async def test_quit_saves(app_with):
@@ -563,11 +487,11 @@ async def test_quit_saves(app_with):
         await ready(pilot, app)
         await send(pilot, app, "hi")
         await turn_done(pilot, app)
-        session = app.session
+        session = engine(app)
         await pilot.press("ctrl+c")
         assert not session._closed  # first press only arms quit
         await pilot.press("ctrl+c")
-    assert session._closed
+    assert session._closed and app.transport.closed                          # socket dropped, session saved
     assert AuditLog.verify(session.ctx.run_dir / "audit.jsonl")
     actions = [json.loads(line)["action"] for line in (session.ctx.run_dir / "audit.jsonl").read_text().splitlines()]
     assert actions[0] == "authorization" and actions[-1] == "session.finish"
@@ -602,7 +526,7 @@ async def test_answers_are_selectable_text(app_with):
         assert "Title" in text and "one bold point" in text and "**" not in text
         app.screen.selections = {msg: Selection(None, None)}
         await pilot.press("ctrl+c")
-        assert "one bold point" in app.clipboard and not app.session._closed
+        assert "one bold point" in app.clipboard and not engine(app)._closed
 
 
 async def test_ctrl_c_clears_the_prompt_before_quitting(app_with):
@@ -611,7 +535,7 @@ async def test_ctrl_c_clears_the_prompt_before_quitting(app_with):
         await ready(pilot, app)
         app.main.prompt.value = "draft"
         await pilot.press("ctrl+c")
-        assert app.main.prompt.value == "" and not app.session._closed
+        assert app.main.prompt.value == "" and not engine(app)._closed
 
 
 async def test_copy_and_export_variants_in_autocomplete(app_with):
@@ -637,7 +561,7 @@ async def test_copy_and_export_variants_in_autocomplete(app_with):
         app.main.prompt.value = "/export h"
         await pilot.pause(0.1)
         await pilot.press("enter")
-        exports = app.session.ctx.run_dir / "exports"
+        exports = engine(app).ctx.run_dir / "exports"
         assert await wait_for(pilot, lambda: list(exports.glob("chat-*.html")))
 
         await send(pilot, app, "/copy 1")

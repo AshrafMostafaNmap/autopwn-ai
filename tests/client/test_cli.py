@@ -56,8 +56,15 @@ def test_secrets_are_never_arguments_and_lab_rules_are_not_overridden(capsys):
         with pytest.raises(SystemExit) as e:
             cli.build_parser().parse_args(["run", "--lab", "LAB-1", flag, "123456", "goal"])
         assert e.value.code == 2
-    assert _main(["run", "--lab", "LAB-1", "--target", "10.0.0.1", "goal"]) == 2
-    assert "the lab sets the scope" in capsys.readouterr().out
+    # the lab sets the scope, rate and rules, and the server records who you are
+    for solo in (["--target", "10.0.0.1"], ["--authorize"], ["--rate", "quiet"], ["--profile", "safe"],
+                 ["--fallback", "x/y"], ["--operator", "bob"], ["--no-llm"], ["--domain", "web"]):
+        with pytest.raises(SystemExit) as e:
+            cli.build_parser().parse_args(["run", "--lab", "LAB-1", *solo, "goal"])
+        assert e.value.code == 2
+    with pytest.raises(SystemExit) as e:                                       # there is no run outside a lab
+        cli.build_parser().parse_args(["run", "goal"])
+    assert e.value.code == 2
 
 
 def test_wrong_pin_three_times_and_a_one_time_pin(live, monkeypatch, capsys):

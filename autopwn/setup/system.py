@@ -1,7 +1,7 @@
 """What machine AutoPwn is running on, and how to install system packages on it.
 
-Used by `autopwnai tools install`, `autopwnai doctor`, the setup wizard and the
-installer script, so every one of them reports and installs the same way.
+Used on the team server by `autopwnai tools install` and the scanner installer
+(`recon.installer`), so both report and install the same way.
 """
 from __future__ import annotations
 

@@ -1,8 +1,9 @@
 # AutoPwn AI — Roadmap
 
-> **v1** (the solo, chat-driven agent) is complete.
-> **v2** turns AutoPwn into a **team/lab platform** built from the doctor's
-> specification:
+> **v1** (the solo, chat-driven agent) is complete and retired: its engine runs on
+> the team server, and the solo app was removed on 2026-12-05 (D17).
+> **v2** makes AutoPwn a **team/lab platform** — the only way it runs — built from
+> the doctor's specification:
 > - a 9-stage pipeline;
 > - a supervisor who controls scope and permissions and watches every action;
 > - students who open labs with username + PIN;
@@ -14,7 +15,7 @@
 
 ---
 
-## v1 — Solo agent (complete)
+## v1 — Solo agent (complete, retired by D17)
 
 | Phase | Outcome |
 |---|---|
@@ -40,13 +41,14 @@
 | P1 Safety · P2 Data model · P3 Stages 1–4 · P4 Stages 5–8 · TI Threat intel · P5 Orchestrator + agent | done |
 | P6 Team server · P7 Clients · P8 Dashboard | done |
 | P9 Deployment & setup | done, except T9.7: the CI jobs are written and go green on GitHub after the push |
+| T9.8 Team-only: solo mode removed, thin client (D17) | done |
 | TI.7 Threat-intel dashboard panel | open |
 | P10 Evaluation & demo | open |
 
 ### Guiding decisions
 - **The pipeline is the backbone; the AI sits on top.** The stages run in a fixed, testable order with typed inputs and outputs. The agent drives them as tools, chooses what to validate, and explains and writes up the results.
 - **Server-side everything.** Scanners, the browser, vulnerability data, LLM keys, the database and the audit log all live on the team server. Clients are thin and hold no secrets.
-- **Solo mode stays.** The same code runs with an embedded local server and SQLite.
+- **Team-only (D17, 2026-12-05).** The solo mode is removed: the student app only connects to the team server and never imports the engine; it installs with four small dependencies (rich, textual, httpx, websockets), and the engine's go in the `[server]` extra. Supervisors use the web dashboard only.
 
 ### Build order
 
@@ -191,7 +193,7 @@ P2 Data model & contracts ┘        │                                        
 - offline pause and idle lock;
 - CLI with prompted secrets.
 
-**DoD:** on a fresh client, `autopwnai login` finds the server, logs in to a lab and runs a scan; a changed server certificate is refused before any credential is sent.
+**DoD:** on a fresh client, `autopwnai` finds the server, logs in to a lab and runs a scan; a changed server certificate is refused before any credential is sent.
 
 ### Phase 8 — Dashboard (React) — Stage 9
 **Goal:** monitoring and reporting.
@@ -212,7 +214,7 @@ P2 Data model & contracts ┘        │                                        
 - docker compose (api, worker, postgres, redis, web, openvas; optional lab);
 - worker image with every tool and nmap's raw-socket capability;
 - `install.sh --server`;
-- client-only install;
+- client-only install (the default; team-only since D17);
 - scheduled data updates;
 - backups;
 - CI integration job.
@@ -237,6 +239,6 @@ P2 Data model & contracts ┘        │                                        
 | Milestone | Phases | Outcome |
 |---|---|---|
 | **M5 — Safe engine** | P1–P2 | hardened engine on the v2 data model |
-| **M6 — Full pipeline (solo)** | P3–P5 + TI | all 9 stages + threat intelligence working locally, driven by the agent |
+| **M6 — Full pipeline** | P3–P5 + TI | all 9 stages + threat intelligence working, driven by the agent (built while a solo mode still existed) |
 | **M7 — Team server** | P6–P7 | labs, username + PIN, permissions, audit, students on thin clients |
 | **M8 — Product** | P8–P10 | dashboard, one-command deploy, evaluated on the cyber range → **v2.0** |

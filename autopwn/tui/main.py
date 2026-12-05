@@ -19,7 +19,7 @@ from ..ui.theme import BLUE, FAINT, GRAY, GREEN, ORANGE, RED, WHITE
 from . import commands
 from .messages import AssistantMessage, FindingLine, Narration, Notice, ToolLine, UserMessage, Working
 
-HOME_HINTS = ("new", "model", "provider", "scope", "mcp", "copy", "export", "help")
+HOME_HINTS = ("new", "model", "scope", "findings", "report", "copy", "export", "help")
 FADE = 0.18
 SCROLL = 0.15
 
