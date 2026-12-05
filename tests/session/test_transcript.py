@@ -2,9 +2,6 @@
 clean Markdown / HTML with every question and answer."""
 from __future__ import annotations
 
-from pathlib import Path
-
-from autopwn.cli import main as cli_main
 from autopwn.session.transcript import ExportMeta, build_turns, render_html, render_markdown
 from tests.conftest import ScriptedLLM, call, say
 
@@ -86,21 +83,6 @@ def test_legacy_session_falls_back_to_saved_conversation(make_session):
     s.transcript.path.unlink()
     md = s.export_chat("md").read_text()
     assert "what do you know about app.lab?" in md and "second answer" in md
-
-
-def test_cli_export_latest_session(make_session, tmp_path, monkeypatch, capsys):
-    s = _two_turns(make_session)
-    s.save_state()
-    cfg = tmp_path / "config.toml"
-    cfg.write_text(f'[run]\nroot = "{tmp_path / "runs"}"\n')
-    out = tmp_path / "chat.html"
-    try:
-        cli_main(["-c", str(cfg), "export", "--format", "html", "-o", str(out)])
-    except SystemExit as e:
-        assert e.code == 0
-    assert "what do you know about app.lab?" in out.read_text()
-    assert "chat exported" in capsys.readouterr().out
-    assert Path(out).is_file()
 
 
 def test_answer_headings_sit_below_the_turn_headings():

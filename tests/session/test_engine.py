@@ -114,7 +114,7 @@ def test_provider_missing_key_message_points_to_the_app(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     with pytest.raises(MissingAPIKey) as e:
         LLMProvider(LLMConfig()).ensure_ready()
-    assert "/provider" in str(e.value)
+    assert "supervisor" in str(e.value)
 
 
 def test_local_provider_needs_no_key():
@@ -418,35 +418,6 @@ def test_mcp_connect_enabled_reports_per_server(make_session, mcp_server_script)
     assert results["ghost"].startswith("error")
 
 
-def _run_cli(argv):
-    from autopwn.cli import main
-    with pytest.raises(SystemExit) as e:
-        main(argv)
-    return e.value.code
-
-
-def test_cli_models_and_providers(capsys):
-    assert _run_cli(["models", "anthropic"]) == 0
-    assert "anthropic/claude-sonnet-4-5" in capsys.readouterr().out
-    assert _run_cli(["providers"]) == 0
-    assert "Anthropic" in capsys.readouterr().out
-
-
-def test_cli_connect_unknown_provider():
-    assert _run_cli(["connect", "nope"]) == 2
-
-
-def test_cli_connect_stores_key(monkeypatch):
-    monkeypatch.setattr("getpass.getpass", lambda prompt: "sk-test-1234567890")
-    assert _run_cli(["connect", "openai"]) == 0
-    assert CredentialStore().get("openai") == "sk-test-1234567890"
-
-
-def test_cli_run_no_llm_boots_engine(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)                          # no project config → app data dir
-    assert _run_cli(["run", "boot check", "-t", "example.lab", "--no-llm"]) == 0
-
-
 def test_cli_no_args_without_tty_prints_help(capsys, monkeypatch):
     from autopwn.cli import main
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
@@ -574,7 +545,7 @@ def test_auth_error_points_to_provider_screen():
     e = litellm.AuthenticationError('{"error":{"message":"No auth credentials found"}}',
                                     llm_provider="openrouter", model="x")
     msg = explain_error(e, "openrouter/openrouter/free")
-    assert "rejected the API key" in msg and "/provider" in msg
+    assert "rejected the API key" in msg and "supervisor" in msg
 
 
 def test_transient_errors_are_retried():

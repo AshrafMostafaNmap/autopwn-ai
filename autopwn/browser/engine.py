@@ -133,7 +133,8 @@ def browser_available() -> tuple[bool, str]:
     try:
         import playwright.sync_api  # noqa: F401
     except ImportError:
-        return False, "Playwright is not installed — run: autopwnai tools install browser"
+        return False, ("Playwright is not installed on the team server — ask your administrator to run: "
+                       "autopwnai tools install browser")
     return True, ""
 
 
@@ -206,7 +207,8 @@ class BrowserEngine:
         if self._browser is None:
             self._pw.stop()
             self._pw = None
-            raise BrowserUnavailable("no browser could be started — run: autopwnai tools install browser "
+            raise BrowserUnavailable("no browser could be started on the team server — ask your administrator to "
+                                     "run: autopwnai tools install browser "
                                      f"({'; '.join(errors)})")
         probe = self._browser.new_context()
         ua = probe.new_page().evaluate("navigator.userAgent")

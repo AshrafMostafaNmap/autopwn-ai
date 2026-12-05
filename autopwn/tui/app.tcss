@@ -114,7 +114,7 @@ ModalScreen {
 .field { color: #8A938D; margin-top: 1; }
 .dialog Input { background: #0B0D0C; border: none; padding: 0 1; height: 1; margin-top: 1; }
 .dialog Input:focus { border: none; background: #1B201D; }
-#pick-list, #mcp-list {
+#pick-list {
     height: auto;
     max-height: 24;
     background: #131715;
@@ -122,7 +122,6 @@ ModalScreen {
     margin-top: 1;
 }
 #pick-list > .option-list--option-highlighted,
-#mcp-list > .option-list--option-highlighted,
 #dl-list > .option-list--option-highlighted,
 #complete > .option-list--option-highlighted {
     background: #1B201D;
@@ -143,69 +142,6 @@ ModalScreen {
 LeaderDialog { align: center bottom; background: #0B0D0C 0%; }
 
 #fatal { margin: 4 8; }
-
-/* ── setup wizard ─────────────────────────────────────────────────────── */
-SetupScreen { align: center middle; background: #0B0D0C; }
-#setup {
-    width: 100;
-    max-width: 100%;
-    height: 100%;
-    max-height: 40;
-    padding: 1 2;
-}
-#setup-steps { height: 1; margin-bottom: 1; }
-#setup-body { height: 1fr; }
-#setup-body > * { height: 1fr; background: #0B0D0C; }
-#setup-logo { width: auto; margin: 1 0; }
-.setup-lead { margin-bottom: 1; }
-#setup-terms {
-    border-left: thick #FFA552;
-    background: #131715;
-    padding: 1 2;
-    margin-bottom: 1;
-}
-#setup Checkbox { background: #0B0D0C; border: none; padding: 0; }
-#setup Input { background: #131715; border: none; padding: 0 1; height: 1; margin-top: 1; }
-#setup Input:focus { background: #1B201D; }
-#prov-list, #mcp-pick, #model-list {
-    height: auto;
-    max-height: 22;
-    background: #0B0D0C;
-    border: round #2A312D;
-    padding: 0 1;
-}
-#prov-list:focus, #mcp-pick:focus, #model-list:focus { border: round #4ADE80; }
-#model-list > .option-list--option-highlighted { background: #1B201D; }
-#setup RadioSet { background: #0B0D0C; border: none; height: auto; }
-#key-title { margin-bottom: 1; }
-#key-status { margin-top: 1; }
-#tools-table { margin-top: 1; }
-#setup-nav { height: 1; margin-top: 1; }
-#setup-nav Button {
-    height: 1;
-    min-width: 10;
-    border: none;
-    background: #1B201D;
-    color: #E6EAE7;
-    text-style: none;
-}
-#setup-nav Button:focus, #setup-nav Button:hover { background: #4ADE80; color: #0B0D0C; }
-#setup-nav Button.-success { color: #4ADE80; }
-#setup-nav Button.-success:focus, #setup-nav Button.-success:hover { color: #0B0D0C; }
-#setup-nav Button:disabled { color: #3A423D; }
-#nav-msg { width: 1fr; padding: 0 2; content-align: right middle; }
-#setup .dialog-buttons Button { height: 1; }
-#setup .field { margin-top: 1; }
-#setup ToggleButton > .toggle--button { background: #1B201D; color: #3A423D; }
-#setup ToggleButton.-on > .toggle--button { color: #4ADE80; }
-#setup Checkbox:focus > .toggle--label,
-#setup RadioSet:focus > RadioButton.-selected > .toggle--label {
-    background: #1B201D;
-    color: #E6EAE7;
-    text-style: bold;
-}
-#setup SelectionList > .option-list--option-highlighted { background: #1B201D; }
-#setup SelectionList:focus > .option-list--option-highlighted { background: #1B201D; text-style: bold; }
 
 /* team server login (T7.3) */
 TeamLoginScreen { align: center middle; background: #0B0D0C; }

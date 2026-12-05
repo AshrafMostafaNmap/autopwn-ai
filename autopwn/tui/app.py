@@ -1,7 +1,10 @@
-"""The `autopwnai` terminal app.
+"""The `autopwnai` terminal app: the student's view of a lab on the team server.
 
-Holds one EngineSession. Engine events arrive through logger sinks and
-`post_message` (thread-safe); approvals block the agent thread on a dialog.
+It signs in (server → pinned certificate → lab → PIN, `tui.team`), then opens
+the lab workspace over the pinned TLS WebSocket and talks to the engine on the
+server only through `EngineClient` (JSON commands and events). The agent, its
+tools, the models and every key stay on the server. Engine events arrive
+through `post_message` (thread-safe); approvals are events answered by command.
 Every control is reachable three ways: `/command`, Ctrl+P, and Ctrl+X <key>.
 """
 from __future__ import annotations
@@ -9,7 +12,6 @@ from __future__ import annotations
 import os
 import threading
 import time
-from collections.abc import Callable
 
 from rich.text import Text
 from rich.theme import Theme
@@ -28,23 +30,20 @@ from .dialogs import (
     ContextDialog,
     FindingsDialog,
     HelpDialog,
-    MCPDialog,
     MemoryDialog,
     PickerDialog,
     PickItem,
-    ProviderDialog,
     ReportDialog,
     ScopeDialog,
     ToolsDialog,
     command_items,
     model_items,
-    provider_items,
     session_items,
 )
 from .main import MainScreen
 
-ROLES = ("Pentester", "Scope Approver", "Admin", "Viewer")     # Viewer cannot approve tools
-IDLE_LOCK = 15 * 60                                            # team mode: lock after 15 minutes without input
+IDLE_LOCK = 15 * 60                     # lock after 15 minutes without input
+NO_MODEL = "ask your supervisor to enable a model for this lab"
 
 MARKDOWN_THEME = Theme({
     "markdown.h1": f"bold {GREEN}", "markdown.h1.border": GREEN,
@@ -104,46 +103,39 @@ class AutoPwnApp(App):
         Binding("ctrl+p", "command_menu", "commands", priority=True),
         Binding("ctrl+x", "leader", "shortcuts", priority=True),
         Binding("f1", "help", show=False),
-        Binding("f3", "cycle_role", show=False),
     ]
 
-    def __init__(self, session_factory: Callable | None = None, *, setup: bool = False, team: dict | None = None,
-                 **kw) -> None:
+    def __init__(self, team: dict | None = None, *, transport=None, **kw) -> None:
+        """`team`: {"api": a signed-in ApiClient} skips the login screen; {"address": …}
+        starts it at that server. `transport`: an already open workspace transport
+        (tests and tools), used as it is, without signing in."""
         super().__init__(**kw)
-        self._force_setup = setup
-        from ..service import EngineClient, EngineService, LocalTransport
+        from ..service import EngineClient
+        self.team = dict(team or {})
         self.client: EngineClient | None = None
-        # team mode (T7.4): the engine runs on the team server, reached over the pinned TLS
-        # connection; solo mode: it runs behind the same service boundary, in this process.
-        # Either way the TUI talks to it only through the client (JSON commands and events).
-        self.team = team
-        self.api = self.transport = None
+        self._client: EngineClient | None = EngineClient(transport) if transport is not None else None
+        self.api = None
+        self.transport = transport
         self.team_label = ""
         self.offline = self._locked = False
-        self.idle_lock = (team or {}).get("idle_lock", IDLE_LOCK)
+        self.idle_lock = self.team.get("idle_lock", IDLE_LOCK)
         self._last_input = time.monotonic()
-        if team is None:
-            self.service = EngineService(session_factory or _default_factory())
-            self._client = EngineClient(LocalTransport(self.service))
-        else:
-            self.service = self._client = None
         self.main: MainScreen | None = None
         self.provider_ok = False
-        self.role = ROLES[0]
         self._exiting = False
         self._quit_armed = 0.0
 
     def on_mount(self) -> None:
         self.console.push_theme(MARKDOWN_THEME)
-        if self.team is None:
+        self.set_interval(10, self._check_idle)
+        if self._client is not None:                             # a workspace that is already open
             self._begin()
             return
         from .team import TeamLoginScreen
-        if self.team.get("api") is not None:                     # already signed in (`autopwnai run --lab`, tests)
+        if self.team.get("api") is not None:                     # already signed in (`autopwnai login --lab`, tests)
             self._signed_in(self.team["api"])
         else:
             self.push_screen(TeamLoginScreen(address=self.team.get("address")), self._signed_in)
-        self.set_interval(10, self._check_idle)
 
     def _begin(self) -> None:
         try:
@@ -155,57 +147,14 @@ class AutoPwnApp(App):
         self.client.subscribe(lambda rec: self.post_message(EngineEvent(rec)))
         self.main = MainScreen()
         self.push_screen(self.main)
-        if self.team is not None:                                # the server's model, scope and keys
-            self._startup()
-        elif self._force_setup or not self.client.settings.setup_done:
-            self.action_setup(first_run=not self.client.settings.setup_done)
-        else:
-            self._startup()
-
-    def action_setup(self, first_run: bool = False) -> None:
-        from .setup import SetupScreen
-
-        def done(result) -> None:
-            result = result or {}
-            for n in result.get("notes", []):
-                self.main.notice(n, "warning")
-            if result:
-                self.main.notice("setup saved — /setup runs it again", "success")
-            if result.get("scanners"):
-                self._install_scanners(result["scanners"])
-            if first_run or self._force_setup:
-                self._force_setup = False
-                self._startup(after_setup=True)
-            else:
-                self.provider_ok = self.client.ready().ok
-                self.main.refresh_status()
-        self.push_screen(SetupScreen(rerun=not first_run), done)
-
-    @work(thread=True, group="scanners", exit_on_error=False)
-    def _install_scanners(self, names: list[str]) -> None:
-        from ..recon import installer
-        from ..recon.runner import which
-        say = lambda text, kind="system": self.call_from_thread(self.main.notice, text, kind)  # noqa: E731
-        say(f"downloading {len(names)} scanner(s) in the background: {', '.join(names)}")
-        for name in names:
-            try:
-                installer.install(name)
-                say(f"{name} installed", "success")
-            except installer.InstallError as e:
-                say(str(e), "error")
-        which.cache_clear()
-        if "nuclei" in names and installer.resolve("nuclei"):
-            ok = installer.update_nuclei_templates()
-            say("nuclei templates ready" if ok else "nuclei templates could not be downloaded — "
-                "run: autopwnai tools update nuclei", "success" if ok else "warning")
+        self._startup()                                          # the server's model, scope and rules
 
     @property
-    def session(self):
-        """The embedded engine session, for tests and debugging only: the TUI
-        itself goes through `self.client` (a test checks this)."""
-        return self.service.session if self.service is not None else None
+    def session(self) -> None:
+        """Always None: the engine session runs on the team server, never in the app."""
+        return None
 
-    # ── team mode (T7.4) ───────────────────────────────────────────────
+    # ── sign-in and the workspace connection (T7.4) ───────────────────
     def _signed_in(self, api) -> None:
         if api is None:
             self.exit()
@@ -235,8 +184,7 @@ class AutoPwnApp(App):
         await super().on_event(event)
 
     def _check_idle(self) -> None:
-        if self.team is not None and self.api is not None and not self._locked \
-                and time.monotonic() - self._last_input > self.idle_lock:
+        if self.api is not None and not self._locked and time.monotonic() - self._last_input > self.idle_lock:
             self.lock(f"locked after {int(self.idle_lock // 60) or 1} minute(s) without activity — your agent "
                       "keeps working on the server")
 
@@ -275,26 +223,26 @@ class AutoPwnApp(App):
         self.main.notice(f"{why} — {self.client.turns} turn(s) on the server", "success")
 
     @work(thread=True, group="startup", exit_on_error=False)
-    def _startup(self, after_setup: bool = False) -> None:
-        state = self.client.ready()
-        mcp = self.client.connect_enabled_mcp() if self.client.mcp_configs() else {}
-        self.call_from_thread(self._startup_done, state, mcp, after_setup)
+    def _startup(self) -> None:
+        try:
+            state = self.client.ready()
+        except Exception as e:
+            from ..service.types import ReadyState
+            state = ReadyState(False, f"{type(e).__name__}: {e}")
+        self.call_from_thread(self._startup_done, state)
 
-    def _startup_done(self, state, mcp: dict, after_setup: bool = False) -> None:
+    def _startup_done(self, state) -> None:
         self.provider_ok = state.ok
         m = self.main
         if m is None:
             return
         if self.client.auto_selected:
-            m.notice(f"using {self.client.auto_selected} — the default model's provider isn't connected")
+            m.notice(f"using {self.client.auto_selected}")
         if not state.ok:
             m.notice(state.message, "error")
-            if not after_setup:
-                self.action_open_provider(message="Connect a provider to start.")
+            m.notice(f"the agent can't run yet — {NO_MODEL}", "warning")
         for w in state.warnings:
             m.notice(w, "warning")
-        for name, res in mcp.items():
-            m.notice(f"MCP {name}: {res}", "success" if res.startswith("ok") else "error")
         m.refresh_status()
 
     def on_engine_event(self, message: EngineEvent) -> None:
@@ -336,7 +284,7 @@ class AutoPwnApp(App):
     def _ask_approval(self, rec: dict) -> None:
         """The engine asks (approval.request); the answer goes back as a command."""
         aid = rec.get("id", "")
-        if self.role == "Viewer" or self._exiting:
+        if self._exiting:
             self.client.answer_approval(aid, False)
             return
 
@@ -350,8 +298,6 @@ class AutoPwnApp(App):
     def run_command(self, cmd: commands.Command, arg: str = "") -> None:
         if cmd.name == "model" and arg:
             self.apply_model(arg)
-        elif cmd.name == "fallback" and arg:
-            self.set_fallbacks([] if arg.strip().lower() in ("off", "none", "clear") else arg.split())
         elif cmd.name == "mode" and arg:
             self.set_mode("hitl" if arg.lower().startswith(("h", "manual", "on")) else "autonomous")
         elif cmd.name == "export" and arg:
@@ -379,15 +325,13 @@ class AutoPwnApp(App):
                 self.run_command(cmd)
         self.push_screen(LeaderDialog(), pressed)
 
-    def action_open_model(self, provider: str | None = None) -> None:
+    def action_open_model(self) -> None:
         def chosen(model_id):
             if model_id:
                 self.apply_model(model_id)
-        first = provider or self.client.provider_id
-        self.push_screen(PickerDialog("Models", loader=lambda: model_items(self.client, first=first),
-                                      placeholder="search models — e.g. free, sonnet, gpt",
-                                      empty="no connected provider has models — /provider",
-                                      allow_custom=True), chosen)
+        self.push_screen(PickerDialog("Models", loader=lambda: model_items(self.client),
+                                      placeholder="search the models this lab offers",
+                                      empty=f"this lab offers no model yet — {NO_MODEL}"), chosen)
 
     def apply_model(self, model_id: str) -> None:
         self.main.notice(f"switching to {model_id}…")
@@ -395,7 +339,11 @@ class AutoPwnApp(App):
 
     @work(thread=True, group="model", exit_on_error=False)
     def _set_model(self, model_id: str) -> None:
-        state = self.client.set_model(model_id)
+        try:
+            state = self.client.set_model(model_id)
+        except Exception as e:                       # e.g. a model the lab doesn't offer
+            from ..service.types import ReadyState
+            state = ReadyState(False, str(e))
         self.call_from_thread(self._model_set, model_id, state)
 
     def _model_set(self, model_id: str, state) -> None:
@@ -406,40 +354,7 @@ class AutoPwnApp(App):
                 self.main.notice(w, "warning")
         else:
             self.main.notice(state.message, "error")
-            if "API key" in state.message:
-                self.action_open_provider(self.client.provider_id, f"{model_id} needs this provider connected.")
         self.main.refresh_status()
-
-    def action_open_provider(self, provider: str | None = None, message: str = "") -> None:
-        def saved(result):
-            if not result:
-                return
-            what, pid = result
-            if what == "saved":
-                self.main.notice(f"{pid} connected — key stored encrypted on this machine", "success")
-                if pid == self.client.provider_id:
-                    self.provider_ok = self.client.ready().ok
-                    self.main.refresh_status()
-                else:
-                    self.action_open_model(pid)
-            else:
-                self.main.notice(f"{pid} key removed")
-                self.provider_ok = self.client.ready().ok
-                self.main.refresh_status()
-
-        if provider:
-            self.push_screen(ProviderDialog(provider, message), saved)
-            return
-
-        def chosen(pid):
-            if pid:
-                self.push_screen(ProviderDialog(pid, message), saved)
-        self.push_screen(PickerDialog("Providers", provider_items(self.client),
-                                      placeholder="search providers",
-                                      footer=message or "enter to add or change a key"), chosen)
-
-    def action_open_mcp(self) -> None:
-        self.push_screen(MCPDialog(), lambda _r: self.refresh_status())
 
     def action_open_tools(self) -> None:
         self.push_screen(ToolsDialog())
@@ -460,14 +375,7 @@ class AutoPwnApp(App):
         self.push_screen(HelpDialog())
 
     def action_open_scope(self) -> None:
-        def saved(result):
-            if result:
-                s = self.client.state()
-                self.main.notice(f"scope: {', '.join(s['targets']) or 'none'} · "
-                                 f"{'authorized' if s['authorized'] else 'NOT authorized'} · "
-                                 f"{s['methodology']}", "success" if s["authorized"] else "warning")
-            self.refresh_status()
-        self.push_screen(ScopeDialog(), saved)
+        self.push_screen(ScopeDialog())
 
     def action_open_sessions(self) -> None:
         def chosen(path):
@@ -485,27 +393,6 @@ class AutoPwnApp(App):
         self.main.notice("human-in-the-loop — you approve every tool call" if mode == "hitl"
                          else "autonomous — the agent runs tools itself; gated tools still ask")
         self.main.refresh_status()
-
-    def action_show_fallbacks(self) -> None:
-        chain = self.client.fallback_models
-        self.main.notice("fallback models: " + (" → ".join(chain) if chain else "none") +
-                         "  ·  /fallback <model> [model …] to set, /fallback off to clear")
-
-    def set_fallbacks(self, models: list[str]) -> None:
-        try:
-            warnings = self.client.set_fallbacks(models)
-        except ValueError as e:
-            self.main.notice(str(e), "error")
-            return
-        chain = self.client.fallback_models
-        self.main.notice(("if " + self.client.model + " fails: " + " → ".join(chain)) if chain
-                         else "no fallback models — a failing model ends the turn")
-        for w in warnings:
-            self.main.notice(w, "warning")
-
-    def action_cycle_role(self) -> None:
-        self.role = ROLES[(ROLES.index(self.role) + 1) % len(ROLES)]
-        self.main.notice(f"operator role {self.role}" + (" — cannot approve tools" if self.role == "Viewer" else ""))
 
     def action_compact(self) -> None:
         if self.client.busy:
@@ -566,7 +453,7 @@ class AutoPwnApp(App):
     def _close_session(self) -> None:
         if self._exiting:
             return
-        if self.client is None:          # team mode, never got past the login screen
+        if self.client is None:          # never got past the login screen
             if self.api is not None:
                 self.api.logout()
             return
@@ -575,7 +462,7 @@ class AutoPwnApp(App):
             self.client.close()          # the service cancels a running turn and refuses pending approvals
         except Exception:
             pass
-        if self.transport is not None:   # team mode: drop the socket and the tokens
+        if self.transport is not None:   # drop the socket and the tokens
             self.transport.close()
         if self.api is not None:
             self.api.logout()
@@ -665,19 +552,8 @@ def _system_copy(text: str) -> None:
                 continue
 
 
-def _default_factory(config_path: str | None = None) -> Callable:
-    from ..session.engine import EngineSession
-
-    def factory(resume: str | None = None):
-        return EngineSession.create(config_path=config_path, resume=resume)
-    return factory
+def run_app(team: dict | None = None) -> None:
+    AutoPwnApp(team=team or {}).run()
 
 
-def run_app(config_path: str | None = None, *, setup: bool = False, team: dict | None = None) -> None:
-    if team is not None:
-        AutoPwnApp(team=team).run()
-        return
-    AutoPwnApp(session_factory=_default_factory(config_path), setup=setup).run()
-
-
-__all__ = ["AutoPwnApp", "EngineEvent", "ROLES", "run_app"]
+__all__ = ["AutoPwnApp", "EngineEvent", "run_app"]

@@ -1,16 +1,18 @@
 """The client side: what the TUI holds instead of an EngineSession.
 
-Every method is one command over the transport; results come back as JSON
-and are turned into the small value types the TUI already renders (Finding,
-ReadyState, ...). The client keeps no engine object, so the same TUI code
-works with the embedded service (solo) or a remote one (Phase 7).
+Every method is one command over the transport (the lab workspace on the
+team server); results come back as JSON and are turned into the small value
+types the TUI renders (Finding, ReadyState, ...), all from `service.types`,
+so the student client never imports the engine or its dependencies.
 """
 from __future__ import annotations
 
 import builtins
 from collections.abc import Callable
-from types import SimpleNamespace
+from pathlib import Path
 from typing import Any
+
+from .types import AgentResult, ExportMeta, Finding, Message, ReadyState
 
 # errors the TUI handles by type are re-raised as themselves
 _PASSTHROUGH = ("ValueError", "KeyError", "PermissionError", "FileNotFoundError", "TimeoutError")
@@ -66,61 +68,30 @@ class EngineClient:
             return self.state()[name]
         raise AttributeError(name)
 
-    @property
-    def settings(self) -> SimpleNamespace:
-        return SimpleNamespace(**self.state()["settings"])
-
     # ── commands with typed results ────────────────────────────────────
-    def ready(self):
-        from ..session.engine import ReadyState
+    def ready(self) -> ReadyState:
         return ReadyState(**self.call("ready"))
 
-    def set_model(self, model_id: str, *, api_base: str | None = None):
-        from ..session.engine import ReadyState
-        return ReadyState(**self.call("set_model", model_id=model_id, api_base=api_base))
+    def set_model(self, model_id: str) -> ReadyState:
+        return ReadyState(**self.call("set_model", model_id=model_id))
 
-    def connect_provider(self, provider_id: str, key: str | None = None, *, api_base: str | None = None):
-        from ..session.engine import ReadyState
-        return ReadyState(**self.call("connect_provider", provider_id=provider_id, key=key, api_base=api_base))
+    def offered_models(self) -> list[str]:
+        """The models this lab offers ("provider/model"): the server decides."""
+        return list((self.call("offered_models") or {}).get("models") or [])
 
-    def chat(self, message: str):
-        from ..agent.loop import AgentResult
+    def chat(self, message: str) -> AgentResult:
         return AgentResult(**self.call("chat", message=message))
 
-    def findings(self) -> list:
-        from ..core.findings import Finding
+    def findings(self) -> list[Finding]:
         return [Finding.from_dict(d) for d in self.call("findings")]
 
-    def chat_meta(self):
-        from ..session.transcript import ExportMeta
+    def chat_meta(self) -> ExportMeta:
         return ExportMeta(**self.call("chat_meta"))
 
-    def conversation(self) -> list:
-        from ..llm.provider import Message
+    def conversation(self) -> list[Message]:
         return [Message.from_dict(d) for d in self.call("conversation")]
 
-    def mcp_configs(self) -> list:
-        from ..mcp.config import MCPServerConfig
-        return [MCPServerConfig.from_dict(d) for d in self.call("mcp_configs")]
-
-    def add_mcp_server(self, name: str, command: str = "", args: list[str] | None = None, **kw):
-        from ..mcp.config import MCPServerConfig
-        return MCPServerConfig.from_dict(self.call("add_mcp_server", name=name, command=command, args=args, **kw))
-
-    def add_mcp_preset(self, name: str, *, directory: str | None = None):
-        from ..mcp.config import MCPServerConfig
-        return MCPServerConfig.from_dict(self.call("add_mcp_preset", name=name, directory=directory))
-
     # ── plain pass-through commands ────────────────────────────────────
-    def disconnect_provider(self, provider_id: str) -> bool:
-        return self.call("disconnect_provider", provider_id=provider_id)
-
-    def provider_status(self) -> list[dict]:
-        return self.call("provider_status")
-
-    def connected_providers(self) -> list[str]:
-        return self.call("connected_providers")
-
     def cancel(self) -> None:
         self.call("cancel")
 
@@ -132,18 +103,6 @@ class EngineClient:
 
     def set_mode(self, mode: str) -> str:
         return self.call("set_mode", mode=mode)
-
-    def set_scope(self, **kw) -> dict:
-        return self.call("set_scope", **kw)
-
-    def set_rate_profile(self, name: str) -> str:
-        return self.call("set_rate_profile", name=name)
-
-    def set_fallbacks(self, models: list[str]) -> list[str]:
-        return self.call("set_fallbacks", models=models)
-
-    def update_settings(self, **fields) -> dict:
-        return self.call("update_settings", **fields)
 
     def audit(self, action: str, **fields) -> None:
         self.call("audit", action=action, **fields)
@@ -160,8 +119,7 @@ class EngineClient:
     def answer_count(self) -> int:
         return self.call("answer_count")
 
-    def export_chat(self, fmt: str = "txt", *, tools: bool = True):
-        from pathlib import Path
+    def export_chat(self, fmt: str = "txt", *, tools: bool = True) -> Path:
         return Path(self.call("export_chat", fmt=fmt, tools=tools))
 
     def compact(self) -> bool:
@@ -175,24 +133,6 @@ class EngineClient:
 
     def sessions(self, limit: int = 30) -> list[dict]:
         return self.call("sessions", limit=limit)
-
-    def mcp_status(self) -> list[dict]:
-        return self.call("mcp_status")
-
-    def mcp_presets(self) -> list[dict]:
-        return self.call("mcp_presets")
-
-    def remove_mcp_server(self, name: str) -> bool:
-        return self.call("remove_mcp_server", name=name)
-
-    def connect_mcp(self, name: str) -> list[str]:
-        return self.call("connect_mcp", name=name)
-
-    def disconnect_mcp(self, name: str) -> None:
-        self.call("disconnect_mcp", name=name)
-
-    def connect_enabled_mcp(self) -> dict[str, str]:
-        return self.call("connect_enabled_mcp")
 
 
 _STATE_FIELDS = {"model", "provider_id", "mode", "rate_profile", "targets", "out_of_scope", "authorized", "domain",
