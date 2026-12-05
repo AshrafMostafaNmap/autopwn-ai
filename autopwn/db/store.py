@@ -1,6 +1,10 @@
 """Repository over the v2 schema: domain models in, domain models out.
 
-`scope_key` partitions inventory and findings per lab ("local" in solo mode).
+`scope_key` partitions inventory, findings and evidence: "local" for a
+single user, `owner_scope(lab, user)` for a student on the team server, so
+two students in one lab never see or overwrite each other's results. A
+scan's scope is fixed when its row is created; everything the scan saves
+lands in that scope.
 Writes are upserts written portably (read, then update or insert), so the same
 code runs on SQLite and PostgreSQL. Re-discovering an asset or service merges
 into the existing row instead of duplicating it.
@@ -34,13 +38,34 @@ from .tables import (
 LOCAL = "local"
 
 
+def owner_scope(lab_id: str, user_id: str) -> str:
+    """The scope of one student's (or staff member's) work in one lab."""
+    return f"{lab_id}/{user_id}"[:32]
+
+
 def _merge_list(old: list, new: list) -> list:
     return list(dict.fromkeys([*old, *new]))
 
 
 class Store:
-    def __init__(self, db: Database):
+    def __init__(self, db: Database, *, scope_key: str | None = None):
+        """`scope_key`: the scope new scans, inventory reads and evidence
+        default to (None = the scan's lab, or "local")."""
         self.db = db
+        self.scope_key = scope_key
+
+    @property
+    def scope(self) -> str:
+        return self.scope_key or LOCAL
+
+    def _new_scope(self, scan: Scan) -> str:
+        return self.scope_key or scan.lab_id or LOCAL
+
+    def scan_scope(self, scan_id: str) -> str | None:
+        """The scope a scan's results belong to, or None for an unknown scan."""
+        with self.db.session() as s:
+            row = s.get(ScanRow, scan_id)
+            return row.scope_key if row else None
 
     # ── labs ───────────────────────────────────────────────────────────────
     def save_lab(self, lab: Lab) -> None:
@@ -66,21 +91,27 @@ class Store:
     # ── scans and stage runs ───────────────────────────────────────────────
     def save_scan(self, scan: Scan) -> None:
         with self.db.session() as s:
-            row = s.get(ScanRow, scan.id) or ScanRow(id=scan.id, created_at=scan.created_at)
-            row.lab_id, row.scope_key = scan.lab_id or None, scan.lab_id or LOCAL
+            row = s.get(ScanRow, scan.id)
+            if row is None:                                   # the scope is set once, when the scan is made
+                row = ScanRow(id=scan.id, created_at=scan.created_at, scope_key=self._new_scope(scan))
+            row.lab_id = scan.lab_id or None
             row.created_by, row.status, row.finished_at = scan.created_by, scan.status.value, scan.finished_at
             row.data = {"targets": scan.targets, "profile": scan.profile, "rate": scan.rate}
             s.add(row)
             for run in scan.stages:
                 self._put_stage_run(s, scan.id, run)
 
-    @staticmethod
-    def _ensure_scan(s, scan: Scan) -> None:
-        if s.get(ScanRow, scan.id) is None:
-            s.add(ScanRow(id=scan.id, lab_id=scan.lab_id or None, scope_key=scan.lab_id or LOCAL,
-                          created_by=scan.created_by, status=scan.status.value, created_at=scan.created_at,
-                          data={"targets": scan.targets, "profile": scan.profile, "rate": scan.rate}))
-            s.flush()
+    def _ensure_scan(self, s, scan: Scan) -> str:
+        """Make the scan's row if missing; returns the scan's scope."""
+        row = s.get(ScanRow, scan.id)
+        if row is not None:
+            return row.scope_key
+        key = self._new_scope(scan)
+        s.add(ScanRow(id=scan.id, lab_id=scan.lab_id or None, scope_key=key,
+                      created_by=scan.created_by, status=scan.status.value, created_at=scan.created_at,
+                      data={"targets": scan.targets, "profile": scan.profile, "rate": scan.rate}))
+        s.flush()
+        return key
 
     def save_stage_run(self, scan: Scan, run: StageRun) -> None:
         with self.db.session() as s:
@@ -114,9 +145,8 @@ class Store:
     # ── stage output ───────────────────────────────────────────────────────
     def save_output(self, scan: Scan, stage: str, items: list[Any]) -> None:
         """Store a stage's output in the table its records belong to."""
-        key = scan.lab_id or LOCAL
         with self.db.session() as s:
-            self._ensure_scan(s, scan)
+            key = self._ensure_scan(s, scan)
         typed: dict[type, list] = {}
         for item in items:
             typed.setdefault(type(item), []).append(item)
@@ -131,7 +161,7 @@ class Store:
         for f in typed.get(Finding, []):
             self.save_finding(f, scope_key=key, scan_id=scan.id)
         for e in typed.get(EvidenceRecord, []):
-            self.add_evidence(e, scan_id=scan.id)
+            self.add_evidence(e, scan_id=scan.id, scope_key=key)
         if other or not items:
             with self.db.session() as s:
                 row = s.get(StageOutputRow, (scan.id, stage)) or StageOutputRow(scan_id=scan.id, stage=stage)
@@ -144,7 +174,8 @@ class Store:
             return list(row.data) if row else []
 
     # ── inventory ──────────────────────────────────────────────────────────
-    def upsert_assets(self, assets: list[Asset], *, scope_key: str = LOCAL, scan_id: str | None = None) -> None:
+    def upsert_assets(self, assets: list[Asset], *, scope_key: str | None = None, scan_id: str | None = None) -> None:
+        scope_key = scope_key or self.scope
         with self.db.session() as s:
             for a in assets:
                 row = s.scalars(select(AssetRow).where(AssetRow.scope_key == scope_key,
@@ -179,13 +210,15 @@ class Store:
             rows = s.scalars(select(FindingRow).where(FindingRow.scan_id == scan_id).order_by(FindingRow.id)).all()
             return [Finding.from_dict(r.data) for r in rows]
 
-    def assets(self, scope_key: str = LOCAL) -> list[Asset]:
+    def assets(self, scope_key: str | None = None) -> list[Asset]:
+        scope_key = scope_key or self.scope
         with self.db.session() as s:
             rows = s.scalars(select(AssetRow).where(AssetRow.scope_key == scope_key).order_by(AssetRow.id)).all()
             return [from_dict(Asset, r.data) for r in rows]
 
-    def upsert_services(self, services: list[Service], *, scope_key: str = LOCAL,
+    def upsert_services(self, services: list[Service], *, scope_key: str | None = None,
                         scan_id: str | None = None) -> None:
+        scope_key = scope_key or self.scope
         now = time.time()
         with self.db.session() as s:
             for svc in services:
@@ -205,7 +238,8 @@ class Store:
                                         "name": svc.name or old.name, "banner": svc.banner or old.banner})
                 row.name, row.seen_at, row.last_scan_id, row.data = merged.name, now, scan_id, to_dict(merged)
 
-    def services(self, scope_key: str = LOCAL, *, address: str | None = None) -> list[Service]:
+    def services(self, scope_key: str | None = None, *, address: str | None = None) -> list[Service]:
+        scope_key = scope_key or self.scope
         with self.db.session() as s:
             q = select(ServiceRow).where(ServiceRow.scope_key == scope_key)
             if address:
@@ -228,11 +262,12 @@ class Store:
                              .order_by(RawFindingRow.id)).all()
             return [(r.id, from_dict(RawFinding, r.data)) for r in rows]
 
-    def save_finding(self, f: Finding, *, scope_key: str = LOCAL, scan_id: str | None = None,
+    def save_finding(self, f: Finding, *, scope_key: str | None = None, scan_id: str | None = None,
                      raw_ids: list[int] | None = None) -> None:
+        scope_key = scope_key or self.scope
         now = time.time()
         with self.db.session() as s:
-            row = s.get(FindingRow, f.id) or FindingRow(id=f.id, scope_key=scope_key, created_at=now)
+            row = s.get(FindingRow, (scope_key, f.id)) or FindingRow(id=f.id, scope_key=scope_key, created_at=now)
             row.scan_id = scan_id or row.scan_id
             row.fingerprint, row.title, row.address = f.fingerprint, f.title[:300], f.target.host
             row.status, row.severity, row.cvss = f.status.value, f.severity.rating.value, f.severity.cvss_score
@@ -241,13 +276,14 @@ class Store:
             s.add(row)
             s.flush()
             for rid in raw_ids or []:
-                if s.get(FindingSourceRow, (f.id, rid)) is None:
+                if s.get(FindingSourceRow, (scope_key, f.id, rid)) is None:
                     raw = s.get(RawFindingRow, rid)
-                    s.add(FindingSourceRow(finding_id=f.id, raw_finding_id=rid,
+                    s.add(FindingSourceRow(scope_key=scope_key, finding_id=f.id, raw_finding_id=rid,
                                            scanner=raw.scanner if raw else ""))
 
-    def findings(self, scope_key: str = LOCAL, *, status: Status | None = None,
+    def findings(self, scope_key: str | None = None, *, status: Status | None = None,
                  fingerprint: str | None = None) -> list[Finding]:
+        scope_key = scope_key or self.scope
         with self.db.session() as s:
             q = select(FindingRow).where(FindingRow.scope_key == scope_key)
             if status is not None:
@@ -257,21 +293,29 @@ class Store:
             rows = s.scalars(q.order_by(FindingRow.cvss.desc(), FindingRow.id)).all()
             return [Finding.from_dict(r.data) for r in rows]
 
-    def finding_sources(self, finding_id: str) -> list[tuple[int, str]]:
+    def finding_sources(self, finding_id: str, *, scope_key: str | None = None) -> list[tuple[int, str]]:
+        scope_key = scope_key or self.scope
         with self.db.session() as s:
-            rows = s.scalars(select(FindingSourceRow).where(FindingSourceRow.finding_id == finding_id)).all()
+            rows = s.scalars(select(FindingSourceRow).where(FindingSourceRow.scope_key == scope_key,
+                                                            FindingSourceRow.finding_id == finding_id)).all()
             return [(r.raw_finding_id, r.scanner) for r in rows]
 
     # ── evidence ───────────────────────────────────────────────────────────
-    def add_evidence(self, rec: EvidenceRecord, *, scan_id: str | None = None) -> None:
+    def add_evidence(self, rec: EvidenceRecord, *, scan_id: str | None = None, scope_key: str | None = None) -> None:
         with self.db.session() as s:
             if s.get(EvidenceRow, rec.id) is None:
-                s.add(EvidenceRow(id=rec.id, scan_id=scan_id, finding_id=rec.finding_id or None,
+                s.add(EvidenceRow(id=rec.id, scope_key=scope_key or self.scope, scan_id=scan_id,
+                                  finding_id=rec.finding_id or None,
                                   sha256=rec.sha256, kind=rec.kind, created_at=rec.created_at, data=to_dict(rec)))
 
-    def evidence(self, *, finding_id: str | None = None, scan_id: str | None = None) -> list[EvidenceRecord]:
+    def evidence(self, *, finding_id: str | None = None, scan_id: str | None = None,
+                 scope_key: str | None = None) -> list[EvidenceRecord]:
+        """Evidence records; a store made for one scope only returns that scope's."""
+        scope_key = scope_key or self.scope_key
         with self.db.session() as s:
             q = select(EvidenceRow)
+            if scope_key:
+                q = q.where(EvidenceRow.scope_key == scope_key)
             if finding_id:
                 q = q.where(EvidenceRow.finding_id == finding_id)
             if scan_id:
