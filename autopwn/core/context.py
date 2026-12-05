@@ -22,6 +22,19 @@ def new_run_id(now: datetime | None = None) -> str:
     return f"{now:%Y%m%d-%H%M%S}-{secrets.token_hex(3)}"
 
 
+def contained_run(root: Path, run_dir: Path | str) -> Path:
+    """`run_dir` resolved, if it is a run folder directly inside `root`;
+    raises ValueError for anything else (another user's folder, `..`, links out)."""
+    base = Path(root).expanduser().resolve()
+    p = Path(run_dir).expanduser()
+    if not p.is_absolute() and len(p.parts) == 1:         # a bare run id
+        p = base / p
+    p = p.resolve()
+    if p.parent != base or not (p / "run.json").is_file():
+        raise ValueError("not a saved session of yours")
+    return p
+
+
 @dataclass
 class RunContext:
     config: Config
@@ -74,10 +87,12 @@ class RunContext:
         return ctx
 
     @classmethod
-    def resume(cls, config: Config, run_dir: Path, *, console: Console | None = None) -> RunContext:
+    def resume(cls, config: Config, run_dir: Path, *, console: Console | None = None,
+               root: Path | None = None) -> RunContext:
         """Reopen an existing run folder: events append, the state store and audit
-        chain continue where they stopped."""
-        run_dir = Path(run_dir)
+        chain continue where they stopped. The folder must be a run directly
+        under `root` (default: the config's run root); anything else is refused."""
+        run_dir = contained_run(Path(root if root is not None else config.run.root), run_dir)
         meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
         console = console or Console()
         logger = EventLogger(path=run_dir / "events.jsonl", level=config.logging.level,
