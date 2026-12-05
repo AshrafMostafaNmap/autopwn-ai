@@ -73,27 +73,40 @@ class ScannerAdapter(ABC):
         """A reason not to run (e.g. nuclei without templates), or ""."""
         return ""
 
+    def timeout(self, job: AdapterJob, governor: RateGovernor) -> float:
+        """Seconds this run may take (a scanner whose work grows with the job sizes it)."""
+        return governor.timeout(self.timeout_key)
+
+    def progress(self, res: CommandResult, kept: int) -> str:
+        """How far a stopped run got, from the scanner's own statistics ("" when unknown)."""
+        return ""
+
     def run(self, job: AdapterJob, *, governor: RateGovernor | None = None, vault=None) -> AdapterResult:
         gov = governor if governor is not None else RateGovernor()
         if not self.available():
-            return AdapterResult.failed(self.name, f"{self.binary} is not installed — run: autopwnai tools "
-                                                   f"install {self.binary}", missing=True)
+            from ..recon.installer import missing_hint
+            return AdapterResult.failed(self.name, f"{self.binary} is not installed — {missing_hint(self.binary)}",
+                                        missing=True)
         if reason := self.preflight(job):
             return AdapterResult.failed(self.name, reason)
         res = run(self.binary, self.build_argv(job, gov), input_text=self.stdin(job),
-                        timeout=gov.timeout(self.timeout_key), vault=vault)
+                  timeout=self.timeout(job, gov), vault=vault)
         out = self.parse(res, job)
         out.command = res
         kept = len(out.findings or out.services or out.assets or out.rows)
-        if not res.ok and not kept:
+        progress = self.progress(res, kept) if res.timed_out else ""
+        if not res.ok and not kept and not progress:
             return AdapterResult.failed(self.name, failure_text(res), command=res)
-        if res.timed_out:
-            out.ok, out.partial = True, f"{res.error} — kept {kept} result(s)"
+        if res.timed_out:              # stopped early: what it found is real, and so is how far it got
+            out.ok, out.partial = True, f"{res.error} — {progress or f'kept {kept} result(s)'}"
         return out
 
 
 def failure_text(res: CommandResult) -> str:
-    tail = (res.stderr or "").strip().splitlines()[-1:]
+    """The runner's error, else the last stderr line that is not a JSON
+    statistics record, else the exit code."""
+    lines = [ln for ln in (res.stderr or "").strip().splitlines() if ln.strip() and not ln.lstrip().startswith("{")]
+    tail = lines[-1:]
     detail = res.error or (tail[0] if tail else f"exit {res.returncode}")
     return f"{res.binary} failed: {detail}"[:400]
 

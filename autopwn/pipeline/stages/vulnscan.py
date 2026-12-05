@@ -3,8 +3,11 @@
 Input: the open services from Stage 3.
 Processing: compare services, versions and configurations against detection
 rules and vulnerability data, with every source that applies:
-  4a nuclei     signature templates — HTTP services as URLs, the rest as
-                host:port for its network templates (intrusive tags excluded)
+  4a nuclei     signature templates in two runs (intrusive tags excluded):
+                HTTP services as URLs with the web templates (focused tags,
+                nothing informational), the rest as host:port with the
+                network ones (TCP, TLS, JavaScript) — no template meets a port
+                that cannot speak its protocol
   4b CVE match  CPE + version against the offline NVD/KEV/EPSS copy (T3.5)
   4c NSE        curated `safe` nmap scripts on the open ports
   4d OpenVAS    Greenbone scan of the same hosts and ports (T3.7)
@@ -16,18 +19,26 @@ from __future__ import annotations
 from typing import Protocol
 
 from ...adapters import AdapterJob, get
-from ...adapters.web import NUCLEI_DEFAULT_TAGS, NUCLEI_SERVICE_PROTOCOLS
+from ...adapters.web import (
+    NUCLEI_NETWORK_PROTOCOLS,
+    NUCLEI_NETWORK_TAGS,
+    NUCLEI_WEB_PROTOCOLS,
+    NUCLEI_WEB_SEVERITY,
+    NUCLEI_WEB_TAGS,
+    WEB_PORTS,
+)
 from ...models import RawFinding, Service
 from ..base import Stage, StageContext, StageOutput, register_stage
 
 HTTP_NAMES = {"http", "https", "http-proxy", "http-alt", "https-alt", "ssl/http", "http-mgmt", "upnp"}
-HTTP_PORTS = {80, 443, 3000, 5000, 8000, 8008, 8080, 8443, 8888, 9000}
+HTTP_PORTS = set(WEB_PORTS)
 TLS_PORTS = {443, 8443}
-NUCLEI_TAGS = NUCLEI_DEFAULT_TAGS + ",network,cve"
+NUCLEI_TAGS = NUCLEI_WEB_TAGS          # the web run's tags (the network run uses NUCLEI_NETWORK_TAGS)
 BATCH = 16
 
 
 class ServiceMatcher(Protocol):
+    """Optionally also `skip_reason(ctx) -> str`: why it cannot run ("" = it can)."""
     name: str
 
     def match(self, services: list[Service], ctx: StageContext) -> list[RawFinding]: ...
@@ -83,6 +94,9 @@ class VulnScanStage(Stage):
             if ctx.cancelled():
                 statuses[m.name] = "skipped: cancelled"
                 continue
+            if reason := (m.skip_reason(ctx) if hasattr(m, "skip_reason") else ""):
+                statuses[m.name] = f"skipped: {reason}"        # nothing to match against: not "completed"
+                continue
             try:
                 findings += m.match(services, ctx)
                 statuses[m.name] = "completed"
@@ -93,10 +107,18 @@ class VulnScanStage(Stage):
     def _jobs(self, name: str, services: list[Service]) -> list[tuple[str, AdapterJob]]:
         if name == "nuclei":
             urls = [u for s in services if (u := http_url(s))]
-            others = [f"{s.address}:{s.port}" for s in services if s.protocol == "tcp" and not http_url(s)]
-            targets = list(dict.fromkeys(urls + others))
-            return [("nuclei", AdapterJob(targets, {"protocols": NUCLEI_SERVICE_PROTOCOLS, "tags": None if self.full
-                                                    else self.nuclei_tags.split(","), "full": self.full}))]
+            others = [f"[{s.address}]:{s.port}" if ":" in s.address else f"{s.address}:{s.port}"
+                      for s in services if s.protocol == "tcp" and not http_url(s)]
+            full, jobs = self.full, []
+            if urls := list(dict.fromkeys(urls)):
+                jobs.append(("nuclei[web]", AdapterJob(urls, {
+                    "protocols": NUCLEI_WEB_PROTOCOLS, "full": full, "tags": None if full else self.nuclei_tags,
+                    "severity": None if full else NUCLEI_WEB_SEVERITY})))
+            if others := list(dict.fromkeys(others)):
+                jobs.append(("nuclei[network]", AdapterJob(others, {
+                    "protocols": NUCLEI_NETWORK_PROTOCOLS, "full": full,
+                    "tags": None if full else NUCLEI_NETWORK_TAGS})))
+            return jobs
         if name in ("nse", "openvas"):
             by_host: dict[str, set[int]] = {}
             for s in services:

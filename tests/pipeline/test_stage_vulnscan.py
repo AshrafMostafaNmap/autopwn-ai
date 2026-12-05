@@ -10,7 +10,7 @@ import pytest
 import autopwn.adapters.base as ab
 from autopwn.adapters import nmap_xml
 from autopwn.adapters.nse import SCRIPTS, findings_from
-from autopwn.adapters.web import NUCLEI_PROTOCOL_TYPES
+from autopwn.adapters.web import NUCLEI_PROTOCOL_TYPES, NUCLEI_WEB_TAGS
 from autopwn.models import RawFinding, RunStatus, Scan, ScopeSpec, Service
 from autopwn.pipeline import StageContext, run_stage
 from autopwn.pipeline.stages.vulnscan import VulnScanStage, http_url
@@ -129,13 +129,24 @@ def test_stage4_runs_nuclei_and_nse_on_the_services(sim):
         def match(self, services, ctx):
             return [RawFinding("cve-matcher", "CVE-2020-1", "x", address=services[0].address)]
     run, out = run_stage(VulnScanStage(adapters=("nuclei", "nse"), matchers=[Matcher()]), SERVICES, _ctx())
-    assert run.status is RunStatus.COMPLETED and run.adapters == {"nuclei": "completed", "nse": "completed",
-                                                                   "cve-matcher": "completed"}
-    nuclei = next(c for c in sim if c[0] == "nuclei")
-    assert nuclei[2] == "http://10.0.0.5\nhttps://10.0.0.6\n10.0.0.5:22\n"          # 8.8.8.8 out of scope
-    pt = nuclei[1][nuclei[1].index("-pt") + 1]
-    assert pt == "http,tcp" and "cve" in nuclei[1][nuclei[1].index("-tags") + 1]
-    assert set(pt.split(",")) <= NUCLEI_PROTOCOL_TYPES       # nuclei v3 exits 2 on an unknown type ("network")
+    assert run.status is RunStatus.COMPLETED and run.adapters == {
+        "nuclei[web]": "completed", "nuclei[network]": "completed", "nse": "completed", "cve-matcher": "completed"}
+    web, network = [c for c in sim if c[0] == "nuclei"]
+    # two runs: no HTTP template is sent to the SSH port, no TCP template to the web servers
+    assert web[2] == "http://10.0.0.5\nhttps://10.0.0.6\n" and network[2] == "10.0.0.5:22\n"   # 8.8.8.8 out of scope
+
+    def opt(call, flag):
+        return call[1][call[1].index(flag) + 1]
+    assert opt(web, "-pt") == "http" and opt(web, "-tags") == NUCLEI_WEB_TAGS
+    assert opt(web, "-severity") == "low,medium,high,critical"                # nothing informational
+    assert opt(network, "-pt") == "tcp,ssl,javascript" and opt(network, "-tags") == "network,cve"
+    assert "-severity" not in network[1]
+    for call in (web, network):
+        pt = opt(call, "-pt")
+        assert set(pt.split(",")) <= NUCLEI_PROTOCOL_TYPES       # nuclei v3 exits 2 on an unknown type ("network")
+        assert "dos" in opt(call, "-etags") and opt(call, "-ss") == "host-spray" and "-stats" in call[1]
+    assert opt(web, "-rl") == "10" and opt(web, "-bs") == "2"                # balanced: 5 rps per host, 2 hosts
+    assert opt(network, "-rl") == "5"
     nse = next(c for c in sim if "--script" in c[1])
     assert nse[1][nse[1].index("-p") + 1] == "22,80,443" and nse[1][-2:] == ["10.0.0.5", "10.0.0.6"]
     assert {f.scanner for f in out.items} == {"nse", "cve-matcher"}
@@ -149,6 +160,26 @@ def test_a_failing_matcher_makes_the_stage_partial(sim):
             raise RuntimeError("no database")
     run, out = run_stage(VulnScanStage(adapters=("nse",), matchers=[Broken()]), SERVICES[:2], _ctx())
     assert run.status is RunStatus.PARTIAL and "no database" in run.adapters["cve-matcher"] and out.items
+
+
+def test_full_mode_drops_the_tag_and_severity_filters_but_keeps_the_exclusions(sim):
+    run_stage(VulnScanStage(adapters=("nuclei",), matchers=[], full=True), SERVICES, _ctx())
+    for call in (c for c in sim if c[0] == "nuclei"):
+        assert "-tags" not in call[1] and "-severity" not in call[1] and "-etags" in call[1]
+
+
+def test_threat_intel_without_a_database_is_skipped_not_completed(sim):
+    from autopwn.intel.pipeline import ThreatIntelMatcher
+
+    class Empty:
+        def __len__(self):
+            return 0
+    run, _ = run_stage(VulnScanStage(adapters=(), matchers=[ThreatIntelMatcher()]), SERVICES[:1], _ctx())
+    assert run.adapters == {"threat-intel": "skipped: no intel database"} and run.status is RunStatus.COMPLETED
+    ctx = _ctx()
+    ctx.intel = Empty()
+    run, _ = run_stage(VulnScanStage(adapters=(), matchers=[ThreatIntelMatcher()]), SERVICES[:1], ctx)
+    assert run.adapters["threat-intel"] == "skipped: the intel database has no indicators"
 
 
 def test_nothing_to_scan_is_not_an_error(sim):

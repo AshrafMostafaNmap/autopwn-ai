@@ -168,3 +168,88 @@ def test_the_runner_keeps_output_printed_before_a_timeout(monkeypatch):
     monkeypatch.setattr(runner, "which", lambda b: "/bin/sh")
     res = runner.run("sh", ["-c", "echo first-match; sleep 5"], timeout=1.0)
     assert res.timed_out and not res.ok and "first-match" in res.stdout and res.error == "timed out after 1.0s"
+
+
+# ── nuclei on a team server: how it is called, how long it may take, what a stop reports ──
+
+STATS = ('{"duration":"0:15:00","errors":"211","hosts":"2","matched":"0","percent":"14","requests":"3500",'
+         '"rps":"5","templates":"7637","total":"25308"}')
+
+
+def test_nuclei_works_host_by_host_with_short_requests_and_statistics(sim):
+    calls, _, _ = sim
+    get("nuclei").run(AdapterJob(["http://a.lab", "http://b.lab", "http://c.lab"]))
+    argv = calls[-1]["args"]
+
+    def opt(flag):
+        return argv[argv.index(flag) + 1]
+    assert opt("-ss") == "host-spray" and opt("-mhe") == "5" and opt("-retries") == "1" and opt("-timeout") == "5"
+    assert opt("-rl") == "15" and opt("-bs") == "3"                          # balanced 5 rps × 3 hosts
+    assert "-stats" in argv and "-sj" in argv and opt("-si") == "60"
+    assert calls[-1]["timeout"] >= 900
+
+
+def test_a_timed_out_nuclei_says_how_far_it_got(monkeypatch):
+    monkeypatch.setattr(ab, "available", lambda b: True)
+    from autopwn.recon import installer
+    monkeypatch.setattr(installer, "template_count", lambda: 10)
+    monkeypatch.setattr(ab, "run", lambda binary, args, **kw: CommandResult(
+        ok=False, binary=binary, argv_redacted=[binary], timed_out=True, error="timed out after 900.0s",
+        stderr="[INF] loading\n" + STATS + "\n"))
+    res = get("nuclei").run(AdapterJob(["http://app.lab"]))
+    assert res.ok and res.findings == []
+    assert res.partial == "timed out after 900.0s — 0 matches, 14% done (3500 of 25308 requests, 211 errors)"
+
+
+def test_failure_text_skips_statistics_lines():
+    res = CommandResult(ok=False, binary="nuclei", argv_redacted=["nuclei"], returncode=2,
+                        stderr="[FTL] could not read templates\n" + STATS + "\n")
+    assert ab.failure_text(res) == "nuclei failed: [FTL] could not read templates"
+
+
+@pytest.mark.parametrize("target,expected", [
+    ("10.0.0.5:22", ("10.0.0.5", 22)), ("[fd00::5]:6379", ("fd00::5", 6379)), ("app.lab", ("app.lab", None)),
+    ("fd00::5", ("fd00::5", None)), ("[fd00::5]", ("fd00::5", None)),
+])
+def test_host_port(target, expected):
+    from autopwn.adapters.web import host_port
+    assert host_port(target) == expected
+
+
+def test_nuclei_jobs_split_web_targets_from_other_services():
+    from autopwn.adapters.web import NUCLEI_DEFAULT_TAGS, nuclei_jobs
+    jobs = dict(nuclei_jobs(["http://a.lab", "a.lab", "a.lab:8080", "a.lab:22", "[fd00::5]:3306", "a.lab:22"]))
+    assert jobs["web"].targets == ["http://a.lab", "a.lab", "a.lab:8080"]
+    assert jobs["network"].targets == ["a.lab:22", "[fd00::5]:3306"]
+    assert jobs["web"].options["tags"] == NUCLEI_DEFAULT_TAGS and jobs["web"].options["protocols"] == "http"
+    assert jobs["network"].options == {"protocols": "tcp,ssl,javascript", "full": False, "tags": "network,cve",
+                                       "severity": None}
+    cve = dict(nuclei_jobs(["a.lab:22"], tags=["cve"], severity=["high"]))["network"].options
+    assert cve["tags"] == ["cve"] and cve["severity"] == ["high"]
+    assert [k for k, _ in nuclei_jobs(["http://a.lab"])] == ["web"]
+
+
+def test_nuclei_timeout_follows_the_job_size():
+    from autopwn.adapters.web import NUCLEI_WEB_TAGS
+    g = RateGovernor(PROFILES["balanced"])
+    nuclei = get("nuclei")
+    small = nuclei.timeout(AdapterJob(["a.lab:22"], {"protocols": "tcp,ssl,javascript", "tags": "network,cve"}), g)
+    web = nuclei.timeout(AdapterJob(["http://a.lab"], {"protocols": "http", "tags": NUCLEI_WEB_TAGS}), g)
+    full = nuclei.timeout(AdapterJob([f"http://h{i}.lab" for i in range(40)], {"full": True}), g)
+    assert small == 900 and 900 < web < full == 7200
+    assert nuclei.timeout(AdapterJob(["http://a.lab"], {"ids": ["git-config"]}), g) == 900
+
+
+def test_ffuf_uses_the_server_word_list_and_time_for_all_of_it(sim, monkeypatch, tmp_path):
+    calls, _, _ = sim
+    words = tmp_path / "web-content.txt"
+    words.write_text("\n".join(f"w{i}" for i in range(4000)) + "\n")
+    monkeypatch.setenv("AUTOPWN_WORDLIST", str(words))
+    get("ffuf").run(AdapterJob(["http://app.lab"]))
+    argv = calls[-1]["args"]
+    assert argv[argv.index("-w") + 1] == str(words)
+    assert int(argv[argv.index("-maxtime") + 1]) == calls[-1]["timeout"] - 30 >= 4000 / 5
+    monkeypatch.setenv("AUTOPWN_WORDLIST", str(tmp_path / "missing.txt"))      # falls back to the bundled list
+    get("ffuf").run(AdapterJob(["http://app.lab"]))
+    argv = calls[-1]["args"]
+    assert argv[argv.index("-w") + 1].endswith("wordlists/common.txt") and calls[-1]["timeout"] == 180
