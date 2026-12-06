@@ -41,10 +41,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libpango-1.0-0 libpangocairo-1.0-0 libcairo2 libgdk-pixbuf-2.0-0 libffi8 fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
+# Layers that rarely change come first, AutoPwn's own code last: a code change then
+# rebuilds in a minute instead of downloading Chromium and every scanner again.
+# 1. The third-party libraries, from pyproject.toml alone (a stub package stands in for
+#    the code and is removed again; only its dependencies stay).
 WORKDIR /src
 COPY pyproject.toml README.md ./
-COPY autopwn ./autopwn
-RUN pip install ".[server,pdf]" && rm -rf /src
+COPY autopwn/__init__.py ./autopwn/__init__.py
+RUN pip install ".[server,pdf]" && pip uninstall -y autopwn-ai && rm -rf /src
 
 # Chromium for the browser tools (with its system libraries), readable by the runtime user.
 RUN python -m playwright install --with-deps chromium && rm -rf /var/lib/apt/lists/* \
@@ -62,11 +66,21 @@ RUN useradd -m -u 10001 -s /usr/sbin/nologin autopwn && mkdir -p /data && chown 
 # and the nuclei templates (a shallow git clone), all at the pinned versions. The
 # templates land in the runtime user's home (~/nuclei-templates, its nuclei config in
 # ~/.config/nuclei): compose mounts volumes there that are seeded from the image.
-RUN HOME=/home/autopwn AUTOPWN_HOME=/tmp/autopwn \
+# The download runs from the installer's own few modules (/bootstrap), so this layer is
+# rebuilt only when the installer or a pinned version changes, not on every code change.
+COPY autopwn/__init__.py /bootstrap/autopwn/__init__.py
+COPY autopwn/core/settings.py /bootstrap/autopwn/core/settings.py
+COPY autopwn/setup/system.py /bootstrap/autopwn/setup/system.py
+COPY autopwn/recon/installer.py /bootstrap/autopwn/recon/installer.py
+RUN touch /bootstrap/autopwn/core/__init__.py /bootstrap/autopwn/setup/__init__.py \
+          /bootstrap/autopwn/recon/__init__.py \
+    && HOME=/home/autopwn AUTOPWN_HOME=/tmp/autopwn PYTHONPATH=/bootstrap \
     AUTOPWN_TOOL_VERSIONS="nuclei=$NUCLEI_VERSION httpx=$HTTPX_VERSION subfinder=$SUBFINDER_VERSION \
 katana=$KATANA_VERSION dnsx=$DNSX_VERSION naabu=$NAABU_VERSION ffuf=$FFUF_VERSION gau=$GAU_VERSION \
 nuclei-templates=$NUCLEI_TEMPLATES_VERSION" \
-    autopwnai tools install --no-system \
+    python -c "from autopwn.recon import installer as i; \
+[print(i.install(n, progress=print)) for n, s in i.SCANNERS.items() if s.downloadable]; \
+i.update_nuclei_templates(print)" \
     && mv /tmp/autopwn/data/bin/* /usr/local/bin/ && rm -rf /tmp/autopwn \
     && mkdir -p /home/autopwn/nuclei-templates /home/autopwn/.config/nuclei \
     && chown -R autopwn:autopwn /home/autopwn
@@ -74,10 +88,17 @@ nuclei-templates=$NUCLEI_TEMPLATES_VERSION" \
 USER autopwn
 # The build fails rather than ship a scanner with no templates (a second try if the
 # clone above failed; it never moves a pinned set to the latest).
-RUN AUTOPWN_TOOL_VERSIONS="nuclei-templates=$NUCLEI_TEMPLATES_VERSION" python -c "import sys; \
+RUN AUTOPWN_TOOL_VERSIONS="nuclei-templates=$NUCLEI_TEMPLATES_VERSION" PYTHONPATH=/bootstrap python -c "import sys; \
 from autopwn.recon.installer import update_nuclei_templates as update, template_count as count; \
 ok = count() > 0 or update(print); print(count(), 'nuclei templates'); sys.exit(0 if ok else 1)" \
     && nuclei -duc -silent -tl -id git-config | grep -q git-config
+
+# 3. AutoPwn itself, last (its dependencies are already installed above).
+USER root
+COPY pyproject.toml README.md /src/
+COPY autopwn /src/autopwn
+RUN pip install --no-deps /src && rm -rf /src /bootstrap
+USER autopwn
 
 # /data (a volume shared by api and worker) holds the server directory (signing key,
 # TLS certificate, llm.json, evidence, workspaces) and AutoPwn's own data
