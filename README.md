@@ -240,6 +240,7 @@ In a browser, `https://<server>:8443/` → *Student* shows your lab's rules, you
 - [Roadmap](docs/ROADMAP.md) — v1 history and the v2 phases.
 - [Workflow](docs/WORKFLOW.md) — v2 end to end: supervisor, student, server, pipeline.
 - [Benchmarks](benchmarks/README.md) — the evaluation targets and how to run them.
+- [Datasets](docs/DATASETS.md) — every vulnerability database, threat feed, allowlist, ML and evaluation dataset: source, use, value.
 - [Tasks](docs/TASKS.md) — every agreed v2 task with ID, priority, size and status.
 - [Diagrams](docs/diagrams/AutoPwn-AI.drawio) — the project diagram, ten draw.io pages.
 - [Security policy](SECURITY.md) — reporting issues, responsible use, key handling.
