@@ -3,6 +3,7 @@ is cancelled, errors, or hits a per-turn guard.
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import threading
 import time
@@ -245,8 +246,11 @@ class Agent:
         for i in picks:
             self._log("tool.call", tool=calls[i].name, phase=self.planner.phase.value,
                       args=calls[i].arguments, parallel=True)
+        # each call runs in a copy of this turn's context: the workspace's
+        # working directory (recon.runner.WORKDIR) follows it into the pool
         with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL, len(picks))) as pool:
-            futures = {i: pool.submit(self.registry.dispatch, calls[i], self.ctx) for i in picks}
+            futures = {i: pool.submit(contextvars.copy_context().run, self.registry.dispatch, calls[i], self.ctx)
+                       for i in picks}
             return {i: f.result() for i, f in futures.items()}
 
     def _close_pending(self, calls, reason: str) -> None:

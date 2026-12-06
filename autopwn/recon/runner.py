@@ -1,12 +1,26 @@
 """Run allowlisted recon binaries safely: argv only (no shell), bounded time and
 output, vault placeholders injected locally and redacted in what gets logged.
+
+Where a binary runs: the context variable WORKDIR (set with `working_dir`) is
+the default working directory, and its tmp/ the binary's TMPDIR. The team
+server sets it per student workspace and per worker scan, so files a scanner
+writes next to itself or in its temp dir never land in the server's own
+directory or another student's. Being a ContextVar, it follows a turn into
+worker threads only where the pool copies the context
+(contextvars.copy_context().run), as the agent loop does.
 """
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 
 from ..govern.vault import Vault
 
@@ -23,6 +37,41 @@ ALLOWED_BINARIES = frozenset({
 })
 
 _MAX_OUTPUT = 1_000_000          # cap captured stdout/stderr (1 MB) to bound memory
+
+# The working directory of the binaries run in this context (None: the process's own).
+WORKDIR: ContextVar[Path | None] = ContextVar("autopwn_workdir", default=None)
+
+
+@contextmanager
+def working_dir(path: str | Path | None, *, cleanup: bool = False) -> Iterator[Path | None]:
+    """Run the binaries started inside this block in `path` (created if
+    missing), with `path`/tmp as their temp dir. None changes nothing.
+    `cleanup` removes the folder afterwards (a worker's per-scan dir)."""
+    if path is None:
+        yield None
+        return
+    where = Path(path).resolve()
+    (where / "tmp").mkdir(parents=True, exist_ok=True)
+    token = WORKDIR.set(where)
+    try:
+        yield where
+    finally:
+        WORKDIR.reset(token)
+        if cleanup:
+            shutil.rmtree(where, ignore_errors=True)
+
+
+def _placement(cwd: str | None) -> tuple[str | None, dict[str, str] | None]:
+    """(cwd, env) for one run: an explicit cwd wins, else WORKDIR. Under a
+    WORKDIR the temp-dir variables point into it; HOME stays (scanners keep
+    their templates and configuration there)."""
+    where = WORKDIR.get()
+    if where is None:
+        return cwd, None
+    tmp = where / "tmp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "TMPDIR": str(tmp), "TMP": str(tmp), "TEMP": str(tmp)}
+    return (cwd if cwd is not None else str(where)), env
 
 
 @lru_cache(maxsize=128)
@@ -77,7 +126,8 @@ def run(
     cwd: str | None = None,
 ) -> CommandResult:
     """Run an allowlisted binary safely. `args` may contain vault placeholders;
-    their real values are injected locally just before exec and never logged."""
+    their real values are injected locally just before exec and never logged.
+    `cwd` defaults to the context's WORKDIR (see `working_dir`)."""
     if binary not in ALLOWED_BINARIES:
         return CommandResult.refused(binary, f"'{binary}' is not in the allowlist")
     path = which(binary)
@@ -94,6 +144,7 @@ def run(
 
     started = time.time()
     try:
+        cwd, env = _placement(cwd)
         proc = subprocess.run(
             [path, *exec_args],
             input=input_text,
@@ -101,6 +152,7 @@ def run(
             text=True,
             timeout=timeout,
             cwd=cwd,
+            env=env,
             check=False,
         )
     except subprocess.TimeoutExpired as e:

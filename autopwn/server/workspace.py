@@ -18,8 +18,9 @@ On the server the session is fenced in:
 
 Each (lab, student) workspace is a world of its own under
 <server dir>/workspaces/<lab>/<user id>/: run folders, the v2 database
-(scans, assets, findings, evidence index), evidence files, memory, keys and
-settings. Nothing is shared with another student, environment variables
+(the agent's own inventory, findings, evidence index), evidence files,
+memory, keys, settings, and work/ where its scanners run (their cwd and
+TMPDIR). Nothing is shared with another student, environment variables
 such as AUTOPWN_RUN_ROOT cannot move it, a session is resumed only by its
 run id from inside this folder, and the client is never sent a server path.
 """
@@ -142,6 +143,11 @@ class Workspace:
     def runs(self) -> Path:
         return self.dir / "runs"
 
+    @property
+    def workdir(self) -> Path:
+        """Where this student's scanners run (cwd; TMPDIR is its tmp/)."""
+        return self.dir / "work"
+
     def run_path(self, run_id: Any) -> str:
         """A saved session of this student, by run id; anything else (a path,
         another student's run, `..`) is refused."""
@@ -189,7 +195,8 @@ class Workspace:
                                  targets=list(scope.in_scope), resume=resume,
                                  provider_factory=lambda llm: GatewayProvider(self, llm.model),
                                  run_root=self.runs, database=self.dir / "autopwn.db",
-                                 evidence_root=self.dir / "evidence", scope_key=self.scope_key)
+                                 evidence_root=self.dir / "evidence", scope_key=self.scope_key,
+                                 workdir=self.workdir)
         s.set_scope(targets=list(scope.in_scope), out_of_scope=list(scope.out_of_scope), authorized=True)
         s.set_rate_profile(lab.roe.rate)
         s.registry.policy = self._tool_policy

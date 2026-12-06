@@ -50,6 +50,7 @@ from ..memory.brief import long_term_brief
 from ..pipeline.evidence import EvidenceStore
 from ..pipeline.tools import register_pipeline_tools
 from ..recon import TargetModel, register_recon_tools
+from ..recon.runner import working_dir
 from ..recon.scanners import register_scanner_tools
 from ..report import ReportBuilder, ReportMeta, register_report_tools
 from ..report.builder import evidence_for
@@ -79,15 +80,17 @@ class EngineSession:
                console=None, provider_factory: ProviderFactory | None = None,
                ephemeral: bool = False, resume: str | Path | None = None,
                run_root: str | Path | None = None, database: str | Path | None = None,
-               evidence_root: str | Path | None = None, scope_key: str | None = None) -> EngineSession:
+               evidence_root: str | Path | None = None, scope_key: str | None = None,
+               workdir: str | Path | None = None) -> EngineSession:
         """`ephemeral` puts the run folder in a temp dir that is removed on close
         (status checks). `resume` reopens an earlier session's run folder (one
         directly under the run root, nothing else).
 
         A team-server workspace pins where everything of one student lives:
         `run_root` (wins over config and AUTOPWN_RUN_ROOT), the v2 `database`
-        (wins over AUTOPWN_DATABASE_URL), `evidence_root` and the store's
-        `scope_key`."""
+        (wins over AUTOPWN_DATABASE_URL), `evidence_root`, the store's
+        `scope_key`, and the `workdir` scanners run in during a turn
+        (recon.runner.working_dir; None: the process's working directory)."""
         cfg = config or load_config(config_path)
         settings = settings if settings is not None else Settings.load()
         creds = credentials if credentials is not None else CredentialStore()
@@ -123,6 +126,7 @@ class EngineSession:
                       scope_key=scope_key)
         session._ephemeral_root = ephemeral_root
         session.auto_selected = auto_selected
+        session.workdir = Path(workdir) if workdir is not None else None
         if resume:
             session._restore()
         return session
@@ -137,6 +141,8 @@ class EngineSession:
         self._approver: Approver | None = None
         # team server: every validation check also needs this (finding, recipe) -> who approved, or False
         self.validation_gate: Callable | None = None
+        # where scanners run during a turn (recon.runner.working_dir); None: the process's cwd
+        self.workdir: Path | None = None
         self._turn_lock = threading.Lock()
         self._closed = False
         self._ephemeral_root: str | None = None
@@ -387,7 +393,8 @@ class EngineSession:
             self.title = self.title or message.strip().splitlines()[0][:80]
             self.audit.record("chat.turn", chars=len(message))
             try:
-                result = self.agent.run(message)
+                with working_dir(self.workdir):
+                    result = self.agent.run(message)
             except LLMError as e:
                 result = AgentResult(final=None, reason="error", steps=0, tokens=0,
                                      phase=self.planner.phase.value, error=str(e))
