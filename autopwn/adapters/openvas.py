@@ -7,9 +7,12 @@ only what a scan needs, so no GPL library is imported (decision D11):
   hosts and open ports) → create_task (Full and fast, the profile's
   max_hosts/max_checks) → start_task → poll → get_reports → delete.
 
-Safety: the scan is refused unless the scan configuration's `safe_checks` is
-"yes" — with it, OpenVAS does not launch destructive or denial-of-service
-NVTs. Results below QoD 70 and "Log" (informational) results are dropped.
+Safety: the scan is refused unless `safe_checks` is on — with it, OpenVAS does
+not launch destructive or denial-of-service NVTs. The scan configuration's value
+counts when it has one; Greenbone's newer feeds (Dec 2026) no longer put
+scanner preferences in "Full and fast", and gvmd 26 ignores them there, so
+otherwise the scanner's own setting (its `safe_checks` parameter, as gvmd
+reports it) must be on. Results below QoD 70 and "Log" (informational) results are dropped.
 A scan still running when its time budget ends is stopped, and what it found
 so far is kept.
 
@@ -115,6 +118,22 @@ class GmpClient:
             if p.findtext("name") == "safe_checks" or p.findtext("scanner_name") == "safe_checks":
                 return (p.findtext("value") or "").strip()
         return ""
+
+    def scanner_param(self, name: str, scanner_id: str = OPENVAS_SCANNER) -> str:
+        """A scanner parameter's value as gvmd reports it (OSP scanner details)."""
+        r = self.send(f"<get_scanners scanner_id={quoteattr(scanner_id)} details=\"1\"/>")
+        for p in r.iter("param"):
+            if (p.findtext("id") or p.findtext("name")) == name:
+                return (p.findtext("default") or "").strip()
+        return ""
+
+    def effective_safe_checks(self, config_id: str = FULL_AND_FAST,
+                              scanner_id: str = OPENVAS_SCANNER) -> tuple[str, str]:
+        """(value, where): the scan configuration's safe_checks when it sets one,
+        otherwise the scanner's own setting."""
+        if value := self.safe_checks(config_id):
+            return value, "scan configuration"
+        return self.scanner_param("safe_checks", scanner_id), "scanner's settings"
 
     def create_target(self, name: str, hosts: list[str], ports: list[int]) -> str:
         port_range = "T:" + ",".join(str(p) for p in sorted(set(ports))) if ports else "T:1-1000"
@@ -237,9 +256,10 @@ class OpenVasAdapter(ScannerAdapter):
                 if syncing := client.feeds_syncing():
                     return AdapterResult.failed(self.name, f"Greenbone feeds still syncing ({', '.join(syncing)}) "
                                                            "— scans would miss checks; try again later")
-                if (safe := client.safe_checks().lower()) not in SAFE_ON:
-                    return AdapterResult.failed(self.name, "refused: the scan configuration does not have "
-                                                           f"safe_checks on (it is {safe or 'unset'!r})")
+                safe, where = client.effective_safe_checks()
+                if safe.lower() not in SAFE_ON:
+                    return AdapterResult.failed(self.name, f"refused: OpenVAS does not have safe_checks on "
+                                                           f"(it is {safe or 'unset'!r} in the {where})")
                 max_hosts, max_checks = PACE.get(gov.profile.name, PACE["balanced"])
                 stamp = time.strftime("%Y%m%d-%H%M%S")
                 target_id = client.create_target(f"autopwn-{stamp}", job.targets, job.options.get("ports") or [])

@@ -32,8 +32,9 @@ class FakeGvmd:
     """Answers one GMP command per recv with canned responses."""
 
     def __init__(self, path, *, safe="yes", syncing=False, password="secret", statuses=("Running", "Done"),
-                 empty=False):
+                 empty=False, scanner_safe="1"):
         self.path, self.safe, self.syncing, self.password = str(path), safe, syncing, password
+        self.scanner_safe = scanner_safe          # the scanner's own safe_checks (None: not reported)
         self.empty = empty                       # a scanner with no VTs loaded: not even log results
         self.statuses = list(statuses)
         self.commands: list[str] = []
@@ -50,10 +51,16 @@ class FakeGvmd:
         if tag == "get_feeds":
             busy = "<currently_syncing><timestamp>x</timestamp></currently_syncing>" if self.syncing else ""
             return f'<get_feeds_response status="200"><feed><type>NVT</type>{busy}</feed></get_feeds_response>'
-        if tag == "get_configs":
-            return (f'<get_configs_response status="200"><config id="{FULL_AND_FAST}"><preferences>'
-                    f'<preference><name>safe_checks</name><value>{self.safe}</value></preference>'
+        if tag == "get_configs":                 # safe=None: a feed config without scanner preferences
+            pref = "" if self.safe is None else \
+                f'<preference><name>safe_checks</name><value>{self.safe}</value></preference>'
+            return (f'<get_configs_response status="200"><config id="{FULL_AND_FAST}"><preferences>{pref}'
                     f'</preferences></config></get_configs_response>')
+        if tag == "get_scanners":
+            param = "" if self.scanner_safe is None else \
+                f"<param><id>safe_checks</id><name>safe_checks</name><default>{self.scanner_safe}</default></param>"
+            return (f'<get_scanners_response status="200"><scanner id="s"><name>OpenVAS Default</name>'
+                    f'<info><params>{param}</params></info></scanner></get_scanners_response>')
         if tag == "create_target":
             return '<create_target_response status="201" id="t-1"/>'
         if tag == "create_task":
@@ -133,9 +140,10 @@ def test_full_scan_conversation_and_results(gvmd):
 
 
 @pytest.mark.parametrize("kw,needle", [
-    ({"safe": "no"}, "safe_checks on (it is 'no')"),
-    ({"safe": "0"}, "safe_checks on (it is '0')"),                     # gvmd 26 spelling of off
-    ({"safe": ""}, "safe_checks on (it is 'unset')"),
+    ({"safe": "no"}, "safe_checks on (it is 'no' in the scan configuration)"),
+    ({"safe": "0"}, "safe_checks on (it is '0' in the scan configuration)"),     # gvmd 26 spelling of off
+    ({"safe": None, "scanner_safe": "0"}, "safe_checks on (it is '0' in the scanner's settings)"),
+    ({"safe": None, "scanner_safe": None}, "safe_checks on (it is 'unset' in the scanner's settings)"),
     ({"syncing": True}, "still syncing"),
     ({"password": "other"}, "Authentication failed"),
 ])
@@ -144,6 +152,15 @@ def test_refuses_unsafe_or_unready_scanners(gvmd, kw, needle):
     res = get("openvas").run(AdapterJob(["10.0.0.5"], {"ports": [80]}))
     assert not res.ok and needle in res.error
     assert not any(c.startswith("<create_task") for c in g.commands)                     # nothing was started
+
+
+def test_without_a_config_value_the_scanners_own_safe_checks_counts(gvmd):
+    # Greenbone's feed from Dec 2026: "Full and fast" carries no scanner preferences any more
+    g = gvmd(safe=None, scanner_safe="1")
+    res = get("openvas").run(AdapterJob(["10.0.0.5"], {"ports": [80]}))
+    assert res.ok, res.error
+    tags = [re.match(r"<(\w+)", c).group(1) for c in g.commands]
+    assert tags.index("get_scanners") < tags.index("create_task")
 
 
 def test_gvmd_26_spelling_of_safe_checks_is_accepted(gvmd):

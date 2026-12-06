@@ -159,7 +159,11 @@ def main() -> int:
         print(f"    - {(x.get('severity') or {}).get('rating', ''):<8} {x.get('status', ''):<13} "
               f"{(x.get('title') or '')[:64]:<64} {(x.get('asset') or {}).get('host', '')} {x.get('sources')}")
     # "partial: timed out … kept N result(s)" ran and produced results; failed/skipped did not
-    bad = [n for n in a.require_adapters if not (adapters.get(n) or "").startswith(("completed", "partial"))]
+    # a name also covers its runs: "nuclei" means nuclei[web] and nuclei[network], each must have run
+    def ran(name: str) -> bool:
+        runs = [v for k, v in adapters.items() if k == name or k.startswith(name + "[")]
+        return bool(runs) and all((v or "").startswith(("completed", "partial")) for v in runs)
+    bad = [n for n in a.require_adapters if not ran(n)]
     if s["status"] not in ("completed", "partial") or bad:
         fail(f"scan {s['status']}" + (f"; did not complete: {', '.join(bad)}" if bad else ""))
     step(f"scan {s['status']}")

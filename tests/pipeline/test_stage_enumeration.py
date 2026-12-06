@@ -49,23 +49,26 @@ def test_services_with_versions_cpes_and_tls(fake):
     box["stdout"] = _xml(("10.0.0.5", [(443, "http", "nginx", "1.18.0", ' tunnel="ssl"', "<cpe>cpe:/a:f5:nginx:1.18.0</cpe>"),
                                        (22, "ssh", "OpenSSH", "8.9p1", "", "")]))
     run, out = run_stage(EnumerationStage(), [Asset("10.0.0.5"), Asset("10.0.0.1"), "8.8.8.8"], _ctx())
-    assert run.status is RunStatus.COMPLETED and run.adapters == {"nmap": "completed"}
+    assert run.status is RunStatus.COMPLETED and run.adapters == {"nmap": "completed", "nmap[extra ports]": "completed"}
     assert [(s.port, s.name, s.product, s.cpe) for s in out.items] == [
-        (22, "ssh", "OpenSSH", []), (443, "https", "nginx", ["cpe:/a:f5:nginx:1.18.0"])]
-    argv = calls[-1][1]
+        (22, "ssh", "OpenSSH", []), (443, "https", "nginx", ["cpe:/a:f5:nginx:1.18.0"])]   # found twice, kept once
+    argv, extra = calls[0][1], calls[1][1]
     assert argv[0] == "-sT" and "-sV" in argv and argv[-1] == "10.0.0.5"         # .1 excluded, 8.8.8.8 out
     assert argv[argv.index("--top-ports") + 1] == "1000"
+    # services often open without authentication that nmap's top 1000 leaves out (Redis, MongoDB…)
+    assert extra[-1] == "10.0.0.5" and {"6379", "27017", "11211"} <= set(extra[extra.index("-p") + 1].split(","))
 
 
 def test_ports_profile_and_syn_when_privileged(fake, monkeypatch):
     calls, _ = fake
     run_stage(EnumerationStage(EnumerationOptions(ports=[22, 80])), ["10.0.0.5"], _ctx())
-    assert calls[-1][1][calls[-1][1].index("-p") + 1] == "22,80"
+    assert calls[-1][1][calls[-1][1].index("-p") + 1] == "22,80" and len(calls) == 1   # explicit ports: no extras
     run_stage(EnumerationStage(), ["10.0.0.5"], _ctx(governor=RateGovernor(PROFILES["quiet"])))
-    assert calls[-1][1][calls[-1][1].index("--top-ports") + 1] == "100" and "-T2" in calls[-1][1]
+    assert calls[-2][1][calls[-2][1].index("--top-ports") + 1] == "100" and "-T2" in calls[-2][1]
+    assert "-T2" in calls[-1][1] and "6379" in calls[-1][1][calls[-1][1].index("-p") + 1]   # same pace
     monkeypatch.setattr(aports, "nmap_privileged", lambda: (True, True))         # worker image with caps
     run_stage(EnumerationStage(EnumerationOptions(udp_top=20)), ["10.0.0.5"], _ctx())
-    tcp, udp = calls[-2][1], calls[-1][1]
+    tcp, udp = calls[-3][1], calls[-2][1]                                      # then the extra ports
     assert tcp[0] == "-sS" and "--privileged" in tcp
     assert udp[0] == "-sU" and udp[udp.index("--top-ports") + 1] == "20"
 
@@ -74,8 +77,8 @@ def test_hosts_go_to_nmap_in_batches(fake):
     calls, box = fake
     hosts = [f"10.0.0.{i}" for i in range(2, 22)]                              # 20 hosts
     run, _ = run_stage(EnumerationStage(), hosts, _ctx())
-    assert [len([a for a in c[1] if a.startswith("10.0.0.")]) for c in calls] == [16, 4]
-    assert set(run.adapters) == {"nmap[1/2]", "nmap[2/2]"}
+    assert [len([a for a in c[1] if a.startswith("10.0.0.")]) for c in calls] == [16, 4, 16, 4]
+    assert set(run.adapters) == {"nmap[1/2]", "nmap[2/2]", "nmap[extra ports 1/2]", "nmap[extra ports 2/2]"}
 
 
 def test_without_nmap_naabu_then_connect_scan(fake):

@@ -20,6 +20,12 @@ from ..base import Stage, StageContext, StageOutput, register_stage
 
 BATCH = 16                                       # hosts per nmap run
 TOP_BY_PROFILE = {"quiet": 100, "balanced": 1000, "aggressive": 1000}
+# Services often left open without authentication whose ports are NOT in nmap's top 1000
+# (Redis, MongoDB, memcached, CouchDB, Docker and etcd APIs, the kubelet, Cassandra;
+# Elasticsearch is, but not in the quiet profile's top 100). With a top-N scan they
+# are checked in a second, short nmap run, so Stage 4 (redis-info, mongodb-info,
+# memcached-info, nuclei network templates) gets to see them.
+EXTRA_SERVICE_PORTS = (2375, 2376, 2379, 5984, 6379, 9042, 9200, 10250, 11211, 27017)
 
 
 @dataclass
@@ -58,12 +64,18 @@ class EnumerationStage(Stage):
         jobs = [AdapterJob(addresses[i:i + BATCH], tcp) for i in range(0, len(addresses), BATCH)]
         if o.udp_top and aports.nmap_privileged()[0]:
             jobs += [AdapterJob(addresses[i:i + BATCH], {"udp": o.udp_top}) for i in range(0, len(addresses), BATCH)]
+        extra = []
+        if not o.ports:
+            extra = [AdapterJob(addresses[i:i + BATCH], {"scan_type": o.scan_type, "ports": list(EXTRA_SERVICE_PORTS)})
+                     for i in range(0, len(addresses), BATCH)]
 
         services: dict[tuple, Service] = {}
         statuses: dict[str, str] = {}
         nmap = get("nmap")
-        for n, job in enumerate(jobs):
-            label = "nmap" if len(jobs) == 1 else f"nmap[{n + 1}/{len(jobs)}]"
+        runs = [("nmap" if len(jobs) == 1 else f"nmap[{n + 1}/{len(jobs)}]", job) for n, job in enumerate(jobs)]
+        runs += [("nmap[extra ports]" if len(extra) == 1 else f"nmap[extra ports {n + 1}/{len(extra)}]", job)
+                 for n, job in enumerate(extra)]
+        for label, job in runs:
             results, st = self.run_adapters([nmap], job, ctx)
             statuses[label] = st["nmap"]
             for res in results:
