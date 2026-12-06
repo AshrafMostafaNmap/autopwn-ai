@@ -23,17 +23,36 @@
     cannot speak its protocol. The rate flag is per host times the hosts worked on in parallel (at most 10), and the
     run's time limit is sized from the job (from the 15-minute default up to 2 hours).
   - **`AUTOPWN_TIMEOUTS`** (server env, e.g. `nuclei=5400,openvas=10800`) overrides whole-scanner limits for the
-    scans the server queues (dashboard scans, Retest); OpenVAS has a 2-hour default.
+    scans the server queues (dashboard scans, the agent's `start_scan`, Retest) and, together with the lab's RoE
+    timeouts, for the agent's own tools in its workspace (before, those kept the profile defaults); OpenVAS has a
+    2-hour default.
   - **ffuf** uses SecLists `Discovery/Web-Content/common.txt` (tag 2026.2, MIT, attribution in
     `deploy/server/wordlists/README`) on the server via `AUTOPWN_WORDLIST`; the short bundled list stays the fallback.
   - **Threat intel on the server:** `autopwn-server update-feeds` also refreshes the threat-intel feeds
     (`data_dir()/intel.sqlite`, i.e. `/data/home/data/intel.sqlite` in the containers).
   - **Celery redelivery guard:** a task delivered twice (worker restart, long scan) never runs a scan again or
     reopens a finished one; a scan whose worker stopped is marked interrupted.
+  - **The agent's `start_scan` is a queued server scan (T9.14):** in a lab workspace it no longer runs the pipeline
+    in the api process. It asks for the student's own scan through the same path as the dashboard and
+    `POST /api/labs/{lab}/scans` (`jobs.request`: lab policy for the deepest stage asked for, refusals audited
+    `policy.denied`; accepted scans audited `workspace.scan`), returns "queued", and the agent follows it with
+    `scan_status` (new `wait` argument, up to 300 s per call); when the scan finishes its findings join the agent's
+    session. `list_assets` reads the server store, the student's own scope only. The agent's other tools still run
+    in the api process. Cancelling or pausing the agent does not cancel a scan it already queued: cancel it from
+    the dashboard.
+  - **`start_scan` permission per stage:** the agent's tool gate no longer treats `start_scan`, `scan_status` and
+    `list_assets` as `vuln_scan`; `jobs.request` checks the permission of the deepest stage asked for, so a student
+    without vulnerability scanning can still run `stop_after: enumeration`, as on the HTTP route.
+  - **Each scanner job in its own working directory (T9.13):** allowlisted scanners run with the job's folder as
+    their working directory and its `tmp/` as `TMPDIR`/`TMP`/`TEMP` (`HOME` unchanged, so nuclei keeps its
+    templates): a student's agent in `<server dir>/workspaces/<lab>/<user id>/work/`, a worker scan in
+    `<server dir>/work/scans/<scan id>/` and a retest in `<server dir>/work/retests/…`, both removed afterwards.
+    Before, every scanner of every student started in the container's `/data`.
 - **Server image and compose:** Debian 13 (trixie) base with nmap 7.95; every downloaded scanner and the nuclei
   templates pinned by build args (`NUCLEI_VERSION`, `NUCLEI_TEMPLATES_VERSION`, `HTTPX_VERSION`, …) for reproducible
   builds. api and worker share named volumes for the nuclei templates and config (seeded from the image, updated by
-  `update-feeds`) and both mount Greenbone's GMP socket, because the students' agents (in api) run scans too.
+  `update-feeds`) and both mount Greenbone's GMP socket (since the agent's `start_scan` is queued, only the worker's
+  Stage 4 uses it).
   `AUTOPWN_TOOLS_FROM_PATH` makes the image's scanners win; `autopwn-server up`/`build` remove stale copies an older
   install left in the data volume.
 - **Team-only: the solo mode is removed (D17).** AutoPwn is a platform for university labs: the agent, every

@@ -18,8 +18,8 @@ specification (kept privately, not in this repository).
 > task was built; T9.8 records what changed. The same day added per-student isolation, the admin role with
 > lab-scoped staff, and profiles (T6.14–T6.16, T8.7, migration 0004), and the server-tools fixes (T9.9–T9.12).
 
-**Summary (2026-12-06):** 93 tasks · **83 done** · 3 in progress (T9.7, T9.13, T9.14) · 7 to do (TI.7, T9.15,
-T9.16, T10.1–T10.4). T7.6 was dropped and is not counted.
+**Summary (2026-12-06):** 93 tasks · **85 done** · 1 in progress (T9.7) · 7 to do (TI.7, T9.15, T9.16,
+T10.1–T10.4). T7.6 was dropped and is not counted.
 
 ---
 
@@ -773,12 +773,15 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
     - every Go scanner and the templates pinned by build args (nuclei v3.11.1, templates v10.5.4, httpx v1.13.0, subfinder v2.17.0, katana v1.9.0, dnsx v1.3.1, naabu v2.8.0, ffuf v2.3.0, gau v2.2.4) through `AUTOPWN_TOOL_VERSIONS`;
     - `AUTOPWN_TOOLS_FROM_PATH=1`: the image's scanners win over stale copies in the data volume (`autopwn-server up` / `build` delete those); in team mode a missing tool says "ask your administrator";
     - ffuf word list: SecLists `Web-Content/common.txt` (MIT, `deploy/server/wordlists/`);
-    - compose: api and worker share one definition: Greenbone's GMP socket and `AUTOPWN_GMP_*` in **api too** (the agents' `start_scan` runs there), named volumes for `~/nuclei-templates` and `~/.config/nuclei` shared by both (one `update-feeds` serves both), `shm_size: 1gb` for Chromium, optional `AUTOPWN_TIMEOUTS`; `AUTOPWN_RUN_ROOT` removed;
+    - compose: api and worker share one definition: Greenbone's GMP socket and `AUTOPWN_GMP_*` in **api too** (the agents' `start_scan` ran there until T9.14), named volumes for `~/nuclei-templates` and `~/.config/nuclei` shared by both (one `update-feeds` serves both), `shm_size: 1gb` for Chromium, optional `AUTOPWN_TIMEOUTS`; `AUTOPWN_RUN_ROOT` removed;
     - the installer creates the admin first (`autopwnai server init`).
-- [~] **T9.13 Per-user scanner working directory** (Should · S)
-  - Today the scanners of every workspace and every worker job run with the container's working directory `/data`, so whatever a scanner writes to its working directory lands in one folder shared by every student. Each job should run in its owner's folder. **In progress** (separate branch).
-- [~] **T9.14 The agent's `start_scan` through the Celery worker** (Should · M)
-  - Today a pipeline scan started by a student's agent runs inside the API process (policy-checked, scoped, audited, in the student's own workspace database); scans from the dashboard/API go to the worker. Route the agent's scans through the same queue so only workers run scanners. **In progress** (separate branch).
+- [x] **T9.13 Per-user scanner working directory** (Should · S · 2026-12-06)
+  - Before: the scanners of every workspace and every worker job ran with the container's working directory `/data`, so whatever a scanner wrote to its working directory landed in one folder shared by every student.
+  - **Done:** `recon/runner.py`: the context variable `WORKDIR`, set with `working_dir(path, cleanup=)`, is the default `cwd` of every allowlisted binary, and `TMPDIR`/`TMP`/`TEMP` point at its `tmp/` (`HOME` is left alone, so nuclei keeps its templates). A lab workspace runs each agent turn in `<server dir>/workspaces/<lab>/<user id>/work/` (`EngineSession(workdir=)`); the agent loop's parallel tool pool runs each call in a copy of the turn's context, so the folder follows it. Worker scans run in `<server dir>/work/scans/<scan id>/` and retests in `<server dir>/work/retests/<row>-<ns>/` (`jobs.scratch`), both removed when the job ends. `tests/recon/test_workdir.py`.
+- [x] **T9.14 The agent's `start_scan` through the Celery worker** (Should · M · 2026-12-06)
+  - Before: a pipeline scan started by a student's agent ran inside the API process; scans from the dashboard/API went to the worker.
+  - **Done:** `pipeline/backend.py`: the agent's `start_scan`, `scan_status` and `list_assets` go through the session's `ScanBackend`: `LocalScanBackend` (the in-process Orchestrator; tests and eval) or, in a lab workspace, `ServerScans` (`server/workspace.py`). Agent and dashboard scans share one path, `jobs.request`: `Policy.check` for the deepest stage asked for, refusals audited `policy.denied`, then `jobs.submit(owner_id=…)` (the student's own scan, lab and scope) to the scan workers; `routes/scans.py` uses it too, and an accepted agent scan is audited `workspace.scan`. `start_scan` returns "queued"; the agent follows with `scan_status` (`wait` 0–300 s), which adopts the findings into the session when the scan finishes; `list_assets` reads the server store in the student's owner scope. Results live in the server store, not the workspace `autopwn.db`; `sync_findings` does not file findings adopted from a server scan again unless the agent changed them. The tool gate no longer classes `start_scan`, `scan_status` and `list_assets` as `vuln_scan`: `jobs.request` checks the permission per stage, so a student without `vuln_scan` can still `stop_after: enumeration`, as on the HTTP route. `AUTOPWN_TIMEOUTS` (and the lab's RoE timeouts) now apply to the agent's own tools in a workspace too (`RateGovernor.set_timeouts`). The agent's other tools (network_scan, template_scan, the browser, …) still run in the API process, in the student's `work/` folder. `tests/server/test_workspace_scans.py`.
+  - **Not covered:** cancelling or pausing the agent's turn or workspace does not cancel a server scan it already queued (cancel it from the dashboard, `POST /api/scans/{id}/cancel`; there is no `cancel_scan` tool); the agent learns a scan finished only by polling `scan_status`.
 - [ ] **T9.15 Deploy the team-only version on the test server** (Must · S)
   - The test VM runs the previous version and is shut off. Steps: snapshot the VM → rebuild the image (`autopwn-server build`) → `autopwn-server up` (the API applies migration 0004) → `autopwn-server update-feeds` → `tools/server_e2e.py` end to end → measure a full scan's `nuclei[web]` run.
 - [ ] **T9.16 First team release** (Must · S)
@@ -830,7 +833,7 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
 | Rule | Tasks |
 |---|---|
 | Reject targets outside the approved scope | T1.1, T3.1, T6.8 |
-| B1 Configurable timeouts and rate limits | T1.2, T1.3, T9.9 |
+| B1 Configurable timeouts and rate limits | T1.2, T1.3, T9.9, T9.14 |
 | B2 Separate scanner adapters | T2.4 |
 | B3 Normalize before presenting | T4.1 |
 | B4 Detected ≠ validated | T2.2, T4.2, T4.6 |
@@ -843,7 +846,7 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
 | Component | Tasks |
 |---|---|
 | Backend API | T6.1 |
-| Orchestration engine | T5.1 |
+| Orchestration engine | T5.1, T9.14 |
 | Task queue | T6.2, T9.10, T9.14 |
 | Central database | T2.5, T6.1 |
 | Evidence storage | T4.4 |

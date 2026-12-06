@@ -101,7 +101,7 @@ flowchart LR
         MDNS[mDNS announce<br/>_autopwn._tcp + TLS]
     end
 
-    subgraph Workers["Celery worker (queued scans)"]
+    subgraph Workers["Celery worker (queued scans: dashboard, API, agent start_scan)"]
         AD[Scanner adapters<br/>nmap · nuclei · httpx · katana · ffuf · NSE · CVE matcher · OpenVAS · threat-intel]
         BR[Headless Chromium]
         VAL[Safe validators]
@@ -122,8 +122,9 @@ flowchart LR
     WEB & TUI -- HTTPS + WebSocket --> API
     API --> POL --> ORCH --> RD --> AD & VAL & BR
     AG --> POL
+    AG -- start_scan: jobs.request --> ORCH
     AG <--> GW <--> LLM
-    AG -. agent tools and its start_scan pipeline, policy-checked .-> TGT
+    AG -. agent single-tool calls, policy-checked, in the student's work/ folder .-> TGT
     AG --> WSD
     AD & VAL & BR --> TGT
     AD & VAL --> EV
@@ -136,7 +137,7 @@ flowchart LR
 
 **Key invariants:**
 1. **Every action goes through policy at dispatch,** whether it comes from a human click, the AI agent or a scheduled retest. The AI has no path around it.
-2. **Only the server touches targets.** Clients never run scanners. Queued scans run on the Celery worker; the agent's own tools, including the pipeline its `start_scan` tool starts, still run in the api process (§3a; moving `start_scan` to the worker is T9.14, in progress).
+2. **Only the server touches targets.** Clients never run scanners. Every pipeline scan is queued and runs on the Celery worker: from the dashboard, the API and the agent's `start_scan` alike (one path, `jobs.request`, T9.14). The agent's single-tool calls (`network_scan`, `template_scan`, the browser, safe checks) run in the api process, in the student's `work/` folder (§3a).
 3. **The LLM sees placeholders, never secrets** (§10).
 4. **Each stage saves its output as soon as it finishes,** so a failure never loses earlier results.
 5. **One student never sees another's work** (§6a): own workspace folder, own scope key, ownership by user id, events per audience.
@@ -145,15 +146,16 @@ flowchart LR
 
 | Process | Command | Runs | Touches targets? |
 |---|---|---|---|
-| **api** | `autopwnai server run` (`server/app.py`) | the REST API and WebSockets (`/api/events`, `/api/workspace`), the built dashboard, mDNS, the audit chain, the LLM gateway, and **every student's lab workspace** (`server/workspace.py`: one `EngineService` + `EngineSession` per lab × student) | **yes:** the agent's tools (scanners, browser, safe checks) and the pipeline its `start_scan` tool runs, in-process, after `Policy.check` and inside the student's scope |
-| **worker** | `autopwnai server worker` (`server/worker.py`, Celery, queue `scans`, 2 processes, prefetch 1, late ack) | the scans queued by `POST /api/labs/{lab}/scans` (dashboard, CLI, API) and dashboard retests (`autopwn.scan`, `autopwn.retest`) | yes: stages 1–8 through the `Orchestrator` (`server/jobs.py` `run_job`) |
+| **api** | `autopwnai server run` (`server/app.py`) | the REST API and WebSockets (`/api/events`, `/api/workspace`), the built dashboard, mDNS, the audit chain, the LLM gateway, and **every student's lab workspace** (`server/workspace.py`: one `EngineService` + `EngineSession` per lab × student) | **yes:** the agent's single-tool calls (scanners, browser, safe checks, `validate_findings`, `retest_findings`), in-process, after `Policy.check` and inside the student's scope, in `workspaces/<lab>/<user id>/work/`. Its `start_scan` only queues a scan (`ServerScans` → `jobs.request`) |
+| **worker** | `autopwnai server worker` (`server/worker.py`, Celery, queue `scans`, 2 processes, prefetch 1, late ack) | the scans queued through `jobs.request`: `POST /api/labs/{lab}/scans` (dashboard, CLI, API) and the agent's `start_scan` in a lab workspace; and dashboard retests (`autopwn.scan`, `autopwn.retest`) | yes: stages 1–8 through the `Orchestrator` (`server/jobs.py` `run_job`) |
 | **postgres**, **broker** | PostgreSQL 16, Redis 7 | the database; the Celery queue and the live-event pub/sub | no |
-| **Greenbone** | Greenbone's compose file | gvmd + the OpenVAS scanner, reached over the GMP Unix socket by **both** api and worker | yes, when Stage 4 asks it |
+| **Greenbone** | Greenbone's compose file | gvmd + the OpenVAS scanner, its GMP Unix socket is mounted in **both** api and worker; only the pipeline's Stage 4 uses it, so on a server with Redis it is the worker that calls it | yes, when Stage 4 asks it |
 
 - Without Redis (development) the API runs queued scans on a 2-thread pool of its own (`jobs.py` `_ThreadDispatcher`).
 - **Redelivery guard (T9.10):** Redis re-delivers an unacknowledged task after `visibility_timeout` = 12 h; `run_job` first claims the scan under a row lock (queued → running) and writes a heartbeat every 60 s, so a task that arrives twice never runs a scan again, a finished scan is never reopened, and a scan whose worker stopped beating for 5 minutes is closed as "interrupted".
-- **Working directory:** api and worker both run with the image's working directory `/data`; every scanner of every workspace and job starts there. Giving each job its owner's folder is **T9.13, in progress**.
-- **Where results land:** a queued scan writes to the central database under the owner's scope key (`<lab>/<user id>`) and to `lab_findings`; the agent's own work (its `start_scan` included) writes to the workspace's own `autopwn.db` and is copied into `lab_findings` after every turn (`Workspace.sync_findings`).
+- **Working directory (T9.13):** `recon/runner.py` runs every allowlisted binary in the context's `WORKDIR` (set with `working_dir()`), with `TMPDIR`/`TMP`/`TEMP` in its `tmp/`; `HOME` is unchanged, so nuclei keeps its templates. A student's agent turn runs in `<server dir>/workspaces/<lab>/<user id>/work/` (the parallel tool pool copies the context); a worker scan in `<server dir>/work/scans/<scan id>/` and a retest in `<server dir>/work/retests/…` (`jobs.scratch`), both removed when the job ends.
+- **Where results land:** a queued scan (the agent's `start_scan` included) writes to the central database under the owner's scope key (`<lab>/<user id>`) and to `lab_findings`; `scan_status` adopts its findings into the agent's session when it finishes, and `list_assets` reads the server store in that scope. The agent's other work writes to the workspace's own `autopwn.db` and is copied into `lab_findings` after every turn (`Workspace.sync_findings`, which skips findings adopted from a server scan unless the agent changed them).
+- **Timeouts:** `AUTOPWN_TIMEOUTS` and the lab's RoE timeouts apply to queued scans and, since 2026-12-06, to the agent's own tools in a workspace too (`RateGovernor.set_timeouts`).
 
 ### 3b. Deployment (Phase 9)
 
@@ -214,6 +216,7 @@ flowchart TD
 **Stage contract:**
 - `Stage.run(input, ctx) → output`. The inputs and outputs are typed models (§7) that match the doctor's §3 exactly.
 - **Adapter contract** (doctor's rule B2): `ScannerAdapter` (`adapters/base.py`) declares `name`, `capabilities` and `timeout_key`, and implements `available()`, `build_argv(job, governor)` (the rate profile's flags go in here) and `parse(result, job)`; `run()` does the rest. Adding a scanner means adding one adapter.
+- **Where an agent's scan runs (T9.14):** the agent's `start_scan`, `scan_status` and `list_assets` go through the session's `ScanBackend` (`pipeline/backend.py`): `LocalScanBackend` runs the `Orchestrator` in-process (tests, eval); a lab workspace injects `ServerScans` (`server/workspace.py`), which queues the scan for the workers through `jobs.request` and reads results from the server store in the student's scope.
 - **nuclei timing (T9.9):** the rate is per host: `-rl` = the profile's per-host rps × min(hosts, 10), `-bs` = hosts in parallel, `-ss host-spray`, `-mhe 5`, `-retries 1`, `-timeout 5`. The run's own timeout is sized from the job by `RateGovernor.sized_timeout()` (900–7,200 s, stretched by `quiet`) unless `AUTOPWN_TIMEOUTS` sets one; `-stats -sj` lets a timed-out run report how far it got (`partial`). A matcher with nothing to match (e.g. no threat-intel database) reports `skipped: <why>`.
 
 ---
@@ -225,7 +228,7 @@ process, one per lab × student** (§3a, §6 "Lab workspaces"), and works **on t
 
 | The agent… | through |
 |---|---|
-| starts and monitors scans | `start_scan`, `scan_status` |
+| starts and monitors scans | `start_scan` (on the server: queues the student's own scan for the workers), `scan_status` (`wait` 0–300 s; adopts the findings when the scan finishes) |
 | reads results | `list_assets`, `list_findings` (filters), `risk_summary` |
 | chooses what to validate and how | `propose_validation` → supervisor approval → `run_validation` |
 | goes deeper on web targets | the existing browser and web tools (`web_deep_scan`, DevTools tools) |
@@ -277,13 +280,13 @@ their `lab_staff` labs, a student the lab of their session.
 
 | Layer | How one student's work is kept apart |
 |---|---|
-| **Workspace folder** | `<server dir>/workspaces/<lab>/<user id>/` (`/data/server/workspaces/…` in the image): the agent's run folders (`runs/`), its own `autopwn.db` (scans, assets, findings, evidence index), `evidence/`, `memory.db`, `keys/`, `settings.json`. `EngineSession.create(run_root=, database=, evidence_root=, scope_key=)` pins them, so `AUTOPWN_RUN_ROOT` / `AUTOPWN_DATABASE_URL` cannot move them. Deleting a lab moves its workspaces to `<server dir>/archive/`. |
+| **Workspace folder** | `<server dir>/workspaces/<lab>/<user id>/` (`/data/server/workspaces/…` in the image): the agent's run folders (`runs/`), its own `autopwn.db` (the agent's own inventory, findings, evidence index; its `start_scan` results live in the server store), `evidence/`, `memory.db`, `keys/`, `settings.json`, and `work/` (the cwd and `TMPDIR` of its scanners, T9.13). `EngineSession.create(run_root=, database=, evidence_root=, scope_key=, workdir=)` pins them, so `AUTOPWN_RUN_ROOT` / `AUTOPWN_DATABASE_URL` cannot move them. Deleting a lab moves its workspaces to `<server dir>/archive/`. |
 | **Resume** | only by the id of one of the student's own saved sessions (`Workspace.run_path()` → `contained_run`); paths, `..` and other students' runs are refused; the client never gets a server path. |
 | **Scope key** | every store row (`scans`, `assets`, `services`, `findings`, `finding_sources`, `evidence`) carries a `scope_key`; a server scan uses `owner_scope(lab, user id)` = `"<lab>/<user id>"` (`db/store.py`). `findings` is keyed by `(scope_key, id)`, so identical findings of two students never overwrite each other. |
 | **Ownership** | by user id, not username: `scans.owner_id`, `lab_findings.owner_id`, `approvals.requested_by_id`; `lab_findings` is unique per (lab, owner, finding). |
 | **Events** | `events.audience`: `staff` (the default: activity, alerts), `user` (staff + `events.user_id`), `lab` (everyone in the lab); an event about a scan goes to the scan's owner. A student's stream skips what is not theirs (`events.visible()`), so it can have gaps in `seq`. |
 | **API** | students see only their own scans, findings, evidence files, approvals, reports and LLM budget; `GET /api/labs/public` lists open labs without saying who is a member (opening a lab you are not in fails like a wrong PIN). |
-| **Known gap** | scanners of every workspace and job share the working directory `/data` (T9.13, in progress). |
+| **Working directory** | each workspace's scanners run in its own `work/`; each worker scan or retest in its own folder under `<server dir>/work/`, removed afterwards (T9.13). |
 
 ### Profiles (T6.16)
 
@@ -336,7 +339,7 @@ Checked in this order before every job or tool call; the first failure refuses i
 4. inside the Rules of Engagement time window
 5. **scope:** every target inside (lab scope ∩ student slice); ranges fully covered and not overlapping exclusions; at most 65,536 addresses per target
 
-An allowed job carries the lab's rate profile to the worker. Token budgets are enforced by the LLM gateway.
+The agent's `start_scan` is checked twice: the tool gate checks identity, lab, window and scope (it carries no technique of its own), then `jobs.request` checks the permission of the deepest stage asked for, as `POST /api/labs/{lab}/scans` does: a student without `vuln_scan` can still `stop_after: enumeration`. An allowed job carries the lab's rate profile to the worker. Token budgets are enforced by the LLM gateway.
 
 ### Server internals (Phase 6)
 | Piece | Module | Notes |
@@ -347,10 +350,10 @@ An allowed job carries the lab's rate profile to the worker. Token budgets are e
 | Labs, staff, permissions | `labs.py`, `permissions.py` | scope, RoE, members, staff (`lab_staff`, `staff_role()`); effective permissions never wider than the lab's rules |
 | Routes | `routes/auth.py`, `admin.py`, `profile.py`, `scans.py`, `findings.py`, `reports.py`, `approvals.py`, `audit.py`, `events.py`, `llm.py`, `policy.py`, `workspace.py` | sign-in; users, labs, members, staff, alerts, sessions; profile; the rest per row below |
 | Policy | `policy.py` | identity → lab → permission → window → scope → rate |
-| Jobs | `jobs.py`, `worker.py` | Celery on the `scans` queue (or a thread pool without Redis); a row-lock claim + heartbeat so a redelivered task never reruns a scan (`visibility_timeout` 12 h); workers re-check the lab before running; results under the owner's scope key |
+| Jobs | `jobs.py`, `worker.py` | `jobs.request`: the one way a scan is asked for (HTTP route and the agent's `start_scan`): `Policy.check` for the deepest stage, refusals audited `policy.denied`, then `submit(owner_id=…)`; Celery on the `scans` queue (or a thread pool without Redis); a row-lock claim + heartbeat so a redelivered task never reruns a scan (`visibility_timeout` 12 h); workers re-check the lab before running; results under the owner's scope key |
 | Audit | `audit.py` | one SHA-256 chain in `audit_events`; advisory lock on PostgreSQL; JSONL/CSV export |
 | Live events | `events.py` | per-lab gap-free sequence numbers in `events`; an `audience` per event; Redis pub/sub; WebSocket with resync |
-| Lab workspaces | `workspace.py`, `routes/workspace.py` | one engine session per (lab, student) behind the T5.2 service, **in the api process**, in its own folder (§6a); `wss://…/api/workspace`; model via the gateway, tool calls through `Policy.check`, validation through the lab's rule; student command list only |
+| Lab workspaces | `workspace.py`, `routes/workspace.py` | one engine session per (lab, student) behind the T5.2 service, **in the api process**, in its own folder (§6a); `wss://…/api/workspace`; model via the gateway, tool calls through `Policy.check`, validation through the lab's rule; student command list only; `ServerScans` (the session's `ScanBackend`) turns `start_scan` into the student's own queued scan, audited `workspace.scan` |
 | Lab findings | `findings.py`, `routes/findings.py` | `lab_findings` per (lab, student, finding) from scans (a sink beside the store) and agents (synced per turn); `finding_events` history; sign-off; remediation steps; retest on the dispatcher |
 | Reports | `reports.py`, `routes/reports.py` | lab reports with the existing templates (HTML/PDF); pandas aggregates and CSV (formula cells neutralised) |
 | Supervision | `routes/workspace.py` | list workspaces per lab, transcript (any lab role), pause (read-only) and stop (owner, supervisor, admin) |
@@ -609,11 +612,11 @@ AutoPwn AI/
 │   ├── mcp/                 # MCP client and presets (the engine's extra tools, on the server)
 │   ├── govern/              # scope gate, rate governor, vault, redaction, audit chain
 │   ├── browser/             # Playwright engine, DevTools tools, web_deep_scan
-│   ├── recon/               # allowlisted runner, scanners, installer, network/TLS, target model
+│   ├── recon/               # allowlisted runner (per-job working dir), scanners, installer, network/TLS, target model
 │   ├── detect/              # signatures, safe verification, findings pipeline, coverage
 │   ├── models/              # typed v2 records: scope, assets, services, findings, evidence
 │   ├── adapters/            # ScannerAdapter + nmap XML, NSE, OpenVAS, web and passive adapters
-│   ├── pipeline/            # Stage base, orchestrator, stages/ (1–8), evidence store, validators, retest
+│   ├── pipeline/            # Stage base, orchestrator, stages/ (1–8), scan backends, evidence store, validators, retest
 │   ├── vulndb/              # offline NVD / KEV / EPSS mirror and CPE matcher
 │   ├── intel/               # threat-intel feeds, store, matcher, traffic ingest, classifier
 │   ├── db/                  # SQLAlchemy tables, Alembic migrations 0001–0004, the v2 store (scope keys)
@@ -649,6 +652,7 @@ autopwnai run --lab ──────────┴▶ EngineClient ══ pin
                                   EngineSession ──┼──▶ ToolRegistry: native tools + MCP
                                                   ├──▶ ScopeGuard · Vault · Redactor · AuditLog · lab policy
                                                   ├──▶ FindingsPipeline · SafeVerifier · Coverage
+                                                  ├──▶ ScanBackend (ServerScans): start_scan ─▶ jobs.request ─▶ Celery worker
                                                   └──▶ TargetMemory · KnowledgeBase · Conversation
 ```
 
@@ -656,7 +660,7 @@ autopwnai run --lab ──────────┴▶ EngineClient ══ pin
   - Hosts, wildcards and URLs must match an in-scope entry and no exclusion.
   - **A CIDR target must be fully covered by the scope, must not overlap an exclusion, and may cover at most 65,536 addresses.** nmap-style ranges are refused.
   - Active tools also need the authorization acknowledgement.
-- **Scanners** run through an allowlisted, argv-only runner with time limits. nuclei excludes intrusive tags.
+- **Scanners** run through an allowlisted, argv-only runner with time limits, in the context's working directory (`recon/runner.py` `WORKDIR`, §3a). nuclei excludes intrusive tags.
 - **MCP:** each server runs on its own event-loop thread; untrusted servers' tools need approval.
 
 ---
@@ -666,7 +670,7 @@ autopwnai run --lab ──────────┴▶ EngineClient ══ pin
 | Rule | Enforced by |
 |---|---|
 | Reject targets outside the approved scope | `ScopeGuard` (range-aware) + policy at dispatch + a re-check in every worker |
-| B1 Configurable timeouts and rate limits | Profile timeouts per adapter, `AUTOPWN_TIMEOUTS` on the server, job-sized nuclei timeouts; rate governor (token bucket per host, 429/503 backoff); scanner rate flags (nuclei per host) |
+| B1 Configurable timeouts and rate limits | Profile timeouts per adapter, `AUTOPWN_TIMEOUTS` on the server (queued scans and the agents' own tools), job-sized nuclei timeouts; rate governor (token bucket per host, 429/503 backoff); scanner rate flags (nuclei per host) |
 | B2 Separate scanner adapters | `ScannerAdapter` interface |
 | B3 Normalize before presenting | Stage 5; the dashboard and reports read only normalized findings |
 | B4 Detected ≠ validated | Finding status (`detected` vs Confirmed/Unconfirmed/Inconclusive); shown separately |
@@ -691,9 +695,11 @@ autopwnai run --lab ──────────┴▶ EngineClient ══ pin
 
 | Item | State |
 |---|---|
-| T9.13 Each scanner job in its owner's working directory (today every scanner starts in `/data`) | in progress |
-| T9.14 The agent's `start_scan` through the Celery worker (today it runs in the api process) | in progress |
 | T9.15 Deploy the team-only version on the test server: snapshot, rebuild the image, `up` (migration 0004), `update-feeds`, end-to-end check, measure `nuclei[web]` | open (the VM is shut off) |
 | T9.7 CI green on GitHub (the branch is not pushed; `main` was last pushed 2026-11-23) | in progress |
 | T9.16 First release: license, version (`0.1.0` package vs `2.0.0` dashboard), README screenshots | open |
 | TI.7 Threat-intel dashboard panel · Phase 10 (T10.1–T10.4) | open |
+| Cancelling or pausing the agent's turn or workspace does not cancel a server scan it already queued; cancel it from the dashboard (`POST /api/scans/{id}/cancel`); there is no `cancel_scan` agent tool | known limitation |
+| The agent learns that a queued scan finished only by polling `scan_status` | known limitation |
+| `autopwnai intel ingest` prints the contacts it finds but never creates findings | known limitation |
+| Workspaces do not read a server config file (`config.toml`): they use the defaults, so e.g. threat-intel external lookups stay off | known limitation |

@@ -45,14 +45,14 @@
 | T9.8 Team-only: solo mode removed, thin client (D17) | done |
 | T9.9–T9.12 Server tools: nuclei web/network split + per-host rate, redelivery guard, one intel database, pinned trixie image | done in code; the nuclei web run is measured after T9.15 |
 | T9.7 CI | in progress: the jobs are written and go green on GitHub after the push |
-| T9.13 Per-user scanner working directory · T9.14 the agent's `start_scan` through the Celery worker | in progress |
+| T9.13 Per-user scanner working directory · T9.14 the agent's `start_scan` queued on the Celery workers (2026-12-06) | done |
 | T9.15 Deploy the team-only version on the test server · T9.16 First team release (license, version, screenshots) | open |
 | TI.7 Threat-intel dashboard panel | open |
 | P10 Evaluation & demo | open |
 
-**Tasks:** 93 · 83 done · 3 in progress · 7 open (details and the same numbers in [`TASKS.md`](TASKS.md)).
+**Tasks:** 93 · 85 done · 1 in progress · 7 open (details and the same numbers in [`TASKS.md`](TASKS.md)).
 
-**Where it runs today:** everything above is merged on `feat/team-only` (868 tests pass, 8 skipped) but not pushed
+**Where it runs today:** everything above is merged on `feat/team-only` (881 tests pass, 8 skipped) but not pushed
 (GitHub `main` was last pushed 2026-11-23) and **not deployed**: the test server still runs the previous version
 and is shut off. Next: T9.15, then the push (T9.7 goes green) and T9.16.
 
@@ -235,7 +235,9 @@ events per audience), the admin role and lab-scoped staff (`lab_staff`), profile
 - backups;
 - CI integration job;
 - server tools that finish in time and never run twice (T9.9–T9.12): nuclei split into web and network runs with a per-host rate and a job-sized timeout, redelivered tasks refused, one threat-intel database, a pinned image;
-- still open: each job in its owner's working directory (T9.13), the agent's scans through the worker (T9.14), deploying this version on the test server (T9.15), the first release (T9.16).
+- each scanner job in its own working directory (T9.13): a student's agent turns in `workspaces/<lab>/<user id>/work/`, worker scans and retests in `work/scans/<id>/` and `work/retests/…` (removed afterwards);
+- the agent's `start_scan` queued on the workers like a dashboard scan (T9.14): one path (`jobs.request`) for both, followed with `scan_status`; the agent's single-tool calls still run in the api process, in the student's `work/` folder;
+- still open: deploying this version on the test server (T9.15), the first release (T9.16).
 
 **DoD:** on a clean machine with Docker, the server is up and the first lab is created in under 10 minutes; a full scan of the cyber range finishes with every scanner inside its time limit.
 

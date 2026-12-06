@@ -20,7 +20,7 @@ The drawings are in [`diagrams/AutoPwn-AI.drawio`](diagrams/AutoPwn-AI.drawio) (
  ──────                     ───────                       ───────────────────────────────────────────────
  Admin       ─▶ autopwn-server (shell) + web dashboard ┐  ┌─▶ api      FastAPI · dashboard · mDNS · audit · LLM gateway
  Supervisor  ─▶ web dashboard ─────────────────────────┼──┤            + every student's AI workspace (agent + its tools)
- Viewer      ─▶ web dashboard ─────────────────────────┤  ├─▶ worker   Celery: the scans queued from the dashboard / API
+ Viewer      ─▶ web dashboard ─────────────────────────┤  ├─▶ worker   Celery: every queued scan (dashboard / API / agent)
  Student     ─▶ TUI / CLI (or the web student view) ───┘  ├─▶ postgres labs · users · staff · scans · findings · audit · events
                          HTTPS + WebSocket, pinned TLS     ├─▶ broker   Redis: job queue + live events
                                                            └─▶ Greenbone OpenVAS (GMP socket, safe checks only)
@@ -28,9 +28,10 @@ The drawings are in [`diagrams/AutoPwn-AI.drawio`](diagrams/AutoPwn-AI.drawio) (
 
 - Clients never run scanners or hold API keys; everything that touches a target runs on the server.
 - **Where the agent runs:** each student's AI agent lives in the **api** process, one per lab × student, in its own
-  folder `workspaces/<lab>/<user id>/`. Its tools, and the pipeline its `start_scan` tool runs, execute there
-  (policy-checked, scoped, audited). Scans queued through `POST /api/labs/{lab}/scans` run on the **worker**.
-  Moving the agent's `start_scan` to the worker is T9.14 (in progress).
+  folder `workspaces/<lab>/<user id>/`. Its single-tool calls (`network_scan`, `template_scan`, the browser, safe
+  checks) execute there, policy-checked, scoped and audited, with the scanners working in the folder's `work/`.
+- **Where scans run:** every pipeline scan runs on the **worker**, in its own folder `work/scans/<scan id>/` (removed
+  afterwards): those queued through `POST /api/labs/{lab}/scans` and those the agent's `start_scan` queues (T9.14).
 
 ---
 
@@ -163,9 +164,32 @@ resumes only their own saved sessions (by run id), and nothing in it is visible 
 There are two ways to start, and both go through the same policy:
 - **A, the pipeline:** New scan (web student view, or the API) → targets `10.10.0.0/25` → all stages. This is queued
   for the **worker**.
-- **B, the AI:** *"scan my range and find what's exploitable"*. The agent calls `start_scan(targets=[…])`; each tool
-  call passes `Policy.check` and the pipeline runs **in the api process**, in the student's workspace (T9.14 will
-  queue it for the worker instead).
+- **B, the AI:** *"scan my range and find what's exploitable"*. The agent calls `start_scan(targets=[…])`. It goes
+  through the same `jobs.request` as A (the policy below, for the deepest stage asked for; refusals audited
+  `policy.denied`), is queued for the **worker** as ahmed's own scan (audited `workspace.scan`) and returns
+  "queued" at once. The agent then calls `scan_status(scan_id, wait=…)` (up to 300 s per call) until the scan
+  finishes; the finished scan's findings join the agent's session, so it can explain, validate and report them.
+
+```mermaid
+sequenceDiagram
+    participant A as AI agent (api process, ahmed's workspace)
+    participant J as jobs.request (api process)
+    participant Q as Redis queue
+    participant W as Celery worker
+    participant DB as PostgreSQL (server store)
+    A->>J: start_scan(targets, stop_after)
+    J->>J: Policy.check (deepest stage) · audit
+    J->>DB: scans row (queued, owner = ahmed)
+    J->>Q: autopwn.scan
+    J-->>A: "queued" (scan_id)
+    Q->>W: run_job (in work/scans/SCAN-ID/)
+    W->>DB: stages 1–8, findings under ahmed's scope key
+    A->>DB: scan_status(scan_id, wait ≤ 300 s), polled
+    DB-->>A: finished → findings adopted into the session
+```
+
+- Cancelling or pausing the agent does not cancel a scan it already queued: cancel it from the dashboard
+  (`POST /api/scans/{id}/cancel`); there is no `cancel_scan` tool yet.
 
 ```
 POST /api/labs/LAB-7K2Q9M/scans  {targets:["10.10.0.0/25"], stop_after:"evidence"}
@@ -225,8 +249,9 @@ flowchart TD
 | **8 Evidence** | One record per item: SHA-256, UTC time, scanner, stage, asset, finding. |
 
 **Where the results land:** the central database under `ahmed.s`'s scope key, and the lab's findings table as his
-(`lab_findings`, owner `ahmed.s`). Another student who scans the same host keeps separate findings. The agent's own
-scans land in his workspace database and are copied into `lab_findings` after every turn.
+(`lab_findings`, owner `ahmed.s`). Another student who scans the same host keeps separate findings. The agent's
+`start_scan` scans land there too; what its single-tool calls find lands in his workspace database and is copied
+into `lab_findings` after every turn.
 
 ### Stage 6 in detail: where the AI and the human come in
 
@@ -235,7 +260,7 @@ sequenceDiagram
     participant A as AI agent (api process)
     participant API as FastAPI
     participant Sup as Supervisor or co-supervisor (dashboard)
-    participant R as Runner (agent tool or worker)
+    participant R as Runner (agent's validate_findings in the api process, or Stage 6 of a worker scan)
     A->>API: validate_findings([{F-12, "mysql-handshake", reason}])
     API->>API: Policy: validation = needs approval for ahmed.s
     API-->>Sup: approval request (approval.requested event, Approvals page)

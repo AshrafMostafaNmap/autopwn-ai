@@ -1,4 +1,7 @@
-"""Celery workers (T6.2): the only processes that run scanners.
+"""Celery workers (T6.2): they run every queued scan — from the dashboard, the
+HTTP API and the agent's start_scan in a lab workspace (T9.14). The agent's
+single-tool calls (network_scan, template_scan, the browser, …) run in the API
+process instead, in the student's workspace work/ folder.
 
     autopwnai server worker            # needs AUTOPWN_SERVER_REDIS and the same database as the API
 

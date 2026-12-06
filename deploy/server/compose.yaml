@@ -1,8 +1,9 @@
 # AutoPwn team server: the whole server as one compose project (T9.1).
 #
 #   api        FastAPI + web dashboard, HTTPS :8443, mDNS announce,  (host network)
-#              the students' AI workspaces (their agent's scanners)
-#   worker     Celery: runs the queued scans from the dashboard/API   (host network)
+#              the students' AI workspaces (their agent's single-tool calls)
+#   worker     Celery: runs every queued scan: dashboard, API and     (host network)
+#              the agents' start_scan
 #   postgres   AutoPwn's database                                     (127.0.0.1 only)
 #   broker     Redis: job queue + live events                         (127.0.0.1 only)
 #   Greenbone  OpenVAS Community Edition, Greenbone's own compose file, included unchanged
@@ -19,10 +20,12 @@ include:
   # Greenbone's official file is downloaded by the installer (not shipped with AutoPwn).
   - ../openvas/greenbone.yml
 
-# api and worker are the same image with the same mounts and settings: both run scans
-# (the worker the dashboard's queued scans, the api the students' agent workspaces,
-# whose start_scan pipeline runs in-process), so both reach Greenbone's GMP socket and
-# share one copy of the nuclei templates.
+# api and worker are the same image with the same mounts and settings: both run scanners
+# (the worker every queued pipeline scan, the agents' start_scan included, each in
+# /data/server/work/scans/<id>; the api the agents' single-tool calls such as network_scan and
+# template_scan, in each student's /data/server/workspaces/<lab>/<user id>/work), so both share
+# one copy of the nuclei templates. Only the pipeline's stage 4 uses Greenbone's GMP
+# socket, so in practice only the worker talks to OpenVAS; the api keeps the mount.
 x-autopwn: &autopwn
   image: ${AUTOPWN_IMAGE:-ghcr.io/ashrafmostafanmap/autopwn-server:latest}
   build:

@@ -1,14 +1,18 @@
 """Scan jobs (T6.2): the pipeline runs on workers, never in the API process.
 
-    API       policy check → Scan row (queued) → dispatch
+    API       request(): policy check → Scan row (queued) → dispatch
     worker    re-checks the lab (open, time window) → builds the stage context
               from the lab: student scope, rules, rate profile, evidence,
               threat intel, approvals → runs the Orchestrator → events
 
-With Redis configured, dispatch is a Celery task on the "scans" queue and
-`autopwnai server worker` processes run it (these are the only processes that
-start scanners). Without Redis (one machine, development) the server runs
-jobs on a small thread pool of its own.
+Every queued scan comes through request(): the dashboard, the HTTP API and the
+agent's start_scan in a lab workspace (T9.14). With Redis configured, dispatch
+is a Celery task on the "scans" queue and `autopwnai server worker` processes
+run it, each job in its own working directory (scratch(), T9.13). Without
+Redis (one machine, development) the server runs jobs on a small thread pool
+of its own. The agent's single-tool calls (network_scan, template_scan, the
+browser, …) are not jobs: they run in the API process, in the student's
+workspace work/ folder.
 """
 from __future__ import annotations
 

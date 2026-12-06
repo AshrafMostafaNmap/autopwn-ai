@@ -168,7 +168,8 @@ def reset_pin(args, console, s: ServerSettings) -> int:
 
 
 def worker(args, console, s: ServerSettings) -> int:
-    """`server worker`: run queued scans (needs Redis; the only process that starts scanners)."""
+    """`server worker`: run queued scans — dashboard, API and the agent's start_scan (needs Redis).
+    The agent's single-tool calls run in the API process, in the student's work/ folder."""
     if not s.redis_url:
         console.print("[red]workers need Redis[/]: set AUTOPWN_SERVER_REDIS (e.g. redis://redis:6379/0); without it "
                       "the API server runs scans itself on a small thread pool")
