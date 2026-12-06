@@ -4,20 +4,28 @@ import { api, type Preferences } from "../api";
 import { useAuth } from "../auth";
 import { applyUiPreferences } from "./Profile";
 
-const STAFF_NAV: [string, string][] = [
+// [path, label, admins only]
+const STAFF_NAV: [string, string, boolean?][] = [
   ["/labs", "Labs"],
   ["/findings", "Findings"],
   ["/approvals", "Approvals"],
   ["/alerts", "Alerts"],
   ["/audit", "Audit"],
   ["/users", "Users"],
+  ["/models", "Models", true],
   ["/profile", "Profile"],
 ];
 
-const STUDENT_NAV: [string, string][] = [
+const STUDENT_NAV: [string, string, boolean?][] = [
   ["/student", "My lab"],
   ["/profile", "Profile"],
 ];
+
+/** The side navigation for a role: the Models page is for admins only. */
+export function navFor(role: string): [string, string][] {
+  if (role === "student") return STUDENT_NAV.map(([to, label]) => [to, label]);
+  return STAFF_NAV.filter(([, , adminOnly]) => !adminOnly || role === "admin").map(([to, label]) => [to, label]);
+}
 
 export default function Layout() {
   const { session, signOut } = useAuth();
@@ -31,7 +39,7 @@ export default function Layout() {
     return () => applyUiPreferences(undefined);
   }, [userId]);
   if (!session) return null;
-  const nav = session.user.role === "student" ? STUDENT_NAV : STAFF_NAV;
+  const nav = navFor(session.user.role);
   return (
     <div className="shell">
       <aside className="side">

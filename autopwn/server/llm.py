@@ -18,11 +18,19 @@ llm.json:
                 "ollama/llama3.1": {"api_base": "http://ollama:11434"}},
      "keys": {"ANTHROPIC_API_KEY": "sk-…"},         # optional: instead of the environment
      "student_budget": 200000, "lab_budget": 0, "lab_budgets": {"LAB-…": 2000000}}
+
+The file is written by `autopwn-server models llm.json` or by an admin from
+the dashboard's Models page (T8.8). Every process re-reads it when it changes
+(its size, mtime or inode), so a change takes effect without a restart.
+Writes are atomic (a private temp file, then a rename) and the file is mode 600.
 """
 from __future__ import annotations
 
 import json
+import logging
 import os
+import re
+import tempfile
 import threading
 import time
 from dataclasses import dataclass, field
@@ -36,6 +44,12 @@ from ..db.tables import LlmUsageRow
 DEFAULT_STUDENT_BUDGET = 200_000
 MAX_TOKENS_CAP = 8192
 CHARS_PER_TOKEN = 4
+MANAGED = ("models", "keys", "student_budget", "lab_budget", "lab_budgets")
+MODEL_ID = re.compile(r"^[a-z][a-z0-9_]{1,39}/[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$")
+KEY_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{1,63}$")
+_KEYLIKE = re.compile(r"\b(sk|pk|key|gsk|xai|AIza)[-_A-Za-z0-9*.]{10,}")
+
+log = logging.getLogger(__name__)
 
 
 class BudgetExceeded(PermissionError):
@@ -53,6 +67,8 @@ class GatewayConfig:
     student_budget: int = DEFAULT_STUDENT_BUDGET
     lab_budget: int = 0
     lab_budgets: dict[str, int] = field(default_factory=dict)
+    extra: dict = field(default_factory=dict)                 # fields of llm.json this code doesn't manage
+    env_models: set[str] = field(default_factory=set)         # offered by AUTOPWN_SERVER_MODELS only
 
     @classmethod
     def load(cls, path: Path) -> GatewayConfig:
@@ -63,18 +79,74 @@ class GatewayConfig:
                       keys={str(k): str(v) for k, v in (d.get("keys") or {}).items()},
                       student_budget=int(d.get("student_budget", DEFAULT_STUDENT_BUDGET)),
                       lab_budget=int(d.get("lab_budget", 0)),
-                      lab_budgets={str(k): int(v) for k, v in (d.get("lab_budgets") or {}).items()})
+                      lab_budgets={str(k): int(v) for k, v in (d.get("lab_budgets") or {}).items()},
+                      extra={k: v for k, v in d.items() if k not in MANAGED})
         for m in filter(None, (x.strip() for x in os.environ.get("AUTOPWN_SERVER_MODELS", "").split(","))):
-            cfg.models.setdefault(m, {})
+            if m not in cfg.models:
+                cfg.models[m] = {}
+                cfg.env_models.add(m)
         return cfg
 
     def save(self, path: Path) -> None:
+        """Atomically, mode 600 from the start: a private temp file in the same
+        folder, then a rename over llm.json. Models that come only from the
+        environment stay out of the file."""
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"models": self.models, "keys": self.keys, "student_budget": self.student_budget,
-                                   "lab_budget": self.lab_budget, "lab_budgets": self.lab_budgets}, indent=2))
-        tmp.chmod(0o600)
-        tmp.replace(path)
+        models = {m: spec for m, spec in self.models.items() if m not in self.env_models}
+        data = {**self.extra, "models": models, "keys": self.keys, "student_budget": self.student_budget,
+                "lab_budget": self.lab_budget, "lab_budgets": self.lab_budgets}
+        fd, tmp = tempfile.mkstemp(prefix=".llm-", suffix=".tmp", dir=path.parent)   # created 0600
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+
+
+def _signature(path: Path) -> tuple | None:
+    """What changes when llm.json is rewritten (a rename gives a new inode)."""
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return st.st_ino, st.st_size, st.st_mtime_ns
+
+
+def _hint(value: str) -> str:
+    return f"…{value[-4:]}" if len(value) >= 12 else ""
+
+
+def check_model_id(model: str) -> str:
+    from ..llm.catalog import PROVIDERS
+    model = (model or "").strip()
+    if not MODEL_ID.match(model) or ".." in model or "//" in model:
+        raise GatewayError("a model id is provider/model, e.g. anthropic/claude-sonnet-5-5 "
+                           "(letters, digits and . _ - : / @ + only)")
+    if model.split("/", 1)[0] not in PROVIDERS:
+        raise GatewayError(f"unknown provider {model.split('/', 1)[0]!r}: use one of {', '.join(PROVIDERS)} "
+                           "(any OpenAI-compatible server: openai_compatible/<model> with its API base)")
+    return model
+
+
+def check_key_name(name: str) -> str:
+    if not KEY_NAME.match(name or ""):
+        raise GatewayError("a key name looks like an environment variable: letters, digits and _ "
+                           "(e.g. ANTHROPIC_API_KEY)")
+    return name
+
+
+def check_api_base(url: str) -> str:
+    from urllib.parse import urlparse
+    url = (url or "").strip()
+    u = urlparse(url)
+    if len(url) > 300 or u.scheme not in ("http", "https") or not u.hostname or any(c.isspace() for c in url):
+        raise GatewayError("the API base is an http(s) URL, e.g. http://ollama:11434")
+    return url
 
 
 def _estimate(messages: list[dict], tools: list[dict]) -> int:
@@ -93,9 +165,41 @@ def _cost(model: str, prompt: int, completion: int, reported: float | None) -> f
 class LlmGateway:
     def __init__(self, db: Database, path: Path, *, provider_factory=None, clock=time.time):
         self.db, self.path, self.clock = db, path, clock
-        self.config = GatewayConfig.load(path)
+        self._cfg_lock = threading.RLock()
+        self._sig = _signature(path)
+        self._config = GatewayConfig.load(path)
         self._provider_factory = provider_factory or self._provider
         self._lock = threading.Lock()
+
+    # ── the configuration, always as on disk ───────────────────────────
+    @property
+    def config(self) -> GatewayConfig:
+        """llm.json as it is now: re-read when another process (the API of a
+        sibling worker, `autopwn-server models`) has rewritten it."""
+        sig = _signature(self.path)
+        if sig != self._sig:
+            with self._cfg_lock:
+                sig = _signature(self.path)
+                if sig != self._sig:
+                    try:
+                        self._config = GatewayConfig.load(self.path)
+                    except (OSError, ValueError, TypeError) as e:     # half-written by hand: keep what works
+                        log.warning("llm.json not reloaded: %s", type(e).__name__)
+                    self._sig = sig
+        return self._config
+
+    @config.setter
+    def config(self, cfg: GatewayConfig) -> None:
+        self._config = cfg
+
+    def _write(self, change) -> None:
+        """Read-modify-write under the lock, then save; this process's copy
+        is current at once, the others see the new file on their next call."""
+        with self._cfg_lock:
+            cfg = self.config
+            change(cfg)
+            cfg.save(self.path)
+            self._sig = _signature(self.path)
 
     # ── configuration (supervisor) ─────────────────────────────────────
     def offered(self) -> list[str]:
@@ -104,9 +208,142 @@ class LlmGateway:
     def set_lab_budget(self, lab_id: str, tokens: int) -> None:
         if tokens < 0:
             raise GatewayError("a budget is a whole number ≥ 0 (0 = no lab limit)")
-        with self._lock:
-            self.config.lab_budgets[lab_id] = int(tokens)
-            self.config.save(self.path)
+        self._write(lambda c: c.lab_budgets.__setitem__(lab_id, int(tokens)))
+
+    # ── configuration (admin: the dashboard's Models page) ─────────────
+    def _key_status(self, cfg: GatewayConfig, name: str) -> tuple[bool, str, str]:
+        """(set, source, masked hint) for a key slot; never the value."""
+        if cfg.keys.get(name):
+            return True, "server", _hint(cfg.keys[name])
+        if os.environ.get(name):
+            return True, "environment", _hint(os.environ[name])
+        return False, "", ""
+
+    def admin_view(self) -> dict:
+        from ..llm.catalog import PROVIDERS
+        cfg = self.config
+        models = []
+        for m in sorted(cfg.models):
+            spec = cfg.models[m]
+            prov = PROVIDERS.get(m.split("/", 1)[0])
+            env = spec.get("api_key_env") or ""
+            key_set = self._key_status(cfg, env)[0] if env else False
+            models.append({"id": m, "provider": m.split("/", 1)[0], "provider_label": prov.label if prov else "",
+                           "api_base": spec.get("api_base") or "", "api_key_env": env, "key_set": key_set,
+                           "key_required": prov.requires_key if prov else True,
+                           "source": "environment" if m in cfg.env_models else "server"})
+        names = set(cfg.keys) | {s.get("api_key_env") for s in cfg.models.values() if s.get("api_key_env")}
+        keys = []
+        for n in sorted(names):
+            ok, source, hint = self._key_status(cfg, n)
+            keys.append({"name": n, "set": ok, "source": source, "hint": hint,
+                         "used_by": sorted(m for m, s in cfg.models.items() if s.get("api_key_env") == n)})
+        providers = [{"id": p.id, "label": p.label, "env_var": p.env_var, "requires_key": p.requires_key,
+                      "api_base": p.api_base or "", "needs_api_base": p.needs_api_base,
+                      "featured": list(p.featured), "note": p.note} for p in PROVIDERS.values()]
+        return {"models": models, "keys": keys, "student_budget": cfg.student_budget, "lab_budget": cfg.lab_budget,
+                "providers": providers}
+
+    def set_model(self, model: str, *, api_base: str | None = None, api_key_env: str | None = None) -> dict:
+        """Add or update a model. None leaves a field as it is (a new model:
+        the provider's defaults); "" clears it."""
+        from ..llm.catalog import PROVIDERS
+        model = check_model_id(model)
+        prov = PROVIDERS[model.split("/", 1)[0]]
+        if api_base:
+            api_base = check_api_base(api_base)
+        if api_key_env:
+            api_key_env = check_key_name(api_key_env.strip())
+        out: dict = {}
+
+        def change(cfg: GatewayConfig) -> None:
+            new = model not in cfg.models
+            spec = dict(cfg.models.get(model) or {})
+            for name, given, default in (("api_base", api_base, prov.api_base),
+                                         ("api_key_env", api_key_env, prov.env_var)):
+                value = default if given is None and new else given
+                if value:
+                    spec[name] = value
+                elif value is not None:
+                    spec.pop(name, None)
+            if prov.needs_api_base and not spec.get("api_base"):
+                raise GatewayError(f"{prov.label} needs an API base URL")
+            cfg.models[model] = spec
+            cfg.env_models.discard(model)                        # now in the file
+            out.update(spec)
+        self._write(change)
+        return {"id": model, **out}
+
+    def remove_model(self, model: str) -> None:
+        def change(cfg: GatewayConfig) -> None:
+            if model not in cfg.models:
+                raise KeyError(model)
+            if model in cfg.env_models:
+                raise GatewayError("this model comes from AUTOPWN_SERVER_MODELS in the server's environment: "
+                                   "remove it there")
+            del cfg.models[model]
+        self._write(change)
+
+    def set_key(self, name: str, value: str) -> None:
+        name = check_key_name(name)
+        value = (value or "").strip()
+        if not value or len(value) > 4096 or any(c.isspace() for c in value):
+            raise GatewayError("a key is one line of text, without spaces")
+        self._write(lambda c: c.keys.__setitem__(name, value))
+
+    def remove_key(self, name: str) -> None:
+        def change(cfg: GatewayConfig) -> None:
+            if name not in cfg.keys:
+                raise KeyError(name)
+            del cfg.keys[name]
+        self._write(change)
+
+    def set_defaults(self, *, student_budget: int | None = None, lab_budget: int | None = None) -> None:
+        for v in (student_budget, lab_budget):
+            if v is not None and (not isinstance(v, int) or v < 0):
+                raise GatewayError("a budget is a whole number of tokens ≥ 0 (0 = no limit)")
+
+        def change(cfg: GatewayConfig) -> None:
+            if student_budget is not None:
+                cfg.student_budget = student_budget
+            if lab_budget is not None:
+                cfg.lab_budget = lab_budget
+        self._write(change)
+
+    def redact(self, text: str) -> str:
+        """A provider's message without any key in it."""
+        cfg = self.config
+        names = set(cfg.keys) | {s.get("api_key_env") for s in cfg.models.values() if s.get("api_key_env")}
+        secrets = {v for v in cfg.keys.values() if len(v) >= 6}
+        secrets |= {os.environ[n] for n in names if n and len(os.environ.get(n, "")) >= 6}
+        for v in sorted(secrets, key=len, reverse=True):
+            text = text.replace(v, "[key]")
+        return _KEYLIKE.sub("[key]", text)
+
+    def test(self, model: str) -> dict:
+        """One tiny prompt to the provider, as the gateway would send it (no
+        student, no budget): ok and how long it took, or the provider's error."""
+        from ..core.config import LLMConfig
+        from ..llm.provider import Message
+        if model not in self.config.models:
+            raise KeyError(model)
+        t0 = time.monotonic()
+        try:
+            prov = self._provider_factory(model)
+            if isinstance(getattr(prov, "config", None), LLMConfig):
+                prov.config.retries, prov.config.timeout = 0, 30      # an answer now, not after retries
+            ready = getattr(prov, "ensure_ready", None)
+            if ready is not None:
+                ready()
+            resp = prov.complete([Message("system", "You are a connectivity check."),
+                                  Message("user", "Reply with the single word: ok")], None, max_tokens=16)
+        except Exception as e:
+            return {"model": model, "ok": False, "latency_ms": round((time.monotonic() - t0) * 1000),
+                    "error": self.redact(str(e) or type(e).__name__)[:500]}
+        u = resp.usage
+        return {"model": model, "ok": True, "latency_ms": round((time.monotonic() - t0) * 1000),
+                "reply": self.redact((resp.content or "").strip())[:200],
+                "usage": {"prompt_tokens": u.prompt_tokens or 0, "completion_tokens": u.completion_tokens or 0}}
 
     def _provider(self, model: str):
         from ..core.config import LLMConfig

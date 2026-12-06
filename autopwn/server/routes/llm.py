@@ -1,10 +1,16 @@
-"""LLM gateway API (T6.12). Keys never leave the server."""
+"""LLM gateway API (T6.12). Keys never leave the server.
+
+Admins also manage the models and keys here (T8.8, the dashboard's Models
+page): what is written goes to the same llm.json `autopwn-server models`
+installs. A key is sent once and never returned, logged or audited: the
+config shows only whether it is set and its last four characters.
+"""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from ..deps import lab_filter, lab_writer, principal, staff
+from ..deps import admin, lab_filter, lab_writer, principal, staff
 from ..llm import BudgetExceeded, GatewayError
 from ..permissions import effective
 from ..sessions import Principal
@@ -19,6 +25,29 @@ class Chat(BaseModel):
 
 class Budget(BaseModel):
     tokens: int
+
+
+class ModelSpec(BaseModel):
+    api_base: str | None = Field(default=None, max_length=300)
+    api_key_env: str | None = Field(default=None, max_length=64)
+
+
+class KeyValue(BaseModel):
+    value: str                                  # checked by the gateway: a 422 would echo it back
+
+    def __repr__(self) -> str:                  # never in a traceback or a log line
+        return "KeyValue(value=…)"
+
+    __str__ = __repr__
+
+
+class Defaults(BaseModel):
+    student_budget: int | None = Field(default=None, ge=0)
+    lab_budget: int | None = Field(default=None, ge=0)
+
+
+class TestModel(BaseModel):
+    model: str = Field(min_length=1, max_length=240)
 
 
 def setup(app: FastAPI, ctx) -> None:
@@ -83,5 +112,72 @@ def setup(app: FastAPI, ctx) -> None:
         except GatewayError as e:
             raise HTTPException(400, str(e)) from e
         return {"lab_id": lab_id, "lab_budget": body.tokens}
+
+    # ── the server's models and keys (admin) ───────────────────────────
+    def audit(p: Principal, action: str, **data) -> None:
+        ctx.audit.record(action, actor=p.user.username, session_id=p.session_id, ip=p.ip, **data)
+
+    @r.get("/config")
+    def config(_: Principal = Depends(admin)) -> dict:
+        return ctx.llm.admin_view()
+
+    @r.put("/models/{model_id:path}")
+    def set_model(model_id: str, body: ModelSpec, p: Principal = Depends(admin)) -> dict:
+        try:
+            out = ctx.llm.set_model(model_id, api_base=body.api_base, api_key_env=body.api_key_env)
+        except GatewayError as e:
+            raise HTTPException(400, str(e)) from e
+        audit(p, "llm.model.set", model=out["id"], api_base=out.get("api_base", ""),
+              api_key_env=out.get("api_key_env", ""))
+        return out
+
+    @r.delete("/models/{model_id:path}")
+    def remove_model(model_id: str, p: Principal = Depends(admin)) -> dict:
+        try:
+            ctx.llm.remove_model(model_id)
+        except KeyError as e:
+            raise HTTPException(404, "no such model") from e
+        except GatewayError as e:
+            raise HTTPException(409, str(e)) from e
+        audit(p, "llm.model.remove", model=model_id)
+        return {"ok": True}
+
+    @r.put("/keys/{name}")
+    def set_key(name: str, body: KeyValue, p: Principal = Depends(admin)) -> dict:
+        try:
+            ctx.llm.set_key(name, body.value)
+        except GatewayError as e:
+            raise HTTPException(400, str(e)) from e
+        audit(p, "llm.key.set", name=name)                  # the name only, never the value
+        return {"name": name, "set": True}
+
+    @r.delete("/keys/{name}")
+    def remove_key(name: str, p: Principal = Depends(admin)) -> dict:
+        try:
+            ctx.llm.remove_key(name)
+        except KeyError as e:
+            raise HTTPException(404, "no such key on the server (one from the environment is removed there)") from e
+        audit(p, "llm.key.remove", name=name)
+        return {"name": name, "set": False}
+
+    @r.put("/defaults")
+    def set_defaults(body: Defaults, p: Principal = Depends(admin)) -> dict:
+        try:
+            ctx.llm.set_defaults(student_budget=body.student_budget, lab_budget=body.lab_budget)
+        except GatewayError as e:
+            raise HTTPException(400, str(e)) from e
+        cfg = ctx.llm.config
+        audit(p, "llm.defaults", student_budget=cfg.student_budget, lab_budget=cfg.lab_budget)
+        return {"student_budget": cfg.student_budget, "lab_budget": cfg.lab_budget}
+
+    @r.post("/test")
+    def test(body: TestModel, p: Principal = Depends(admin)) -> dict:
+        try:
+            out = ctx.llm.test(body.model)
+        except KeyError as e:
+            raise HTTPException(404, "no such model on this server") from e
+        audit(p, "llm.test", result="ok" if out["ok"] else "error", model=body.model,
+              latency_ms=out["latency_ms"], **({} if out["ok"] else {"reason": out["error"]}))
+        return out
 
     app.include_router(r)
