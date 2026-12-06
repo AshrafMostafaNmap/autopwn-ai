@@ -201,6 +201,7 @@ class Workspace:
         s.set_rate_profile(lab.roe.rate)
         s.registry.policy = self._tool_policy
         s.validation_gate = self._validation_gate
+        s.scan_backend = ServerScans(self, s)          # start_scan → the server's scan workers, as this student
         return s
 
     def _tool_policy(self, tool, args: dict) -> str | None:
@@ -253,7 +254,12 @@ class Workspace:
         n = 0
         try:
             repo = getattr(s, "repo", None)
+            # a server scan's findings are already in the lab table (its sink wrote them, retests and
+            # supervisors update them there): only send them again once the agent itself changed one
+            from_scans = getattr(getattr(s, "scan_backend", None), "adopted", {})
             for f in s.findings():
+                if from_scans.get(f.id) == f.status.value:
+                    continue
                 ev = [to_dict(e) for e in repo.evidence(finding_id=f.id)] if repo is not None else []
                 self.ctx.findings.upsert(self.lab_id, self.username, f, source="agent", evidence=ev,
                                          owner_id=self.user_id)
@@ -387,6 +393,64 @@ class Workspace:
             except Exception:
                 pass
             s._closed = True
+
+
+class ServerScans:
+    """The workspace session's ScanBackend (autopwn.pipeline.backend): the
+    agent's start_scan becomes the student's own server scan — the same path
+    as POST /api/labs/{lab}/scans (jobs.request: lab policy for the deepest
+    stage, the student's scope, audited refusals; owner, lab and scope key
+    set), dispatched to the scan workers, which re-check the lab, apply its
+    rules of engagement and validation approvals, and send the scan's events
+    to the student. Nothing runs in the API process. scan_status,
+    list_assets and the findings read the server store, the student's own
+    scans and scope only."""
+    remote = True
+
+    def __init__(self, ws: Workspace, session):
+        self.ws, self.session = ws, session
+        self.adopted: dict[str, str] = {}          # finding id → its status when taken from a server scan
+
+    def start(self, targets: list[str], options: dict[str, Any]):
+        from ..pipeline.backend import ScanRefused
+        from . import jobs
+        ws = self.ws
+        if ws.paused:
+            raise ScanRefused(PAUSED, blocked=True)
+        p = ws.principal()
+        if p is None:
+            raise ScanRefused("refused by the lab policy: account removed", blocked=True)
+        opts = jobs.JobOptions.from_dict(options)
+        try:
+            scan, d = jobs.request(ws.ctx, p, lab_id=ws.lab_id, targets=list(targets), options=opts)
+        except jobs.Refused as e:
+            d = e.decision
+            raise ScanRefused(f"refused by the lab policy: {d.reason}", blocked=True, step=d.step,
+                              rejected=d.rejected[:20]) from e
+        ws.ctx.audit.record("workspace.scan", actor=ws.username, lab_id=ws.lab_id, session_id=ws.session_id,
+                            ip=ws.ip or None, scan=scan.id, targets=list(targets)[:20], stop_after=opts.stop_after,
+                            rate=d.rate)
+        return scan
+
+    def get(self, scan_id: str):
+        from . import jobs
+        ctx = self.ws.ctx
+        scan = ctx.store.get_scan(str(scan_id)) if scan_id else None
+        if scan is None or scan.lab_id != self.ws.lab_id or jobs.owner_of(ctx, scan.id) != self.ws.user_id:
+            return None                              # another student's scan does not exist here
+        return scan
+
+    def findings(self, scan_id: str) -> list:
+        return self.ws.ctx.store.findings_of_scan(scan_id) if self.get(scan_id) is not None else []
+
+    def adopt(self, findings: list) -> None:
+        self.session.pipeline.adopt(findings)
+        self.adopted.update({f.id: f.status.value for f in findings})
+
+    def inventory(self) -> tuple[list, list]:
+        from ..db.store import Store
+        store = Store(self.ws.ctx.db, scope_key=self.ws.scope_key)
+        return store.assets(), store.services()
 
 
 def _file(path: str) -> dict:

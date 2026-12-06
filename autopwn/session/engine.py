@@ -47,6 +47,7 @@ from ..llm.tokens import context_window, make_counter
 from ..mcp import PRESETS, MCPManager, MCPServerConfig
 from ..memory import KnowledgeBase, MemoryCompactor, TargetMemory, register_memory_tools
 from ..memory.brief import long_term_brief
+from ..pipeline.backend import LocalScanBackend, ScanBackend
 from ..pipeline.evidence import EvidenceStore
 from ..pipeline.tools import register_pipeline_tools
 from ..recon import TargetModel, register_recon_tools
@@ -199,6 +200,8 @@ class EngineSession:
         self.evidence = EvidenceStore(Path(evidence_root) if evidence_root else data_dir() / "evidence",
                                       audit=self.audit)
         self.intel = _open_intel(ctx)
+        # where start_scan runs: in process by default; a lab workspace swaps in the server queue
+        self.scan_backend: ScanBackend = LocalScanBackend(self)
         register_pipeline_tools(self.registry, session=self)
         register_intel_tools(self.registry, session=self)
         register_toolset_tools(self.registry, current_phase=lambda: self.planner.phase.value)

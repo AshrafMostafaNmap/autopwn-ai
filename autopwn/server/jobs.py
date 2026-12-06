@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import select
 
@@ -91,6 +92,32 @@ def scans(ctx, *, lab_id: str | None = None, created_by: str | None = None, limi
 def owner_of(ctx, scan_id: str) -> str | None:
     with ctx.db.session() as s:
         return s.scalar(select(ScanRow.owner_id).where(ScanRow.id == scan_id))
+
+
+class Refused(Exception):
+    """The lab policy refused a scan before it was queued; `decision` says why."""
+
+    def __init__(self, decision):
+        super().__init__(decision.reason)
+        self.decision = decision
+
+
+def request(ctx, p, *, lab_id: str, targets: list[str], options: JobOptions) -> tuple[Scan, Any]:
+    """The one way a person's scan is asked for — the HTTP route and the
+    agent's start_scan in a lab workspace alike: the lab policy for the
+    deepest stage asked for (identity, lab open, permission, window, scope;
+    refusals audited as policy.denied), then the scan is queued as `p`'s own
+    (owner, lab, scope). The worker re-checks the lab and applies its rules
+    of engagement and validation approvals. Returns (scan, decision)."""
+    d = ctx.policy.check(p, lab_id=lab_id, technique=options.technique(), targets=targets)
+    if not d.allowed:
+        ctx.audit.record("policy.denied", actor=p.user.username, actor_type="rule", lab_id=lab_id,
+                         session_id=p.session_id, ip=p.ip, result=d.step, technique=options.technique(),
+                         reason=d.reason, rejected=d.rejected[:20])
+        raise Refused(d)
+    scan = submit(ctx, lab_id=lab_id, requested_by=p.user.username, targets=targets, options=options,
+                  rate=d.rate, owner_id=p.user.id)
+    return scan, d
 
 
 def submit(ctx, *, lab_id: str, requested_by: str, targets: list[str], options: JobOptions, rate: str,

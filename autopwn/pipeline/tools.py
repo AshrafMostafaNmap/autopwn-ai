@@ -6,54 +6,43 @@ tool), the rules of engagement, and — for Stage 6 — the session's approval:
 in human-in-the-loop mode the operator approves each validation check.
 Pipeline findings join the session's findings, so /findings and reports
 include them.
+
+Where a scan runs is the session's ScanBackend (see .backend): in this
+process by default; on the team server it is queued for the scan workers as
+the student's own scan, and the agent follows it with scan_status.
 """
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from typing import Any
 
 from ..agent.tools import ToolRegistry, ToolResult
-from ..core.findings import Status
-from ..models import RulesOfEngagement, Scan, ScopeSpec
-from .base import StageContext
-from .orchestrator import ORDER, Orchestrator, PipelineOptions
+from ..core.findings import Finding, Status
+from ..models import Scan
+from .backend import LocalScanBackend, ScanBackend, ScanRefused, stage_context
+from .backend import approver as session_approver
+from .orchestrator import ORDER
 from .retest import retest
-from .stages.enumeration import EnumerationOptions
+
+MAX_WAIT = 300              # seconds one scan_status call may wait for a queued or running scan
+POLL = 2.0
 
 
 def register_pipeline_tools(registry: ToolRegistry, *, session) -> None:
-    """`session` is the EngineSession (scope, governor, repo, approvals, findings)."""
+    """`session` is the EngineSession (scope, governor, repo, approvals,
+    findings, and the `scan_backend` its scans run on)."""
 
-    def scope_spec() -> ScopeSpec:
-        return ScopeSpec(list(session.targets), list(session.config.scope.out_of_scope))
+    def backend() -> ScanBackend:
+        return getattr(session, "scan_backend", None) or LocalScanBackend(session)
 
-    def context(scan: Scan, approve: Callable | None) -> StageContext:
-        # ask before each check in HITL mode, or when the team server gates validation
-        hitl = session.mode == "hitl" or getattr(session, "validation_gate", None) is not None
-        return StageContext(scan=scan, scope=scope_spec(), governor=session.governor, vault=session.vault,
-                            roe=RulesOfEngagement(validation_needs_approval=hitl, rate=session.rate_profile),
-                            evidence=session.evidence, intel=getattr(session, "intel", None), on_event=lambda kind, **f: session.ctx.logger.info(kind, **f),
-                            cancelled=lambda: session.agent.cancelled)
-
-    def matchers() -> list:
-        """CVE matching plus threat intel; the intel check also reads what the
-        session's browser loaded, when a browser is open."""
-        from ..intel.pipeline import ThreatIntelMatcher
-        from ..vulndb import CveMatcher
-
-        def observed() -> list[dict]:
-            browser = getattr(session, "_browser", None)
-            if browser is None:
-                return []
-            return [{"page": r.get("page", ""), "url": r["url"]} for r in browser.network_log(limit=2000)["requests"]]
-        from ..intel.classifier import default_model
-        return [CveMatcher(), ThreatIntelMatcher(observed=observed, classifier=default_model())]
+    def context(scan: Scan, approve: Callable | None):
+        return stage_context(session, scan, approve)
 
     def approver() -> Callable:
-        return lambda finding, recipe: session.approve_validation(finding, recipe)
+        return session_approver(session)
 
-    def summary(scan: Scan) -> dict:
-        found = session.repo.findings_of_scan(scan.id) if session.repo else []
+    def summary(scan: Scan, found: list[Finding]) -> dict:
         confirmed = [f for f in found if f.status is Status.CONFIRMED]
         return {
             "scan_id": scan.id, "status": scan.status.value,
@@ -65,21 +54,12 @@ def register_pipeline_tools(registry: ToolRegistry, *, session) -> None:
                            "risk": f.risk.get("band"), "score": f.risk.get("score")} for f in confirmed[:15]],
         }
 
-    def start_scan(args: dict[str, Any], _ctx) -> ToolResult:
-        if session.repo is None:
-            return ToolResult.fail("the v2 database is not available — scans need it (see db.unavailable)")
-        targets = [t for t in args.get("targets") or [] if t]
-        if not targets:
-            return ToolResult.fail("'targets' is required")
-        opts = PipelineOptions(
-            enumeration=EnumerationOptions(ports=[int(p) for p in args.get("ports") or []]), matchers=matchers(),
-            scanners=tuple(args.get("scanners") or ("nuclei", "nse", "openvas")),
-            approve=approver(), stop_after=args.get("stop_after") or "evidence")
-        scan = Scan(targets, created_by=session.settings.operator or "operator", rate=session.rate_profile)
-        scan = Orchestrator(context(scan, opts.approve), store=session.repo, options=opts).run(targets)
-        found = session.repo.findings_of_scan(scan.id)
-        session.pipeline.adopt(found)
-        data = summary(scan)
+    def finished(scan: Scan) -> ToolResult:
+        """A finished scan: its findings join the session's, with next steps."""
+        b = backend()
+        found = b.findings(scan.id)
+        b.adopt(found)
+        data = summary(scan, found)
         head = f"scan {scan.id}: {scan.status.value}; " + ", ".join(f"{n} {k}" for k, n in data["findings"].items() if n)
         steps = ["explain the confirmed findings in risk order", "generate_report"] if data["confirmed"] else []
         if data["findings"].get("inconclusive"):
@@ -91,11 +71,34 @@ def register_pipeline_tools(registry: ToolRegistry, *, session) -> None:
         return ToolResult(content=head if found else f"scan {scan.id}: {scan.status.value}; no findings", data=data,
                           next=steps, evidence=evidence)
 
+    def in_progress(scan: Scan) -> ToolResult:
+        done = [s.stage for s in scan.stages if s.status.finished]
+        minutes = max(0, int((time.time() - scan.created_at) // 60))     # a long scan's polls still differ
+        return ToolResult(
+            content=f"scan {scan.id}: {scan.status.value} on the server's scan workers for {minutes} min"
+                    + (f" (done: {', '.join(done)})" if done else ""),
+            data={"scan_id": scan.id, "status": scan.status.value, "targets": scan.targets[:50],
+                  "stages": {s.stage: {"status": s.status.value, "items": s.items} for s in scan.stages}},
+            next=[f"follow it with scan_status (scan_id {scan.id}, wait up to {MAX_WAIT} seconds per call); "
+                  "its findings join yours when it finishes"])
+
+    def start_scan(args: dict[str, Any], _ctx) -> ToolResult:
+        targets = [t for t in args.get("targets") or [] if t]
+        if not targets:
+            return ToolResult.fail("'targets' is required")
+        options = {k: args[k] for k in ("ports", "scanners", "stop_after") if args.get(k)}
+        try:
+            scan = backend().start(targets, options)
+        except ScanRefused as e:
+            return ToolResult.fail(str(e), **e.details)
+        return finished(scan) if scan.status.finished else in_progress(scan)
+
     registry.add(
         "start_scan",
         "Run the full assessment pipeline on in-scope hosts or ranges: authorization check → host discovery → "
         "port/service enumeration → vulnerability scanning (nuclei, safe nmap scripts, OpenVAS, CVE matching) → "
-        "normalization → safe validation → risk → evidence. Best for networks, servers and IP ranges.",
+        "normalization → safe validation → risk → evidence. Best for networks, servers and IP ranges. On a team "
+        "server the scan is queued for the server's scan workers: follow it with scan_status.",
         start_scan,
         parameters={"type": "object", "properties": {
             "targets": {"type": "array", "items": {"type": "string"}, "description": "IPs, CIDR ranges or host names"},
@@ -106,29 +109,43 @@ def register_pipeline_tools(registry: ToolRegistry, *, session) -> None:
             "required": ["targets"]})
 
     def scan_status(args: dict[str, Any], _ctx) -> ToolResult:
-        if session.repo is None:
-            return ToolResult.fail("the v2 database is not available")
         scan_id = str(args.get("scan_id") or "")
-        # only this session's own scans: one in another scope (another student's) does not exist here
-        scan = session.repo.get_scan(scan_id) if session.repo.scan_scope(scan_id) == session.repo.scope else None
+        try:
+            wait = max(0.0, min(float(args.get("wait") or 0), MAX_WAIT))
+        except (TypeError, ValueError):
+            wait = 0.0
+        b = backend()
+        try:
+            scan = b.get(scan_id)
+            deadline = time.monotonic() + wait
+            while (scan is not None and not scan.status.finished and time.monotonic() < deadline
+                   and not session.agent.cancelled):
+                time.sleep(min(POLL, max(0.0, deadline - time.monotonic())))
+                scan = b.get(scan_id)
+        except ScanRefused as e:
+            return ToolResult.fail(str(e), **e.details)
         if scan is None:
             return ToolResult.fail(f"no scan '{args.get('scan_id')}'")
-        return ToolResult(content=f"scan {scan.id}: {scan.status.value}", data=summary(scan))
+        return finished(scan) if scan.status.finished else in_progress(scan)
 
-    registry.add("scan_status", "Status of a pipeline scan: each stage, its item count and how each scanner did.",
-                 scan_status, parameters={"type": "object", "properties": {"scan_id": {"type": "string"}},
-                                          "required": ["scan_id"]})
+    registry.add("scan_status", "Status of a pipeline scan: each stage, its item count and how each scanner did. "
+                                "`wait` (seconds) first waits for a queued or running scan to finish.",
+                 scan_status, parameters={"type": "object", "properties": {
+                     "scan_id": {"type": "string"},
+                     "wait": {"type": "integer", "minimum": 0, "maximum": MAX_WAIT}},
+                     "required": ["scan_id"]})
 
     def list_assets(args: dict[str, Any], _ctx) -> ToolResult:
-        if session.repo is None:
-            return ToolResult.fail("the v2 database is not available")
-        services = session.repo.services()                  # the session's own scope only
+        try:
+            hosts, services = backend().inventory()
+        except ScanRefused as e:
+            return ToolResult.fail(str(e), **e.details)
         by_host: dict[str, list] = {}
         for s in services:
             by_host.setdefault(s.address, []).append(f"{s.port}/{s.protocol} {s.name} {s.product} {s.version}".strip())
         assets = [{"address": a.address, "hostnames": a.hostnames, "found_by": a.sources,
                    "criticality": a.criticality.value, "services": by_host.get(a.address, [])}
-                  for a in session.repo.assets()]
+                  for a in hosts]
         return ToolResult(content=f"{len(assets)} host(s), {len(services)} open service(s)", data={"assets": assets})
 
     registry.add("list_assets", "Hosts and open services found by pipeline scans so far.", list_assets)
@@ -154,7 +171,6 @@ def register_pipeline_tools(registry: ToolRegistry, *, session) -> None:
                      "ids": {"type": "array", "items": {"type": "string"}}}})
 
     # ── AI-assisted validation and narrative (T5.5) ────────────────────
-    from ..core.findings import Finding
     from ..report import narrative
     from .stages.validate import check_one
     from .validators import DOES, applicable

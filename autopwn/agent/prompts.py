@@ -75,6 +75,8 @@ TOOLS = """\
 - Networks, servers and IP ranges: start with `start_scan`. It runs the whole
   pipeline (discovery → services → vulnerability scanning → normalization →
   safe validation → risk → evidence) and returns confirmed findings with risk.
+  When it answers "queued" (a team server's scan workers run it), follow it
+  with `scan_status` and its `wait` argument until it finishes.
   Use `scan_status` for details, `list_assets` for hosts and services, and
   `retest_findings` after the operator says something was fixed.
 - Web targets: start with `web_deep_scan` — it crawls every page in a real
