@@ -137,3 +137,25 @@ def test_each_workspace_runs_its_scanners_in_its_own_folder(lab):
     srv, lab_, ali, sara, *_ = lab
     a, b = ali.service.session.workdir, sara.service.session.workdir
     assert a == ali.dir / "work" and b == sara.dir / "work" and a != b
+
+
+def test_start_scan_permission_follows_the_stages_asked_for(tmp_path):
+    # without vuln_scan a student may still map ports, as on the HTTP route; a full scan is refused
+    srv, sup, lab_, _ = _setup(tmp_path, perms={"vuln_scan": False})
+    srv.ctx.extras["dispatcher"] = queue = Recorder()
+    ali = _workspace(srv, lab_, "ali")
+    try:
+        ali.handle("session.start", {})
+        ok = tool(ali, "start_scan", targets=["172.30.66.10"], stop_after="enumeration")
+        assert ok.ok, ok.error
+        full = tool(ali, "start_scan", targets=["172.30.66.10"])
+        assert not full.ok and len(queue.sent) == 1
+    finally:
+        srv.ctx.workspaces.close()
+
+
+def test_server_timeouts_reach_the_agents_tools(lab, monkeypatch):
+    srv, lab_, ali, *_ = lab
+    monkeypatch.setenv("AUTOPWN_TIMEOUTS", "nuclei=1234,bogus=5")
+    ali.handle("session.new", {})
+    assert ali.service.session.governor.timeout("nuclei") == 1234

@@ -173,6 +173,12 @@ class RateGovernor:
         self._buckets: dict[tuple[str, str], _Bucket] = {}
 
     # ── profile ────────────────────────────────────────────────────────────
+    def set_timeouts(self, overrides: dict[str, float]) -> None:
+        """Add timeout overrides (e.g. the server's AUTOPWN_TIMEOUTS); invalid entries are dropped."""
+        clean, _ = clean_timeouts(overrides)
+        with self._lock:
+            self._timeout_overrides.update(clean)
+
     def set_profile(self, profile: RateProfile) -> None:
         with self._lock:
             self.profile = profile

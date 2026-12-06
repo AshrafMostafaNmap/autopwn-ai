@@ -165,6 +165,7 @@ class Workspace:
 
         from ..core.config import Config
         from ..core.settings import CredentialStore, Settings
+        from ..govern.rate import env_timeouts
         from ..session.engine import EngineSession
         from .permissions import student_scope
         lab = self.ctx.labs.require(self.lab_id)
@@ -199,6 +200,7 @@ class Workspace:
                                  workdir=self.workdir)
         s.set_scope(targets=list(scope.in_scope), out_of_scope=list(scope.out_of_scope), authorized=True)
         s.set_rate_profile(lab.roe.rate)
+        s.governor.set_timeouts(env_timeouts(lab.roe))          # AUTOPWN_TIMEOUTS reaches the agent's tools too
         s.registry.policy = self._tool_policy
         s.validation_gate = self._validation_gate
         s.scan_backend = ServerScans(self, s)          # start_scan → the server's scan workers, as this student

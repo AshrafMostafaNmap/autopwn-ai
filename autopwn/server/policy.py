@@ -25,7 +25,10 @@ CATEGORY_TECHNIQUE = {"core": None, "intel": None, "recon": "discovery", "scanne
 TOOL_TECHNIQUE = {"network_scan": "port_scan", "dns_lookup": "discovery", "dns_records": "discovery",
                   "subdomain_discovery": "discovery", "known_urls": "discovery", "tls_inspect": "discovery",
                   "plan_validation": None, "write_executive_summary": None,      # read-only / writes text only
-                  "validate_findings": "validation"}
+                  "validate_findings": "validation",
+                  # start_scan's permission depends on how deep the scan goes: jobs.request checks it per stage
+                  # (exactly like POST /api/scans); the tool gate still checks identity, window and scope
+                  "start_scan": None, "scan_status": None, "list_assets": None}
 TECHNIQUES = ("discovery", "port_scan", "vuln_scan", "web", "browser", "validation", "report_export", "mcp")
 VIOLATIONS_ALERT = 3                    # scope violations …
 VIOLATIONS_WINDOW = 600                 # … within 10 minutes → alert
