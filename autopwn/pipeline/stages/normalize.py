@@ -29,12 +29,15 @@ from ..base import Stage, StageContext, StageOutput, register_stage
 CORRELATION: dict[str, tuple[str, ...]] = {
     "anonymous-ftp": ("nse:ftp-anon", "openvas:1.3.6.1.4.1.25623.1.0.900600", "nuclei:ftp-anonymous-login"),
     "redis-unauthenticated": ("nse:redis-info", "nuclei:redis-default-logins", "nuclei:unauth-redis",
-                              "openvas:1.3.6.1.4.1.25623.1.0.140153"),
+                              "nuclei:exposed-redis", "openvas:1.3.6.1.4.1.25623.1.0.140153",
+                              "openvas:1.3.6.1.4.1.25623.1.0.105291"),
     "smb-signing-not-required": ("nse:smb2-security-mode", "nse:smb-security-mode",
                                  "openvas:1.3.6.1.4.1.25623.1.0.102011"),
     "git-exposure": ("nuclei:git-config", "nuclei:git-exposure", "openvas:1.3.6.1.4.1.25623.1.0.111084"),
     "weak-ssh-algorithms": ("nse:ssh2-enum-algos", "openvas:1.3.6.1.4.1.25623.1.0.105610",
-                            "openvas:1.3.6.1.4.1.25623.1.0.105611"),
+                            "openvas:1.3.6.1.4.1.25623.1.0.105611", "openvas:1.3.6.1.4.1.25623.1.0.150713",
+                            "nuclei:ssh-weakkey-exchange-algo", "nuclei:ssh-weak-mac-algo",
+                            "nuclei:ssh-cbc-mode-ciphers", "nuclei:ssh-sha1-hmac-algo"),
     "vnc-unauthenticated": ("nse:vnc-info", "nuclei:vnc-unauth"),
     "mongodb-unauthenticated": ("nse:mongodb-info", "nuclei:mongodb-unauth"),
 }
@@ -104,6 +107,7 @@ def normalize(raws: list[RawFinding]) -> list[Finding]:
     raws = [r for r in raws if (r.severity or "").lower() not in ("info", "log", "unknown") or r.cve]
     groups = _Groups(len(raws))
     by_key: dict[tuple, int] = {}
+    services: dict[tuple, list[tuple[int, bool]]] = {}
     for i, r in enumerate(raws):
         where = (r.address.lower(), _port(r), urlsplit(r.url).path.rstrip("/") if r.url else "", r.param)
         keys = [issue_of(r)] + _cves(r)
@@ -114,6 +118,15 @@ def normalize(raws: list[RawFinding]) -> list[Finding]:
                 groups.union(i, by_key[(where, k)])
             else:
                 by_key[(where, k)] = i
+            if k in CORRELATION:
+                services.setdefault((where[:2], k), []).append((i, bool(where[2] or where[3])))
+    # A correlated issue reported without a path (OpenVAS on the service) is the same issue as
+    # the one a scanner located (nuclei's /.git/config); reports at different paths stay apart.
+    for reports in services.values():
+        located = [i for i, has_path in reports if has_path]
+        for i, has_path in reports:
+            if not has_path:
+                groups.union(i, located[0] if located else reports[0][0])
     clusters: dict[int, list[RawFinding]] = {}
     for i, r in enumerate(raws):
         clusters.setdefault(groups.find(i), []).append(r)
@@ -127,15 +140,19 @@ def _merge(group: list[RawFinding]) -> Finding:
     vector = next((r.cvss_vector for r in group if r.cvss == score and r.cvss_vector), "")
     cves = sorted({c for r in group for c in _cves(r)})
     port = _port(lead)
-    path = urlsplit(lead.url).path if lead.url else ""
+    # the located report's path and parameter, whichever scanner's title leads: the id stays the same
+    path = next((urlsplit(r.url).path for r in group if r.url and urlsplit(r.url).path.rstrip("/")),
+                urlsplit(lead.url).path if lead.url else "")
+    param = next((r.param for r in group if r.param), lead.param)
     if "intel" in lead.data:              # ioc_match: asset │ indicator │ category, wherever it was seen
         fp = fingerprint(lead.address, None, f"ioc_match|{lead.data['intel']['value']}|{lead.data['intel']['category']}")
     else:
-        fp = fingerprint(lead.address, port, issue_of(lead), path, lead.param)
+        fp = fingerprint(lead.address, port, issue_of(lead), path, param)
     fid = ("F-" + fp.split(":", 1)[1][:12].upper()) if fp else "F-" + hashlib.sha256(
         f"{lead.scanner}|{lead.rule_id}|{lead.address}|{lead.observed_at}".encode()).hexdigest()[:12].upper()
     return Finding(
-        id=fid, title=lead.title, target=Target(host=lead.address, url=lead.url or None, param=lead.param or None),
+        id=fid, title=lead.title, target=Target(host=lead.address, url=next((r.url for r in group if r.url), lead.url) or None,
+                      param=param or None),
         severity=SeverityInfo(cvss_score=score, cvss_vector=vector, rating=Severity.from_cvss(score)),
         cwe=next((r.cwe for r in group if r.cwe), ""), description=lead.description,
         evidence=Evidence(request=str(lead.data.get("request", ""))[:2000],

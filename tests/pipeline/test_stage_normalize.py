@@ -81,3 +81,33 @@ def test_stage5_output_is_saved_and_rescans_update_the_same_finding():
         run, out = run_stage(NormalizeStage(), raws, ctx)
         assert run.status is RunStatus.COMPLETED and len(out.items) == 1
     assert len(store.findings()) == 1
+
+
+def test_the_cyber_range_issues_merge_across_scanners():
+    # the rule ids a full scan of the cyber range produced on the team server (2026-12-06)
+    raws = [
+        R("nse", "nse:redis-info:redis-without-authentication", address="172.30.66.13", port=6379, severity="critical"),
+        R("nuclei", "exposed-redis", address="172.30.66.13", port=6379, severity="high"),
+        R("openvas", "1.3.6.1.4.1.25623.1.0.105291", address="172.30.66.13", port=6379, severity="high"),
+        R("nse", "nse:ssh2-enum-algos:weak-ssh-algorithms-offered", address="172.30.66.12", port=22, severity="low"),
+        R("openvas", "1.3.6.1.4.1.25623.1.0.150713", address="172.30.66.12", port=22, severity="medium"),
+        R("nuclei", "ssh-weak-mac-algo", address="172.30.66.12", port=22, severity="low"),
+        R("nuclei", "git-config", address="172.30.66.10", url="http://172.30.66.10/.git/config", severity="medium"),
+        R("openvas", "1.3.6.1.4.1.25623.1.0.111084", address="172.30.66.10", port=80, severity="medium"),
+    ]
+    found = {f.target.host: f for f in normalize(raws)}
+    assert len(found) == 3
+    assert set(found["172.30.66.13"].sources) == {"nse", "nuclei", "openvas"}
+    assert set(found["172.30.66.12"].sources) == {"nse", "nuclei", "openvas"}
+    git = found["172.30.66.10"]
+    assert set(git.sources) == {"nuclei", "openvas"} and git.target.url == "http://172.30.66.10/.git/config"
+    # the same id whichever scanner's title leads: drop OpenVAS and the finding keeps its id
+    (alone,) = normalize([raws[6]])
+    assert alone.id == git.id
+
+
+def test_a_report_without_a_path_joins_one_located_report_not_all():
+    raws = [R("nuclei", "git-config", address="10.0.0.5", url="http://10.0.0.5/a/.git/config", severity="medium"),
+            R("nuclei", "git-config", address="10.0.0.5", url="http://10.0.0.5/b/.git/config", severity="medium"),
+            R("openvas", "1.3.6.1.4.1.25623.1.0.111084", address="10.0.0.5", port=80, severity="medium")]
+    assert sorted(len(f.sources) for f in normalize(raws)) == [1, 2]                   # /a + OpenVAS, /b alone

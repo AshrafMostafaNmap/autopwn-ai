@@ -84,7 +84,7 @@ def test_nuclei_groups_matches_into_raw_findings(sim):
     (f,) = res.findings
     assert (f.scanner, f.rule_id, f.address, f.cwe, f.cve, f.cvss) == \
         ("nuclei", "git-config", "app.lab", "CWE-200", ["CVE-2020-0001"], 5.3)
-    assert f.data["matchers"] == ["word", "status"] and f.url == "http://app.lab/.git/config"
+    assert f.data["matchers"] == ["word", "status"] and f.url == "http://app.lab/.git/config" and f.port == 80
     args = calls[-1]["args"]
     assert args[args.index("-tags") + 1] == "cve" and "dos" in args[args.index("-etags") + 1]
 
@@ -253,3 +253,11 @@ def test_ffuf_uses_the_server_word_list_and_time_for_all_of_it(sim, monkeypatch,
     get("ffuf").run(AdapterJob(["http://app.lab"]))
     argv = calls[-1]["args"]
     assert argv[argv.index("-w") + 1].endswith("wordlists/common.txt") and calls[-1]["timeout"] == 180
+
+
+def test_nuclei_results_carry_their_port():
+    from autopwn.adapters.web import nuclei_port
+    assert nuclei_port({"port": "6379"}, "172.30.66.13:6379") == 6379                    # the port field
+    assert nuclei_port({}, "172.30.66.13:6379") == 6379                                  # host:port (network)
+    assert nuclei_port({}, "https://app.lab/x") == 443 and nuclei_port({}, "http://app.lab:8080/") == 8080
+    assert nuclei_port({}, "app.lab") is None

@@ -5,6 +5,7 @@ import json
 import os
 from importlib import resources
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from ..govern.scope import host_of
 from ..models import RawFinding
@@ -33,6 +34,22 @@ NUCLEI_REQUESTS_PER_HOST = {"web": 3500, "network": 700, "default": 8000, "tags"
 WEB_PORTS = frozenset({80, 443, 3000, 5000, 8000, 8008, 8080, 8443, 8888, 9000})
 NUCLEI_CVSS = {"critical": 9.5, "high": 7.5, "medium": 5.3, "low": 3.1, "info": 0.0, "unknown": 0.0}
 MAX_ITEMS = 200
+
+
+def nuclei_port(row: dict, matched: str) -> int | None:
+    """The port a nuclei result is about: its `port` field, else the matched
+    location (`host:port`, or a URL with its scheme's default port)."""
+    raw = str(row.get("port") or "")
+    if raw.isdigit():
+        return int(raw)
+    if "://" in matched:
+        u = urlsplit(matched)
+        try:
+            return u.port or {"http": 80, "https": 443}.get(u.scheme)
+        except ValueError:
+            return None
+    head, _, tail = matched.rpartition(":")
+    return int(tail) if head and tail.isdigit() else None
 WORDLIST_ENV = "AUTOPWN_WORDLIST"
 
 
@@ -239,7 +256,8 @@ class NucleiAdapter(ScannerAdapter):
             score = cls.get("cvss-score")
             out.findings.append(RawFinding(
                 scanner=self.name, rule_id=template, title=str(info.get("name") or template),
-                address=host_of(matched), url=matched if "://" in matched else "", severity=sev,
+                address=host_of(matched), port=nuclei_port(r, matched), url=matched if "://" in matched else "",
+                severity=sev,
                 cvss=float(score) if score not in (None, "") else NUCLEI_CVSS.get(sev, 0.0),
                 cvss_vector=str(cls.get("cvss-metrics") or ""),
                 cve=[str(c).upper() for c in (cls.get("cve-id") or [])],
