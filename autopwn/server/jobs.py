@@ -17,6 +17,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
 
 from sqlalchemy import select
 
@@ -24,6 +26,7 @@ from ..db.store import DbSink
 from ..db.tables import ScanRow
 from ..models import RunStatus, Scan
 from ..pipeline.orchestrator import ORDER
+from ..recon.runner import working_dir
 
 STAGE_TECHNIQUE = {"scope": "discovery", "discovery": "discovery", "enumeration": "port_scan"}
 APPROVAL_TIMEOUT = 15 * 60
@@ -91,6 +94,32 @@ def owner_of(ctx, scan_id: str) -> str | None:
         return s.scalar(select(ScanRow.owner_id).where(ScanRow.id == scan_id))
 
 
+class Refused(Exception):
+    """The lab policy refused a scan before it was queued; `decision` says why."""
+
+    def __init__(self, decision):
+        super().__init__(decision.reason)
+        self.decision = decision
+
+
+def request(ctx, p, *, lab_id: str, targets: list[str], options: JobOptions) -> tuple[Scan, Any]:
+    """The one way a person's scan is asked for — the HTTP route and the
+    agent's start_scan in a lab workspace alike: the lab policy for the
+    deepest stage asked for (identity, lab open, permission, window, scope;
+    refusals audited as policy.denied), then the scan is queued as `p`'s own
+    (owner, lab, scope). The worker re-checks the lab and applies its rules
+    of engagement and validation approvals. Returns (scan, decision)."""
+    d = ctx.policy.check(p, lab_id=lab_id, technique=options.technique(), targets=targets)
+    if not d.allowed:
+        ctx.audit.record("policy.denied", actor=p.user.username, actor_type="rule", lab_id=lab_id,
+                         session_id=p.session_id, ip=p.ip, result=d.step, technique=options.technique(),
+                         reason=d.reason, rejected=d.rejected[:20])
+        raise Refused(d)
+    scan = submit(ctx, lab_id=lab_id, requested_by=p.user.username, targets=targets, options=options,
+                  rate=d.rate, owner_id=p.user.id)
+    return scan, d
+
+
 def submit(ctx, *, lab_id: str, requested_by: str, targets: list[str], options: JobOptions, rate: str,
            owner_id: str | None = None) -> Scan:
     """Queue a scan. Its results land in the requester's own scope in the lab
@@ -142,6 +171,14 @@ def dispatcher(ctx):
 # ── the worker side ────────────────────────────────────────────────────────
 
 WORKER_BEAT, WORKER_STALE = 60.0, 300.0         # seconds: a running scan's heartbeat, and when it is lost
+
+
+def scratch(ctx, kind: str, name: str) -> Path:
+    """A job's own working directory under <server dir>/work/: scanners run
+    there (cwd and TMPDIR, see recon.runner.working_dir), never in the
+    worker's cwd. Removed when the job ends; results live in the database
+    and the evidence store."""
+    return ctx.settings.data_dir / "work" / kind / name
 
 
 def _claim(ctx, scan_id: str) -> str:
@@ -295,7 +332,7 @@ def run_job(ctx, scan_id: str) -> Scan | None:
     ctx.audit.record("scan.run", actor="worker", actor_type="system", lab_id=lab.id, scan=scan.id,
                      requested_by=scan.created_by, targets=scan.targets[:20], stop_after=stop)
     try:
-        with _heartbeat(ctx, scan_id):
+        with _heartbeat(ctx, scan_id), working_dir(scratch(ctx, "scans", scan_id), cleanup=True):
             scan = Orchestrator(sctx, store=ctx.store, options=options, stages=stages).run()
     except Exception as e:                     # never leave a job "running" forever
         return _fail(ctx, scan, f"{type(e).__name__}: {e}"[:300])
@@ -352,7 +389,8 @@ def run_retest(ctx, row_id: int, by: str) -> dict:
                         governor=RateGovernor(PROFILES[lab.roe.rate], timeouts=env_timeouts(lab.roe)),
                         evidence=evidence, on_event=lambda kind, **f: ctx.events.publish(lab.id, kind, **f))
     try:
-        result = retest([finding], sctx)[0]
+        with working_dir(scratch(ctx, "retests", f"{row_id}-{time.time_ns()}"), cleanup=True):
+            result = retest([finding], sctx)[0]
     except Exception as e:
         return done(UNKNOWN, f"{type(e).__name__}: {e}"[:300])
     from ..models.serde import to_dict

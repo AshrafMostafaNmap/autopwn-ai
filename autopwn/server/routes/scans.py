@@ -38,15 +38,12 @@ def setup(app: FastAPI, ctx) -> None:
     def start(lab_id: str, body: NewScan, p: Principal = Depends(principal)) -> dict:
         if p.role in STAFF:
             require_lab_staff(ctx, p, lab_id, write=True)
-        opts = jobs.JobOptions.from_dict(body.model_dump())
-        d = ctx.policy.check(p, lab_id=lab_id, technique=opts.technique(), targets=body.targets)
-        if not d.allowed:
-            ctx.audit.record("policy.denied", actor=p.user.username, actor_type="rule", lab_id=lab_id,
-                             session_id=p.session_id, ip=p.ip, result=d.step, technique=opts.technique(),
-                             reason=d.reason, rejected=d.rejected[:20])
-            raise HTTPException(403, {"step": d.step, "reason": d.reason, "rejected": d.rejected})
-        scan = jobs.submit(ctx, lab_id=lab_id, requested_by=p.user.username, targets=body.targets, options=opts,
-                           rate=d.rate, owner_id=p.user.id)
+        try:
+            scan, d = jobs.request(ctx, p, lab_id=lab_id, targets=body.targets,
+                                   options=jobs.JobOptions.from_dict(body.model_dump()))
+        except jobs.Refused as e:
+            d = e.decision
+            raise HTTPException(403, {"step": d.step, "reason": d.reason, "rejected": d.rejected}) from e
         return {"scan_id": scan.id, "status": scan.status.value, "rate": d.rate,
                 "follow": f"/api/events (lab {lab_id})"}
 
