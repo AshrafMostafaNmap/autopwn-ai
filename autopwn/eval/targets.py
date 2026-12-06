@@ -105,7 +105,7 @@ class PlantedTarget:
 
 
 def _load_external() -> list[BenchmarkTarget]:
-    path = Path(__file__).resolve().parents[2] / "benchmarks" / "external_targets.json"
+    path = Path(__file__).with_name("external_targets.json")      # package data: works in the server image too
     out: list[BenchmarkTarget] = []
     try:
         data = json.loads(path.read_text(encoding="utf-8"))

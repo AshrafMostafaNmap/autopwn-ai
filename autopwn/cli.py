@@ -495,7 +495,7 @@ def build_parser() -> argparse.ArgumentParser:
     ev.set_defaults(func=cmd_evidence)
 
     e = sub.add_parser("eval", help="team server: the benchmark harness (offline planted target by default)")
-    e.add_argument("--target", help="external target from benchmarks/external_targets.json")
+    e.add_argument("--target", help="external target from autopwn/eval/external_targets.json")
     e.add_argument("--out", help="write the regression report JSON here")
     e.set_defaults(func=cmd_eval)
     return p

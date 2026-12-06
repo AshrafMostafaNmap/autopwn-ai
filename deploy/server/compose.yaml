@@ -46,6 +46,7 @@ x-autopwn: &autopwn
     AUTOPWN_GMP_USER: admin
     AUTOPWN_GMP_PASSWORD: ${GVM_ADMIN_PASSWORD:?run the installer}
     AUTOPWN_TIMEOUTS: ${AUTOPWN_TIMEOUTS:-}                       # e.g. nuclei=5400,openvas=10800 (seconds)
+    AUTOPWN_ABUSECH_KEY: ${AUTOPWN_ABUSECH_KEY:-}                 # free abuse.ch Auth-Key: URLhaus + ThreatFox feeds
   depends_on:
     postgres:
       condition: service_healthy

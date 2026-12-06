@@ -58,7 +58,7 @@ Issues = "https://github.com/AshrafMostafaNmap/autopwn-ai/issues"
 version = { attr = "autopwn.__version__" }
 
 [tool.setuptools.package-data]
-autopwn = ["report/templates/*.html", "playbooks/*.md", "intel/*.json", "tui/*.tcss", "recon/wordlists/*.txt",
+autopwn = ["report/templates/*.html", "playbooks/*.md", "intel/*.json", "eval/*.json", "tui/*.tcss", "recon/wordlists/*.txt",
            "db/migrations/*.py", "db/migrations/*.mako", "db/migrations/versions/*.py",
            "server/web/*", "server/web/assets/*"]
 

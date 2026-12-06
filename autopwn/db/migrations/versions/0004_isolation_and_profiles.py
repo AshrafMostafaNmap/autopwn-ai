@@ -1,7 +1,7 @@
 """per-student isolation, lab staff, admin role, profiles
 
 - users: email, student number, group, preferences (profile, T-profile)
-- lab_staff: owner / co-supervisor / viewer per lab; the first supervisor
+- lab_staff: owner / supervisor / viewer per lab (co-supervisors have the role "supervisor"); the first supervisor
   becomes admin and each lab's creator its owner
 - findings: keyed by (scope_key, id), so two students' identical findings
   never overwrite each other; finding_sources follows

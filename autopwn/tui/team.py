@@ -215,20 +215,14 @@ class TeamLoginScreen(Screen):
         self.labs = labs
         ol = self.query_one("#lab-list", OptionList)
         ol.clear_options()
-        for lab in labs:
-            member = lab.get("member", True)
-            ol.add_option(Option(Text.assemble((lab["name"], WHITE if member else FAINT),
-                                               (f"   {lab['id']}", GRAY if member else FAINT),
-                                               ("" if member else "   not a member", FAINT)),
-                                 id=lab["id"], disabled=not member))
+        for lab in labs:                       # every open lab: the PIN check decides who may open it
+            ol.add_option(Option(Text.assemble((lab["name"], WHITE), (f"   {lab['id']}", GRAY)), id=lab["id"]))
         if not labs:
             self._msg("no lab is open right now", ORANGE)
-        elif not any(lab.get("member", True) for lab in labs):
-            self._msg(f"{self.username} is not in any open lab — check the username, or ask your supervisor", ORANGE)
         else:
             self._msg("")
             ol.focus()
-            ol.highlighted = next(i for i, lab in enumerate(labs) if lab.get("member", True))
+            ol.highlighted = 0
 
     @on(OptionList.OptionSelected, "#lab-list")
     def _picked_lab(self, event: OptionList.OptionSelected) -> None:

@@ -10,7 +10,8 @@
 #   --client (default)   the student app: no scanners, no models, no keys; then `autopwnai login`
 #   --server             the team server (Linux, Docker): API, dashboard, workers, PostgreSQL,
 #                        Redis and OpenVAS, managed afterwards with `autopwn-server`
-# Server options: --with-lab (also the cyber range) · --build (build the image here) ·
+# Server options: --with-lab / --no-lab (the cyber range) · --build (build the image here) ·
+#   --no-auto-update (no weekly feed timer: for servers without internet) ·
 #   --admin-user <name> · --name <text> · --port <n> · --dir <path> (default /opt/autopwn) ·
 #   --yes (install Docker and system packages without asking)
 #
@@ -31,7 +32,7 @@ SOURCE=""
 UNINSTALL=0
 SYSTEM_PKGS=ask
 MODE=""
-SRV_LAB=""; SRV_BUILD=""; SRV_ADMIN=""; SRV_NAME=""; SRV_PORT=""; SRV_DIR="/opt/autopwn"
+SRV_LAB=""; SRV_BUILD=""; SRV_NO_UPDATE=""; SRV_ADMIN=""; SRV_NAME=""; SRV_PORT=""; SRV_DIR="/opt/autopwn"
 
 if [ -t 1 ]; then
     G="$(printf '\033[32m')"; R="$(printf '\033[31m')"; D="$(printf '\033[2m')"
@@ -52,6 +53,8 @@ while [ $# -gt 0 ]; do
         --client) MODE=client; shift ;;
         --server) MODE=server; shift ;;
         --with-lab) SRV_LAB=1; shift ;;
+        --no-lab) SRV_LAB=0; shift ;;
+        --no-auto-update) SRV_NO_UPDATE=1; shift ;;
         --build) SRV_BUILD=1; shift ;;
         --admin-user) [ $# -ge 2 ] || fail "--admin-user needs a value"; SRV_ADMIN="$2"; shift 2 ;;
         --name) [ $# -ge 2 ] || fail "--name needs a value"; SRV_NAME="$2"; shift 2 ;;
@@ -144,7 +147,9 @@ if [ "$MODE" = server ]; then
     [ -f "$SRC/deploy/server/install.sh" ] || fail "$SRC has no deploy/server/install.sh (is $REF too old?)"
     set -- --dir "$SRV_DIR"
     [ "$SYSTEM_PKGS" = yes ] && set -- "$@" --yes
-    [ -n "$SRV_LAB" ] && set -- "$@" --with-lab
+    [ "$SRV_LAB" = 1 ] && set -- "$@" --with-lab
+    [ "$SRV_LAB" = 0 ] && set -- "$@" --no-lab
+    [ -n "$SRV_NO_UPDATE" ] && set -- "$@" --no-auto-update
     [ -n "$SRV_BUILD" ] && set -- "$@" --build
     [ -n "$SRV_ADMIN" ] && set -- "$@" --admin-user "$SRV_ADMIN"
     [ -n "$SRV_NAME" ] && set -- "$@" --name "$SRV_NAME"

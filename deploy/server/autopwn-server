@@ -34,7 +34,7 @@ autopwn-server <command>
   logs [service]         follow the logs (api, worker, gvmd, ospd-openvas, …)
   fingerprint            the TLS certificate fingerprint students confirm
 
-  init                   create a supervisor account (asks for the password)
+  init                   create the first admin; with --username later: a supervisor
   users                  list accounts
   roster <file.csv>      enrol students (username[,full name]) → one-time PINs
   reset-pin <username>   give a student a new one-time PIN
