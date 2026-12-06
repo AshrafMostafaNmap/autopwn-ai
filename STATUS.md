@@ -148,7 +148,7 @@ autopwnai
 |---|---|
 | حزم Python داخل `autopwn/` | 25 حزمة، نحو **29,000 سطر** (نقص بعد إزالة الوضع الفردي) |
 | لوحة الويب `dashboard/src` | 31 ملفاً، نحو **4,200 سطر** (`TypeScript` / `React` / `CSS`) |
-| الاختبارات | **87 ملفاً، 733 دالّة اختبار ← 886 حالة ناجحة و8 مُتخطّاة عند التشغيل** |
+| الاختبارات | **88 ملفاً، 740 دالّة اختبار ← 900 حالة ناجحة و8 مُتخطّاة عند التشغيل** |
 | النشر `deploy/server/` | 6 ملفات + مجلّد `wordlists/`: `compose` ×2، `Dockerfile`، مُثبِّت، أمر إدارة، مثال إعدادات |
 | ترحيلات قاعدة البيانات | 4 (`0001`–`0004`) |
 | التوثيق (`docs/` + `README` + `CHANGELOG`) | نحو **3,300 سطر** |
@@ -230,7 +230,7 @@ autopwnai
 | **التقارير** | `Jinja2` (HTML)، `WeasyPrint` (PDF)، `JSON`، `Markdown`، `SARIF` |
 | **النشر** | `Docker` + `Docker Compose ≥ 2.24` (`include`)، صورة `python:3.12-slim-trixie` (Debian 13)، `PostgreSQL 16`، `Redis 7`، مؤقّت `systemd`، و`POSIX sh` للمُثبِّتات |
 | **المعمل** | شبكة `internal` بلا إنترنت (`172.30.66.0/24`) |
-| **الجودة** | `pytest` (886 حالة ناجحة و8 مُتخطّاة)، `ruff`، `tsc` للوحة، `ShellCheck`، و`GitHub Actions` على Python 3.12 / 3.13 / 3.14 |
+| **الجودة** | `pytest` (900 حالة ناجحة و8 مُتخطّاة)، `ruff`، `tsc` للوحة، `ShellCheck`، و`GitHub Actions` على Python 3.12 / 3.13 / 3.14 |
 
 ---
 
@@ -595,7 +595,7 @@ autopwnai
 ## 11. ملاحظات الفحص على الكود والتوثيق
 
 ### الحالة العامة
-- **الاختبارات:** ✅ **886 نجحت**، و8 تُخطّيت (تحتاج المعمل الحيّ أو `PostgreSQL` عبر `AUTOPWN_LAB=1` / `AUTOPWN_TEST_PG_URL`)، و0 فشلت.
+- **الاختبارات:** ✅ **900 نجحت**، و8 تُخطّيت (تحتاج المعمل الحيّ أو `PostgreSQL` عبر `AUTOPWN_LAB=1` / `AUTOPWN_TEST_PG_URL`)، و0 فشلت.
 - **`ruff`:** ✅ نظيف · **`tsc` للوحة:** ✅ نظيف · **`ShellCheck`:** ✅ للسكربتات.
 - **التوثيق:** `docs/ARCHITECTURE.md` و`docs/WORKFLOW.md` و`docs/ROADMAP.md` و`docs/TASKS.md` وهذا الملف محدَّثة بعمل ٥ و٦ ديسمبر، و`TASKS.md` و`ROADMAP.md` و`ARCHITECTURE.md` و`CHANGELOG.md` وهذا الملف بالنشر على الخادم وإكماله (`T9.15`) وتنظيف قرص الجهاز الافتراضي. الرسوم في `docs/diagrams/AutoPwn-AI.drawio`؛ صور `PNG` القديمة بجانبه لا تُظهر تغييرات ٥ ديسمبر.
 - **الملفات الخاصة:** مواصفات الدكتور (`docs/INSTRUCTOR_TASKS.md`) و`docs/PROJECT_DESCRIPTION.md` مُستثناة من `git` عمداً. هذا صحيح.
