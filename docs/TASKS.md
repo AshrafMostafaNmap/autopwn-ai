@@ -15,7 +15,11 @@ specification (kept privately, not in this repository).
 
 > **Team-only since 2026-12-05 (D17).** The solo mode was removed. "Done" notes of earlier tasks that mention
 > solo mode, `LocalTransport`, the setup wizard, `/provider`, `/mcp` or `mcp-serve` describe the code when the
-> task was built; T9.8 records what changed.
+> task was built; T9.8 records what changed. The same day added per-student isolation, the admin role with
+> lab-scoped staff, and profiles (T6.14–T6.16, T8.7, migration 0004), and the server-tools fixes (T9.9–T9.12).
+
+**Summary (2026-12-06):** 93 tasks · **83 done** · 3 in progress (T9.7, T9.13, T9.14) · 7 to do (TI.7, T9.15,
+T9.16, T10.1–T10.4). T7.6 was dropped and is not counted.
 
 ---
 
@@ -26,7 +30,7 @@ specification (kept privately, not in this repository).
 | D1 | **Architecture:** a modular 9-stage pipeline is the backbone. The AI agent sits on top: every stage is also a tool, and the agent chooses validations, explains results and writes the reports. |
 | D2 | **Tech stack:** the doctor's suggested stack: Python + FastAPI, PostgreSQL, Celery + Redis, React, Docker. SQLite only for development and tests (the solo mode is gone, D17). |
 | D3 | **Deployment:** one team server; the scanners, browser and vulnerability data are installed **on the server/workers only**. Clients are thin. |
-| D4 | **Roles:** supervisor (the doctor), student, viewer. |
+| D4 | **Roles:** supervisor (the doctor), student, viewer. **Extended 2026-12-05:** an **admin** runs the server (every lab, every account); supervisors and viewers are staff **per lab** (`lab_staff`: owner / supervisor / viewer) and see only the labs they are staff of; the first account the installer creates is the admin. |
 | D5 | **Login:** the client finds the server on the LAN by itself (mDNS) and pins the server's TLS certificate on first use. At **every launch** the student picks a lab and opens it with **username + personal PIN**. |
 | D6 | **PINs:** one per student, not one shared per lab. A PIN opens only the labs the supervisor added that student to. It is never stored on the client. 5 wrong attempts → 15-minute lock and a supervisor alert. |
 | D7 | **Supervisor login:** username + password (argon2id). |
@@ -42,6 +46,8 @@ specification (kept privately, not in this repository).
 | D17 | **Team-only, solo mode removed (2026-12-05).** AutoPwn is for university labs with many students. The client only connects to the team server (mDNS discovery, TLS pinning, username + per-student PIN); the agent, every tool, the LLM keys and all data live on the server; supervisors use the web dashboard only. The client never imports the engine: its dependencies are `rich`, `textual`, `httpx`, `websockets`, and everything else is in the `[server]` extra. |
 
 **Open questions:**
+- the license (the repository is public, `pyproject.toml` says `LicenseRef-Proprietary`);
+- the version of the first team release: `0.1.0` (the package today) or `2.0.0` (the dashboard, the docs' "v2");
 - demo date/deadline;
 - the doctor's confirmation of the threat-intelligence goals (a + b, with c as a research extra);
 - whether the lab can provide traffic (mirror port or Zeek/Suricata logs);
@@ -645,6 +651,28 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - The server announces itself over mDNS as `_autopwn._tcp`.
   - It generates its TLS certificate and shows the fingerprint.
   - **Done:** `server/tls.py`: on first start the server makes its own ECDSA P-256 certificate (5 years; SANs for the host name, `<host>.local`, localhost, 127.0.0.1 and its LAN addresses), with the key at mode 600 under `<server dir>/tls/`. It is renewed 30 days before expiry. An operator certificate (`AUTOPWN_SERVER_TLS_CERT` / `_TLS_KEY`) is used as is. `server run` prints the SHA-256 fingerprint (it matches `openssl x509 -fingerprint -sha256`). `server/mdns.py` is our own mDNS/DNS-SD (no zeroconf, LGPL): a DNS encoder and decoder (compression pointers, loop-safe) and an Announcer that answers PTR / SRV / TXT / A for `_autopwn._tcp.local` and the DNS-SD meta query, with known-answer suppression, legacy-unicast replies, two announcements at start and a TTL-0 goodbye on stop. TXT carries name, path, tls and the start of the fingerprint. `browse()` / `collect()` are for the client (T7.1). `server run` announces unless `AUTOPWN_SERVER_ANNOUNCE=0`. 6 tests (a live announce + browse on this machine passed); smoke-tested `server run` over HTTPS with the generated certificate and found it by mDNS.
+- [x] **T6.14 Per-student isolation** (Must · L · 2026-12-05)
+  - Nothing one student does is visible to, or can overwrite, another student's work in the same lab.
+  - **Done:**
+    - **a workspace folder per (lab, student):** `<server dir>/workspaces/<lab>/<user id>/` holds that student's run folders, own `autopwn.db` (the agent's scans, assets, findings, evidence index), evidence files, long-term memory, keys and `settings.json`. The engine session gets `run_root`, `database`, `evidence_root` and `scope_key` pinned (`session/engine.py`, `core/context.py`), so `AUTOPWN_RUN_ROOT` / `AUTOPWN_DATABASE_URL` cannot move it (the server image no longer sets `AUTOPWN_RUN_ROOT`);
+    - **resume only by run id:** `Workspace.run_path()` takes the bare id of one of the student's own saved sessions (`contained_run`); paths, `..` and other students' runs are refused, and the client is never sent a server path;
+    - **scope keys:** a server scan's results are stored under `owner_scope(lab, user id)` = `"<lab>/<user id>"`; `findings` is keyed by `(scope_key, id)` and `finding_sources` follows, so two students who find the same issue each keep their own; `evidence.scope_key` scopes the evidence rows;
+    - **ownership by user id, not username:** `scans.owner_id`, `lab_findings.owner_id`, `approvals.requested_by_id`; every "is this yours?" check uses them;
+    - **events per audience:** `events.audience` is `staff` (the default: activity, alerts), `user` (staff + one student, `events.user_id`) or `lab`; an event about a scan goes to the scan's owner; a student's stream skips the rest (`server/events.py` `visible()`);
+    - **the public lab list no longer says who is a member** (`GET /api/labs/public` returns id and name; `username` is ignored), so the client lists every open lab and the PIN check decides;
+    - a student's budget view shows only their own use; deleting a lab signs its members out and moves its workspaces to `<server dir>/archive/`;
+    - migration **0004** (`db/migrations/versions/0004_isolation_and_profiles.py`) adds the columns, re-keys `findings` / `finding_sources` and back-fills the owner ids;
+    - tests: `tests/server/test_isolation.py`, `tests/db/test_migration_0004.py`, `tests/session/test_run_root.py`.
+- [x] **T6.15 Admin role and lab-scoped staff** (Must · M · 2026-12-05 · D4)
+  - **Done:**
+    - roles: `admin` (server-wide: every lab, every account) and staff **per lab** in the new `lab_staff` table: `owner` / `supervisor` (co-supervisor) / `viewer`. A supervisor or viewer account sees only the labs it is staff of; a viewer account stays a viewer whatever its row says;
+    - `server/deps.py`: `admin`, `supervisor` (admin or supervisor), `staff`, and per lab `lab_reader` (any staff role), `lab_writer` (owner, supervisor, admin) and `lab_manager` (owner, admin: the staff list and deleting the lab);
+    - the supervisor who creates a lab becomes its owner; a lab keeps at least one owner;
+    - only an admin creates admin / supervisor / viewer accounts, resets passwords, enables or disables accounts and changes roles (`POST /api/users/{username}/reset-password | active | role`); a supervisor creates or imports students into one of their labs (`POST /api/users`, `POST /api/users/import?lab_id=`) and manages only their own students;
+    - endpoints: `GET|POST /api/labs/{lab}/staff`, `DELETE /api/labs/{lab}/staff/{username}`, `DELETE /api/labs/{lab}`;
+    - upgrade: migration 0004 makes the earliest supervisor the admin and each lab's creator its owner. New server: `autopwnai server init` (and so the installer) creates the admin first; later runs with `--username` add supervisors.
+- [x] **T6.16 Profiles and history** (Should · M · 2026-12-05)
+  - **Done:** `users` gains `email`, `student_number`, `group_name` and `preferences` (model, AI mode, UI; a student's preferences are the defaults of each new lab workspace, and what they chose in a lab wins). `server/routes/profile.py`: `GET|PATCH /api/me/profile`, `POST /api/me/password` (staff; students change their PIN with `POST /api/auth/pin`), `GET /api/me/history` (your own labs, scans, findings, saved agent sessions, AI use and exports across labs, never anyone else's). Staff set student number and group with `PATCH /api/users/{username}`; roster CSV: `username[,display name[,email[,student number[,group]]]]`.
 ## Phase 7 — Clients (TUI & CLI)
 
 - [x] **T7.1 Server discovery** (Must · S)
@@ -658,6 +686,7 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
   - List every active lab; labs the student isn't a member of are greyed out.
   - Username + PIN at every launch; nothing secret is stored on the client.
   - **Done:** `tui/team.py` `TeamLoginScreen`: server (the one found is chosen automatically, several are listed, an address can be typed) → first-time fingerprint confirmation (T7.2) → username → every open lab, the ones the student is not a member of greyed out and unselectable → PIN (masked) → a one-time PIN must be changed before the workspace opens. `GET /api/labs/public?username=` adds `member` per lab (an unknown username looks like a student in no lab; rate-limited per address). `client/api.py` `ApiClient`: random client id per launch, tokens in memory only, a 401 refreshes once (rotating) and retries, `Offline` on transport errors. Nothing secret touches the disk; the PIN is kept only until a one-time PIN is changed. A supervisor or viewer who signs in with the right password gets "use the web dashboard" (403, audited, no failure counted, no token); a wrong password gets the usual 401. 5 tests (API against the real server app; the screen end to end with Textual's pilot, pinned and new; a changed certificate stops at the server step).
+  - **Changed 2026-12-05 (T6.14):** the server no longer says who is a member of which lab, so the client lists every open lab and a lab the student is not in fails like a wrong PIN.
 - [x] **T7.4 Lab workspace** (Must · M)
   - Chat, scans and findings, all through the API; tied to one lab.
   - Offline → "actions paused". Idle → screen lock.
@@ -689,6 +718,8 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
 - [x] **T8.6 Student view** (Must · S)
   - My labs, my scans, my findings.
   - **Done:** A student who signs in to a lab in the browser (username, lab, PIN) gets `/student`: My lab (their scope slice and exclusions, allowed techniques, validation rule, speed, testing windows, notes, AI budget used/left, models, and the labs they belong to), My scans (start one, inside their scope, policy-checked on the server; list; cancel their own), My findings (their own only, the same statistics, filters and detail page, without supervisor actions), My requests (every validation request and its answer: `GET /api/approvals?status=all`), My report (technical/executive HTML/PDF and CSV, if they may export). `/api/me` now also returns the lab, its rules and whether the window is open, and the budget. Docs: USER_GUIDE "For supervisors: the web dashboard" and the student web view, ARCHITECTURE dashboard table, CHANGELOG. Tests: 3 Python (what /api/me says, every list is theirs only, staff endpoints refused, requests with answers), 1 Vitest; checked in Chrome as a student.
+- [x] **T8.7 Dashboard: profile, lab staff, accounts** (Should · M · 2026-12-05)
+  - **Done:** a **Profile** page for every role (`pages/Profile.tsx`: details, preferences, password change for staff, and the cross-lab history from `/api/me/history`); a **Staff** tab per lab (`pages/lab/Staff.tsx`: owner, co-supervisors and viewers; the owner or an admin adds and removes them); the **Users** area split by role: an admin manages every account (create staff, reset passwords, disable, change role), a supervisor sees and manages only the students of their labs (email, student number, group); lab pages hide editing from viewers (lab-scoped editing). Login and routing know the admin role.
 ## Phase 9 — Deployment & setup
 
 - [x] **T9.1 docker compose** (Must · M)
@@ -723,6 +754,35 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
 - [x] **T9.8 Team-only: remove the solo mode** (Must · M · D17)
   - The client only connects to the team server; no local engine, keys, scanners or MCP servers.
   - **Done:** CLI: `app/tui`, `setup`, `doctor`, `providers`, `connect`, `models`, `mcp-serve`, `export`, `--config` and the local one-shot `run` are gone; `run` needs `--lab`; `autopwnai` with no arguments opens the team login. Server/admin commands (`server`, `tools`, `data`, `intel`, `evidence`, `eval`) import lazily and, on a client-only install, say they run on the team server. TUI: only the team path; the setup wizard, provider and MCP dialogs, `/provider /mcp /setup /fallback`, the F3 operator roles and the embedded `EngineService` are removed; `/scope` is read-only; `/model` lists the models the lab offers (`offered_models`, answered by the workspace); with no model offered the app says "ask your supervisor to enable a model for this lab". Service: `LocalTransport` and the solo-only commands (provider keys, scope, rate, fallbacks, settings, MCP management) are removed; `service/types.py` holds standard-library copies of the result types, kept in step with the engine's by a test. Deleted: `setup/onboarding.py`, `llm/keycheck.py`, `mcp/server.py`, `tui/setup.py`, the root `Dockerfile` (solo image), `tools/preview.py`. Engine messages point students to their supervisor instead of `/provider`. Dependencies split (T9.4). `install.sh`: `--client` (default) or `--server`. Tests: the app tests run against an in-process lab workspace that answers like the server; new thin-client tests (no heavy import in a fresh interpreter with the server packages blocked, solo commands gone, login on no arguments).
+- [x] **T9.9 nuclei: separate web and network runs, per-host rate, job-sized timeout** (Must · M · B1 · 2026-12-05)
+  - Why: the first full scan on the test server ended with nuclei timed out after 900 s and no results: one run sent ~7,600 templates (HTTP + TCP) to every target, HTTP templates to non-HTTP ports (~50% errors), at a global 5 requests/s.
+  - **Done** (`adapters/web.py`, `govern/rate.py`, `pipeline/stages/vulnscan.py`):
+    - Stage 4 and the agent's template scan split the targets: URLs and web ports go to **`nuclei[web]`** (HTTP templates, tags `exposure,misconfig,kev`, low severity and up), every other `host:port` to **`nuclei[network]`** (`tcp,ssl,javascript` templates, tags `network,cve`); intrusive tags stay excluded;
+    - **per-host rate:** `-rl` = the profile's per-host rps × min(hosts, 10), `-bs` = hosts worked in parallel, `-ss host-spray`, `-mhe 5`, `-retries 1`, `-timeout 5` per request;
+    - **job-sized timeout:** `sized_timeout()` from hosts and requests per host, between 900 s and 7,200 s (stretched by the `quiet` profile); `AUTOPWN_TIMEOUTS` (or `[profiles.*.timeouts]`) still wins;
+    - **progress:** `-stats -sj -si 60`; a run stopped by its timeout is `partial` and says how far it got (matches, % done, requests, errors);
+    - ffuf uses the server's SecLists word list (`AUTOPWN_WORDLIST`); a matcher with nothing to match reports `skipped: <why>`;
+    - **measured on the test server:** the network run finished in 351 s with 18 unique matches. **The web run is not measured yet** (after the deployment, T9.15).
+- [x] **T9.10 Redelivered scans never run twice** (Must · S · B6 · 2026-12-05)
+  - **Done:** Celery acknowledges late and Redis re-delivered unacknowledged tasks after 1 h, shorter than a full scan: `visibility_timeout` is now 12 h (`server/worker.py`). `run_job` claims the scan under a row lock (queued → running) and beats every 60 s; a task that arrives again for a running scan is left alone, a finished scan is never reopened, and a running scan whose worker stopped beating for 5 minutes is closed as failed "interrupted" (audited `scan.redelivered`). `save_scan` merges the row's data, so a heartbeat or a cancel request is not wiped by the next save. `tests/server/test_jobs_redelivery.py`.
+- [x] **T9.11 One threat-intel database** (Should · S · 2026-12-05)
+  - **Done:** server scans read the indicators where `autopwnai intel update` writes them (`data_dir()/intel.sqlite`, i.e. `AUTOPWN_HOME/data/` = `/data/home/data/` in the image), not the server directory; with none, Stage 4's threat-intel check reports `skipped: no intel database`. `autopwn-server update-feeds` now also runs `autopwnai intel update`.
+- [x] **T9.12 Server image and tools: reproducible and shared** (Must · M · 2026-12-05)
+  - **Done:**
+    - base image `python:3.12-slim-trixie` (Debian 13: nmap 7.95 and its 2024 NSE scripts);
+    - every Go scanner and the templates pinned by build args (nuclei v3.11.1, templates v10.5.4, httpx v1.13.0, subfinder v2.17.0, katana v1.9.0, dnsx v1.3.1, naabu v2.8.0, ffuf v2.3.0, gau v2.2.4) through `AUTOPWN_TOOL_VERSIONS`;
+    - `AUTOPWN_TOOLS_FROM_PATH=1`: the image's scanners win over stale copies in the data volume (`autopwn-server up` / `build` delete those); in team mode a missing tool says "ask your administrator";
+    - ffuf word list: SecLists `Web-Content/common.txt` (MIT, `deploy/server/wordlists/`);
+    - compose: api and worker share one definition: Greenbone's GMP socket and `AUTOPWN_GMP_*` in **api too** (the agents' `start_scan` runs there), named volumes for `~/nuclei-templates` and `~/.config/nuclei` shared by both (one `update-feeds` serves both), `shm_size: 1gb` for Chromium, optional `AUTOPWN_TIMEOUTS`; `AUTOPWN_RUN_ROOT` removed;
+    - the installer creates the admin first (`autopwnai server init`).
+- [~] **T9.13 Per-user scanner working directory** (Should · S)
+  - Today the scanners of every workspace and every worker job run with the container's working directory `/data`, so whatever a scanner writes to its working directory lands in one folder shared by every student. Each job should run in its owner's folder. **In progress** (separate branch).
+- [~] **T9.14 The agent's `start_scan` through the Celery worker** (Should · M)
+  - Today a pipeline scan started by a student's agent runs inside the API process (policy-checked, scoped, audited, in the student's own workspace database); scans from the dashboard/API go to the worker. Route the agent's scans through the same queue so only workers run scanners. **In progress** (separate branch).
+- [ ] **T9.15 Deploy the team-only version on the test server** (Must · S)
+  - The test VM runs the previous version and is shut off. Steps: snapshot the VM → rebuild the image (`autopwn-server build`) → `autopwn-server up` (the API applies migration 0004) → `autopwn-server update-feeds` → `tools/server_e2e.py` end to end → measure a full scan's `nuclei[web]` run.
+- [ ] **T9.16 First team release** (Must · S)
+  - Decide the license and the version (`0.1.0` in the package, `2.0.0` in the dashboard), retake the README screenshots for the team-only app, push `feat/team-only` (GitHub `main` was last pushed 2026-11-23), tag a release so `release.yml` publishes the `autopwn-server` image.
 
 ## Phase 10 — Evaluation & demo
 
@@ -770,12 +830,12 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
 | Rule | Tasks |
 |---|---|
 | Reject targets outside the approved scope | T1.1, T3.1, T6.8 |
-| B1 Configurable timeouts and rate limits | T1.2, T1.3 |
+| B1 Configurable timeouts and rate limits | T1.2, T1.3, T9.9 |
 | B2 Separate scanner adapters | T2.4 |
 | B3 Normalize before presenting | T4.1 |
 | B4 Detected ≠ validated | T2.2, T4.2, T4.6 |
 | B5 Evidence + traceable source for every finding | T4.4, T4.1 |
-| B6 Scanner failure loses no results | T2.3, T5.1 |
+| B6 Scanner failure loses no results | T2.3, T5.1, T9.10 |
 | B7 Isolated cyber range for testing | T3.8, T10.1 |
 
 **Doctor's shared components → tasks**
@@ -784,10 +844,10 @@ The doctor asked for a dataset of IPs and domains linked to malicious websites a
 |---|---|
 | Backend API | T6.1 |
 | Orchestration engine | T5.1 |
-| Task queue | T6.2 |
+| Task queue | T6.2, T9.10, T9.14 |
 | Central database | T2.5, T6.1 |
 | Evidence storage | T4.4 |
-| Authentication + RBAC | T6.3–T6.7 |
+| Authentication + RBAC | T6.3–T6.7, T6.14, T6.15 |
 | Audit logging | T6.9 |
 
 **Doctor's threat-intelligence request → tasks**

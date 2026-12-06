@@ -23,10 +23,10 @@ AutoPwn AI is a **purple-team lab platform for universities**. A **team server**
 runs an AI security agent that discovers vulnerabilities in the lab's websites,
 systems and networks with offensive techniques, **verifies them
 non-destructively**, and reports them the way a defender needs, with detection
-and remediation guidance. **Students** drive the agent from a terminal app;
-**supervisors** set the scope and rules and watch every action in a **web
-dashboard**. The agent, every scanner, the AI models and their keys live on the
-server: a student's computer holds none of them.
+and remediation guidance. **Students** drive the agent from a terminal app, each
+in an isolated workspace on the server; **supervisors** set the scope and rules and
+watch every action in a **web dashboard**. The agent, every scanner, the AI models and their keys live on
+the server: a student's computer holds none of them.
 
 > ⚠️ **Authorized testing only.** Use AutoPwn AI exclusively against targets you
 > own or are explicitly permitted to test. It performs real actions on the
@@ -37,7 +37,8 @@ server: a student's computer holds none of them.
 
 - ✅ Finds + **safely verifies** vulnerabilities (non-destructive proof).
 - ✅ Writes professional reports (PDF / HTML / JSON / Markdown / SARIF) with CVSS + fix guidance.
-- ✅ Many students, one server: labs, per-student PINs, permissions, budgets, a central audit log.
+- ✅ Many students, one server: labs, per-student PINs, permissions, budgets, a central audit log;
+  each student's sessions, findings and evidence are kept apart from everyone else's.
 - ❌ Does **not** perform destructive exploitation, data exfiltration, or DoS —
   by design, those capabilities are not in the toolset.
 
@@ -45,9 +46,13 @@ server: a student's computer holds none of them.
 
 | who | where | what |
 |---|---|---|
-| **Lab admin** | the server (Linux + Docker) | installs it once, enrols students, adds the AI models and their keys (`autopwn-server`) |
-| **Supervisor** | the web dashboard | creates labs, sets scope and per-student permissions, approves validations, watches every action, exports results |
+| **Lab admin** | the server (`autopwn-server`) and the web dashboard | installs the server once, adds the AI models and their keys, enrols students, manages every lab and every account (the account created at install is the first admin) |
+| **Supervisor** | the web dashboard | creates labs (and owns them), adds co-supervisors and viewers, enrols students, sets scope and per-student permissions, approves validations, watches every action, exports results — in the labs they are staff of |
+| **Viewer** | the web dashboard | reads the labs they are attached to; changes nothing |
 | **Student** | the terminal app (`autopwnai`) | signs in to a lab with username + PIN, chats with the agent, reviews findings, exports reports |
+
+Everyone has a profile (name, email, preferences such as a preferred model, and a history of their own work across
+labs) on the dashboard's Profile page.
 
 ## Features
 
@@ -60,12 +65,17 @@ server: a student's computer holds none of them.
   server (Anthropic, OpenAI, Gemini, OpenRouter, Ollama, …); each lab offers a set
   of models, and every call goes through the server's gateway with per-student budgets.
 - **Real scanners, safely** — nuclei, httpx, subfinder, katana, dnsx, naabu, ffuf,
-  gau, nmap and OpenVAS, rate-limited and time-boxed, on the server's workers.
+  gau, nmap and OpenVAS, rate-limited per host and time-boxed, on the server. The
+  server image pins every scanner and template version; nuclei runs web and network
+  templates separately, so no template meets a port that cannot speak its protocol.
 - **A real browser, DevTools-style** — headless Chromium on the server with tools for
   every tab (Elements, Console, Sources, Network, Application, Security), a JS-aware
   crawler, a client-side audit and safe DOM-XSS proofs.
 - **Hard scope gate** — enforced in code for every tool: the lab's scope ∩ the
   student's slice, hosts, `*.wildcards`, CIDR, exclusions; students can't change it.
+- **Roles and isolation** — admin, then per lab an owner, co-supervisors and viewers;
+  each student's agent runs in their own workspace (sessions, database, evidence,
+  memory), and staff see only the labs they belong to.
 - **Verified findings only** — non-destructive proofs (reflection, boolean/time
   differential, protocol checks) filter false positives before anything is reported.
 - **Memory** — short-term (token-accurate context with rolling summaries) and
@@ -79,14 +89,19 @@ server: a student's computer holds none of them.
 ## Status
 
 **Team platform (v2), team-only.** Built today: the 9-stage pipeline, the FastAPI
-team server (PostgreSQL, Celery/Redis workers), the supervisor dashboard, student
-labs with username + PIN, the thin student app, and a two-command install (one for
-the server, one per student). The single-user "solo" app of v1 was removed in
-December 2026 (decision D17 in [`docs/TASKS.md`](docs/TASKS.md)). Still to come: the
+team server (PostgreSQL, Celery/Redis workers, OpenVAS), the web dashboard with
+admin, supervisor and viewer roles and user profiles, student labs with username +
+PIN and per-student isolation, the thin student app, and a two-command install (one
+for the server, one per student). Test suite: 868 passed, 8 skipped. The single-user
+"solo" app of v1 was removed in December 2026 (decision D17 in [`docs/TASKS.md`](docs/TASKS.md)). Still to come: the
 cyber-range evaluation and demo (Phase 10). See [`docs/ROADMAP.md`](docs/ROADMAP.md)
 and [`docs/WORKFLOW.md`](docs/WORKFLOW.md).
 
 ![AutoPwn AI v2 architecture](docs/diagrams/v2-system.png)
+
+**Diagrams:** [`docs/diagrams/AutoPwn-AI.drawio`](docs/diagrams/AutoPwn-AI.drawio) (open with draw.io /
+diagrams.net) — overview, architecture, pipeline, datasets and feeds, tools, AI agent, roles and isolation, lab login
+flow, deployment, tech stack.
 
 ## Install
 
@@ -113,7 +128,9 @@ It needs Linux with about **4 CPU, 8 GB RAM and 60 GB free disk** (OpenVAS and i
 3. starts one compose project (`deploy/server/compose.yaml`): the **API and web dashboard** (HTTPS :8443, announced
    on the LAN over mDNS), the **workers** that run every scanner, **PostgreSQL**, **Redis** and **OpenVAS**
    (Greenbone Community Edition);
-4. asks for the **supervisor** account, sets OpenVAS's admin password, and turns on weekly feed updates;
+4. asks for the first **admin** account (it signs in to the dashboard), sets OpenVAS's admin password, and turns
+   on a weekly feed update (nuclei templates, NVD/KEV/EPSS, threat intel, Greenbone feeds), starting the first one
+   right away;
 5. prints the dashboard address and the **TLS fingerprint** students confirm the first time.
 
 Then manage it with `autopwn-server`:
@@ -122,13 +139,18 @@ Then manage it with `autopwn-server`:
 autopwn-server status                 # containers, database, OpenVAS feed state
 autopwn-server roster class.csv       # enrol students (username[,full name]) → one-time PINs
 autopwn-server models llm.json        # AI models and provider keys (they stay on the server)
+autopwn-server update-feeds           # the weekly feed update, now
 autopwn-server backup                 # database + server data → /opt/autopwn/backups
 autopwn-server update                 # new version, same settings and data
 autopwn-server help                   # everything else
 ```
 
 Server options: `--with-lab` (also run the isolated cyber range), `--admin-user <name>`, `--name <text>` (what
-students see), `--port <n>`, `--build` (build the image on the server), `--yes`, `--ref <tag>`.
+students see), `--port <n>`, `--build` (build the image on the server), `--dir <path>` (default `/opt/autopwn`),
+`--yes` (install Docker without asking), `--ref <tag>`. Settings live in `/opt/autopwn/server.env` (see
+[`deploy/server/env.example`](deploy/server/env.example)), for example `AUTOPWN_TIMEOUTS=nuclei=5400,openvas=10800`
+for longer scanner limits on the scans the server queues; apply a change with
+`autopwn-server up`.
 
 ### Student app
 
@@ -196,6 +218,9 @@ autopwnai forget-server 10.0.0.5:8443                # after a server reinstall
 If the app says *ask your supervisor to enable a model for this lab*, the lab offers no AI model yet: models and
 keys are added on the server, never on your computer.
 
+In a browser, `https://<server>:8443/` → *Student* shows your lab's rules, your scans, findings and report; the
+*Profile* page changes your PIN and preferences (preferred model, AI mode) and shows your history across labs.
+
 ## Safety model
 
 - **Authorized only** — the supervisor's scope and rules are enforced in code on
@@ -205,7 +230,7 @@ keys are added on the server, never on your computer.
   exploitation, exfiltration, or DoS — those are not in the toolset.
 - **Secrets stay on the server** — provider keys never leave it; a secret vault
   tokenizes credentials/cookies into placeholders, so the LLM never sees a real secret.
-- **Tool output is untrusted** — page text, scanner output and MCP replies reach
+- **Tool output is untrusted** — page text, scanner output and feed data reach
   the model inside per-result framed markers, never as instructions.
 
 ## Docs
@@ -216,15 +241,9 @@ keys are added on the server, never on your computer.
 - [Workflow](docs/WORKFLOW.md) — v2 end to end: supervisor, student, server, pipeline.
 - [Benchmarks](benchmarks/README.md) — the evaluation targets and how to run them.
 - [Tasks](docs/TASKS.md) — every agreed v2 task with ID, priority, size and status.
-- [Diagrams](docs/diagrams/AutoPwn-AI.drawio) — draw.io source (v1 + v2 pages) and PNG exports.
+- [Diagrams](docs/diagrams/AutoPwn-AI.drawio) — the project diagram, ten draw.io pages.
 - [Security policy](SECURITY.md) — reporting issues, responsible use, key handling.
 
-## Previews
+## Preview
 
-| Home | Session |
-|---|---|
-| ![home](docs/preview/01_home.png) | ![session](docs/preview/02_session.png) |
-
-| Command menu | Context |
-|---|---|
-| ![commands](docs/preview/03_commands.png) | ![context](docs/preview/05_context.png) |
+![session](docs/preview/02_session.png)

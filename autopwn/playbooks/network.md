@@ -1,15 +1,17 @@
 # Network Playbook — PTES (safe, non-destructive)
 
 ## Start with the pipeline
-`start_scan(targets=[...])` runs the supervisor's nine stages in order:
+`start_scan(targets=[...])` runs the supervisor's nine-stage pipeline in order:
 1. scope check;
 2. host discovery (nmap -sn, ICMP/ARP/TCP);
 3. port and service enumeration (versions, CPEs);
-4. vulnerability scanning (nuclei, safe nmap scripts, OpenVAS, CVE matching);
+4. vulnerability scanning (nuclei, safe nmap scripts, OpenVAS, CVE matching,
+   threat-intel matching);
 5. normalization and deduplication;
 6. safe validation;
 7. risk = CVSS × criticality × exposure;
-8. evidence.
+8. evidence;
+9. the report and the supervisor's dashboard, built from the stored results.
 
 Read its summary, explain the confirmed findings in risk order, and use the
 classes below to reason about anything it leaves DETECTED or INCONCLUSIVE.

@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+- **Per-student isolation, roles and profiles (migration 0004):**
+  - **Isolation:** each student's agent works in their own workspace on the server
+    (`<server dir>/workspaces/<lab>/<user id>/`: sessions, database, evidence, memory, settings). Findings are keyed
+    per student, so two students who find the same issue each keep their own; scans, lab findings and approvals
+    record their owner by user id, and live events carry an audience (lab staff, the lab, or one user).
+  - **Roles:** an `admin` account role manages every lab and account; per lab (`lab_staff`) a supervisor is the
+    `owner` (whoever created it), a co-`supervisor` or a `viewer`. Supervisors and viewers see only the labs they are
+    staff of. `autopwnai server init` now creates the first admin (later runs with `--username` add supervisors); an
+    upgraded database makes its first supervisor the admin.
+  - **Profiles:** `GET`/`PATCH /api/me/profile` (display name, email, preferences: preferred model, AI mode, UI),
+    `POST /api/me/password` (staff; students change their PIN under `/api/auth/pin`), `GET /api/me/history` (your own
+    labs, scans, findings, exports and AI use across labs). Staff set a student's number and group. The dashboard has
+    a Profile page and a lab Staff tab; for an admin, Users manages every account (role, disable, reset password). A student's preferred model and mode are the
+    defaults of their workspace.
+- **Server scanning:**
+  - **nuclei in two runs:** web services as URLs with the HTTP templates (Stage 4: `exposure,misconfig,kev`, low and
+    above; the agent's `template_scan`: exposure, misconfiguration, admin panel and technology), every other
+    host:port with the network templates (`tcp,ssl,javascript`, tags `network,cve`), so no template meets a port that
+    cannot speak its protocol. The rate flag is per host times the hosts worked on in parallel (at most 10), and the
+    run's time limit is sized from the job (from the 15-minute default up to 2 hours).
+  - **`AUTOPWN_TIMEOUTS`** (server env, e.g. `nuclei=5400,openvas=10800`) overrides whole-scanner limits for the
+    scans the server queues (dashboard scans, Retest); OpenVAS has a 2-hour default.
+  - **ffuf** uses SecLists `Discovery/Web-Content/common.txt` (tag 2026.2, MIT, attribution in
+    `deploy/server/wordlists/README`) on the server via `AUTOPWN_WORDLIST`; the short bundled list stays the fallback.
+  - **Threat intel on the server:** `autopwn-server update-feeds` also refreshes the threat-intel feeds
+    (`data_dir()/intel.sqlite`, i.e. `/data/home/data/intel.sqlite` in the containers).
+  - **Celery redelivery guard:** a task delivered twice (worker restart, long scan) never runs a scan again or
+    reopens a finished one; a scan whose worker stopped is marked interrupted.
+- **Server image and compose:** Debian 13 (trixie) base with nmap 7.95; every downloaded scanner and the nuclei
+  templates pinned by build args (`NUCLEI_VERSION`, `NUCLEI_TEMPLATES_VERSION`, `HTTPX_VERSION`, …) for reproducible
+  builds. api and worker share named volumes for the nuclei templates and config (seeded from the image, updated by
+  `update-feeds`) and both mount Greenbone's GMP socket, because the students' agents (in api) run scans too.
+  `AUTOPWN_TOOLS_FROM_PATH` makes the image's scanners win; `autopwn-server up`/`build` remove stale copies an older
+  install left in the data volume.
 - **Team-only: the solo mode is removed (D17).** AutoPwn is a platform for university labs: the agent, every
   scanner, the models and their keys run on the team server; the terminal app is the student's view of a lab, and
   supervisors use the web dashboard only.
@@ -28,12 +62,12 @@
     (`deploy/server/`): `api` (dashboard, HTTPS :8443, mDNS) and `worker` from one image on the host network,
     PostgreSQL and Redis on 127.0.0.1, and Greenbone's official compose file included unchanged; `--with-lab` adds the
     cyber range. The installer installs Docker if missing (asks), writes `/opt/autopwn/server.env` with random
-    passwords (kept on updates), pulls or builds the image, creates the supervisor, sets OpenVAS's admin password,
-    turns on weekly feed updates (systemd timer) and prints the dashboard URL and the TLS fingerprint.
+    passwords (kept on updates), pulls or builds the image, creates the first admin, sets OpenVAS's admin password,
+    turns on weekly feed updates (systemd timer `autopwn-feeds`) and prints the dashboard URL and the TLS fingerprint.
   - **`autopwn-server`:** status, up/down/restart/logs, fingerprint, init/users/roster/reset-pin, models (`llm.json`),
-    update-feeds, backup/restore, update, lab on/off, compose, uninstall.
-  - **Student client:** `curl -fsSL …/install.sh | sh -s -- --client`: the app without scanners, keys or the setup
-    wizard, then `autopwnai login`.
+    update-feeds, backup/restore, build, update, lab on/off, gvm-password, compose, uninstall.
+  - **Student client:** `curl -fsSL …/install.sh | sh` (same as `--client`): the app without scanners, models or
+    keys, then `autopwnai`.
   - **Server image** (`deploy/server/Dockerfile`, `ghcr.io/ashrafmostafanmap/autopwn-server`): every scanner, nuclei
     templates (the build fails without them), Playwright's Chromium, nmap with only `CAP_NET_RAW`, non-root.
   - **CI:** `client-install` (Ubuntu, macOS) and `server-compose` (ShellCheck, both compose models, image build,
@@ -45,8 +79,8 @@
     as mDNS multicast, which firewalls allow. The announcer joins and answers on every interface too.
   - `autopwnai server status` printed the Redis password; connection URLs are now shown with `***`.
   - nuclei never ran in Stage 4 or in Stage 6 re-checks: AutoPwn asked for protocol type `network`, which nuclei v3
-    renamed `tcp`, so nuclei exited 2 at once (the unit tests mock the scanner and did not see it). Now `http,tcp`,
-    checked against nuclei's list of types.
+    renamed `tcp`, so nuclei exited 2 at once (the unit tests mock the scanner and did not see it). The protocol
+    types are now checked against nuclei's list (and the runs are split into web and network, above).
   - A scanner that hit its time limit lost everything it had found (rule B6): the runner now keeps the output
     printed before the stop, the adapter returns those results marked `partial: timed out … kept N result(s)`,
     and a timeout is no longer retried (the same limit would stop it again; nuclei used to cost 2 × 15 minutes).
@@ -60,7 +94,7 @@
   sample reports, logo variants and duplicate screenshot sources were removed. The docs were checked against the
   code (commands, flags, environment variables, routes, paths).
 - **Web dashboard (Phase 8):** served by the team server at `https://<server>:8443/`.
-  - **Supervisors and viewers:** labs (live sessions with transcript, pause and stop; members and per-student
+  - **Admins, supervisors and viewers:** labs (live sessions with transcript, pause and stop; members and per-student
     permissions; scans; scope and rules), the approval inbox, alerts, the audit trail (verify, export) and users
     (roster import with one-time PINs).
   - **Findings:** per student, from scans and from agents; statistics, filters and sorting; detail with evidence
@@ -75,8 +109,8 @@
   - **Lab workspace:** the agent runs on the server inside the lab's policy (model through the gateway, fixed scope, every tool call policy-checked and audited, validation per the lab's rule including supervisor approval). The app reaches it over the pinned TLS connection; offline pauses actions and reconnects; 15 minutes idle locks the screen until the PIN is entered.
 - **AI-assisted validation (T5.5):** `plan_validation` / `validate_findings` let the agent propose which findings to validate, with which safe check and why, through the same approval gate; `write_executive_summary` adds a narrative to executive reports, refused if it names a CVE or address that isn't in a confirmed finding.
 - **Service boundary (T5.2):** the app talks to the engine only through JSON commands and events, the same protocol the team server uses.
-- **Team server (Phase 6):** `autopwnai server init|run|worker|roster|users|reset-pin`.
-  - **Accounts and labs:** supervisors, students and viewers; argon2id passwords and PINs; roster import with one-time PINs; labs with scope, rules of engagement, members, per-student permissions and scope slices.
+- **Team server (Phase 6):** `autopwnai server init|run|worker|status|roster|users|reset-pin`.
+  - **Accounts and labs:** admins, supervisors, students and viewers; argon2id passwords and PINs; roster import with one-time PINs; labs with scope, rules of engagement, members, per-student permissions and scope slices.
   - **Sign-in:** students open a lab with username + PIN at every launch; lockout after 5 failures with a supervisor alert; short access tokens bound to the client, rotating refresh tokens, idle timeout.
   - **Policy at dispatch:** identity → lab open → permission → time window → scope (lab ∩ slice) → rate, before every scan, tool call and model call.
   - **Workers:** scans run on Celery workers (or a thread pool without Redis), re-checked on the worker.
@@ -100,18 +134,18 @@
   - it may cover at most 65,536 addresses;
   - invalid CIDRs and nmap-style ranges (`1-50`, `*`) are refused.
 
-  Scope entries are validated in the scope dialog and in `run` / `mcp-serve`. An
-  invalid saved scope resumes with nothing in scope.
+  Scope entries are validated when a lab's scope is set. An invalid saved scope
+  resumes with nothing in scope.
 - **Rate governor:** `quiet` / `balanced` / `aggressive` rate profiles.
   - **Pacing:** a token bucket per host with jitter.
   - **Back-off on 429/503:** follows `Retry-After` (capped), or else exponential.
   - **Scanner flags:** nuclei, katana, ffuf, httpx, naabu and nmap get their rate and concurrency from the profile.
   - **Browser:** navigations are paced.
-  - **Choosing it:** `--rate` on `run` / `mcp-serve`, the `/scope` dialog, or `rate = …` in a config profile. `rate_limit_rps` now works as an override.
+  - **Choosing it:** the lab's rules of engagement (set by its supervisors).
   - **Verification:** never confirms from a throttled response, and time-based checks are timed with `response.elapsed`, so pacing can't fake a delay.
   - **nmap** honours an explicit port list.
-- **Configurable timeouts:** every scanner run and network operation is time-boxed, with defaults that can be changed per profile.
-  - Set them in `[profiles.<name>.timeouts]`; the `quiet` profile doubles the whole-scanner defaults.
+- **Configurable timeouts:** every scanner run and network operation is time-boxed, with defaults that can be overridden.
+  - On the team server `AUTOPWN_TIMEOUTS` overrides them for the scans the server queues (above); the `quiet` profile doubles the whole-scanner defaults.
   - A test makes sure no scanner call can be added without a timeout.
 - **Prompt-injection hardening:** every tool result now reaches the model as framed, untrusted data.
   - **Frame markers** carry a fresh random id for each result, so page text can't close or forge a frame.
@@ -121,7 +155,7 @@
   - **Refused, with a precise message for the model:** malformed JSON, missing fields, wrong types and out-of-list values.
   - **Corrected instead of refused:** obvious slips such as `"5"` for 5, or a single string where a list is expected. Numbers are clamped to the schema's safety bounds.
 - **Loop detector:** a turn that repeats the same call (same arguments, same result) gets a runtime note on the 3rd time and is stopped on the 5th, with the reason shown. Polling whose result changes is never treated as a loop.
-- **Model failover:** `/fallback <model> …`, `[llm] fallbacks` or `run --fallback`.
+- **Model failover** (engine; its `/fallback` and `run --fallback` commands were removed with the solo mode):
   - **When it switches:** if the active model is rate-limited, down, timing out or rejects its key, the same step continues on the next model.
   - **Keys:** each fallback uses its own provider key and endpoint.
   - **Cool-down:** a failed model is skipped for a minute.
@@ -143,7 +177,7 @@
   - **Findings** are now also kept in `autopwn.db`, with the detectors that reported them, CVEs and port.
 - **Fix:** the nmap output parser dropped the service after any line without a version.
 - **Docs:** v2 team/lab platform design: architecture, roadmap, end-to-end
-  workflow, `tasks.md`, and new draw.io pages (system, 9-stage pipeline, lab login).
+  workflow, `docs/TASKS.md`, and the draw.io diagram `docs/diagrams/AutoPwn-AI.drawio`.
 
 ## 0.1.0
 

@@ -40,15 +40,27 @@
 |---|---|
 | P1 Safety · P2 Data model · P3 Stages 1–4 · P4 Stages 5–8 · TI Threat intel · P5 Orchestrator + agent | done |
 | P6 Team server · P7 Clients · P8 Dashboard | done |
-| P9 Deployment & setup | done, except T9.7: the CI jobs are written and go green on GitHub after the push |
+| T6.14–T6.16, T8.7 Per-student isolation, admin role + lab-scoped staff, profiles (migration 0004, 2026-12-05) | done |
+| P9 Deployment & setup: T9.1–T9.6 | done |
 | T9.8 Team-only: solo mode removed, thin client (D17) | done |
+| T9.9–T9.12 Server tools: nuclei web/network split + per-host rate, redelivery guard, one intel database, pinned trixie image | done in code; the nuclei web run is measured after T9.15 |
+| T9.7 CI | in progress: the jobs are written and go green on GitHub after the push |
+| T9.13 Per-user scanner working directory · T9.14 the agent's `start_scan` through the Celery worker | in progress |
+| T9.15 Deploy the team-only version on the test server · T9.16 First team release (license, version, screenshots) | open |
 | TI.7 Threat-intel dashboard panel | open |
 | P10 Evaluation & demo | open |
+
+**Tasks:** 93 · 83 done · 3 in progress · 7 open (details and the same numbers in [`TASKS.md`](TASKS.md)).
+
+**Where it runs today:** everything above is merged on `feat/team-only` (868 tests pass, 8 skipped) but not pushed
+(GitHub `main` was last pushed 2026-11-23) and **not deployed**: the test server still runs the previous version
+and is shut off. Next: T9.15, then the push (T9.7 goes green) and T9.16.
 
 ### Guiding decisions
 - **The pipeline is the backbone; the AI sits on top.** The stages run in a fixed, testable order with typed inputs and outputs. The agent drives them as tools, chooses what to validate, and explains and writes up the results.
 - **Server-side everything.** Scanners, the browser, vulnerability data, LLM keys, the database and the audit log all live on the team server. Clients are thin and hold no secrets.
 - **Team-only (D17, 2026-12-05).** The solo mode is removed: the student app only connects to the team server and never imports the engine; it installs with four small dependencies (rich, textual, httpx, websockets), and the engine's go in the `[server]` extra. Supervisors use the web dashboard only.
+- **One student never sees another's work (2026-12-05).** Each (lab, student) has its own workspace folder and database scope on the server; staff are attached per lab (owner / supervisor / viewer) and an admin runs the server.
 
 ### Build order
 
@@ -176,8 +188,12 @@ P2 Data model & contracts ┘        │                                        
 - LLM gateway with budgets;
 - mDNS announcement and TLS.
 
+**Added 2026-12-05 (T6.14–T6.16):** per-student isolation (workspace folders, scope keys, ownership by user id,
+events per audience), the admin role and lab-scoped staff (`lab_staff`), profiles and a cross-lab history.
+
 **DoD:**
 - A student can open only their own labs, only with the right PIN.
+- A student never sees or overwrites another student's scans, findings, evidence, sessions or events; a supervisor sees only the labs they are staff of.
 - 5 wrong PINs cause a lock and an alert.
 - Every action is in the audit log with user, lab and session.
 - A request outside the student's scope slice is refused server-side.
@@ -211,15 +227,17 @@ P2 Data model & contracts ┘        │                                        
 **Goal:** one-command server, light clients.
 
 **Covers:**
-- docker compose (api, worker, postgres, redis, web, openvas; optional lab);
+- docker compose (api — which also serves the web dashboard —, worker, postgres, Redis `broker`, Greenbone OpenVAS; optional lab);
 - worker image with every tool and nmap's raw-socket capability;
 - `install.sh --server`;
 - client-only install (the default; team-only since D17);
 - scheduled data updates;
 - backups;
-- CI integration job.
+- CI integration job;
+- server tools that finish in time and never run twice (T9.9–T9.12): nuclei split into web and network runs with a per-host rate and a job-sized timeout, redelivered tasks refused, one threat-intel database, a pinned image;
+- still open: each job in its owner's working directory (T9.13), the agent's scans through the worker (T9.14), deploying this version on the test server (T9.15), the first release (T9.16).
 
-**DoD:** on a clean machine with Docker, the server is up and the first lab is created in under 10 minutes.
+**DoD:** on a clean machine with Docker, the server is up and the first lab is created in under 10 minutes; a full scan of the cyber range finishes with every scanner inside its time limit.
 
 ### Phase 10 — Evaluation & demo
 **Goal:** prove it on an isolated cyber range, as the doctor requires (rule B7).
@@ -240,5 +258,5 @@ P2 Data model & contracts ┘        │                                        
 |---|---|---|
 | **M5 — Safe engine** | P1–P2 | hardened engine on the v2 data model |
 | **M6 — Full pipeline** | P3–P5 + TI | all 9 stages + threat intelligence working, driven by the agent (built while a solo mode still existed) |
-| **M7 — Team server** | P6–P7 | labs, username + PIN, permissions, audit, students on thin clients |
+| **M7 — Team server** | P6–P7 | labs, username + PIN, permissions, audit, per-student isolation, lab-scoped staff, students on thin clients |
 | **M8 — Product** | P8–P10 | dashboard, one-command deploy, evaluated on the cyber range → **v2.0** |

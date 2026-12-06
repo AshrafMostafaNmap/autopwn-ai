@@ -8,7 +8,8 @@ the agent.
 
 AutoPwn is **team-only**. One **team server** on the lab network runs the agent,
 every scanner, the browser, the vulnerability data, the AI models and their keys.
-**Students** use the terminal app, which holds none of those. **Supervisors** use
+**Students** use the terminal app, which holds none of those; each student's agent
+works in their own workspace on the server. **Admins, supervisors and viewers** use
 the web dashboard. (The single-user "solo" app of v1 was removed — decision D17.)
 
 > ⚠️ **Authorized testing only.** Use AutoPwn AI exclusively against targets you
@@ -17,8 +18,8 @@ the web dashboard. (The single-user "solo" app of v1 was removed — decision D1
 | who | uses | sections |
 |---|---|---|
 | student | the terminal app, `autopwnai` | 1–5 |
-| supervisor | the web dashboard, `https://<server>:8443/` | 6 |
-| lab admin | the server, `autopwn-server` | 7–9 |
+| supervisor, viewer | the web dashboard, `https://<server>:8443/` | 6 |
+| lab admin | the server, `autopwn-server`, and the dashboard | 6–9 |
 
 ---
 
@@ -49,7 +50,7 @@ needs the server's packages): `python -m venv .venv && . .venv/bin/activate && p
 | extra | adds | for |
 |---|---|---|
 | (none) | rich, textual, httpx, websockets | the student app |
-| `server` | the engine (LiteLLM, SQLAlchemy/Alembic, jsonschema, MCP client, Playwright, Jinja2, cryptography), FastAPI, Celery + Redis client, argon2, PostgreSQL driver, pandas | the team server (§7) |
+| `server` | the engine (LiteLLM + tenacity, SQLAlchemy/Alembic, jsonschema, MCP client, Playwright, Jinja2, cryptography), FastAPI + uvicorn, Celery + Redis client, argon2, PyJWT, PostgreSQL driver, pandas | the team server (§7) |
 | `pdf` | WeasyPrint | PDF reports on the server (also needs pango/cairo) |
 
 Supervisors install nothing: the dashboard runs in a browser.
@@ -75,11 +76,16 @@ autopwnai servers                            # servers on the LAN and the certif
 - **Your PIN is always asked for**, never typed on the command line, and nothing
   secret is saved on your computer. A one-time PIN from your supervisor must be
   changed at first login; 5 wrong PINs lock that username in that lab for 15 minutes.
-- Supervisor accounts are told to use the web dashboard.
+- Admin, supervisor and viewer accounts are told to use the web dashboard.
 
 **Your agent runs on the server**, inside the lab: its model, your scope slice and
 your permissions are the lab's. You can't change the scope, add model keys or MCP
 servers. Validation that needs approval waits for your supervisor.
+
+**Your workspace is yours.** Each student has their own folder on the server for
+each lab — sessions, findings database, evidence files, memory — and no other
+student can see or resume it. Two students who find the same issue each keep their
+own finding. The lab's staff see your work in that lab.
 
 - **Offline:** if the server can't be reached, the status bar shows OFFLINE and
   nothing new is sent; the app reconnects by itself and shows the conversation
@@ -90,6 +96,11 @@ servers. Validation that needs approval waits for your supervisor.
   your PIN. You see your scope, the lab's rules and your AI budget; your scans (and
   can start one); your findings with their evidence; your validation requests and
   the answers; and your report, if you may export. Nothing of other students is shown.
+- **Your profile** (the dashboard's *Profile* page): your name and email (your
+  student number and group are set by your supervisor), preferences that carry
+  across labs — preferred model and AI mode (the defaults of your workspace when the
+  lab offers them), theme, rows per page — changing your PIN, and a history of your
+  own labs, scans, findings, exports and AI use.
 
 ## 3. The app
 
@@ -231,15 +242,28 @@ selection still works too — usually **Shift + drag**. Secrets appear only as
 
 ## 6. Supervisors: the web dashboard
 
-Open `https://<server>:8443/` in a browser and sign in with your username and password. Supervisors and viewers use
-only the dashboard; viewers see everything but change nothing. You stay signed in for that tab only: reloading it
-signs you out, and so does the server's 15-minute idle timeout (pages that refresh themselves, such as Approvals,
-count as activity).
+Open `https://<server>:8443/` in a browser and sign in with your username and password. Staff use only the
+dashboard. You stay signed in for that tab only: reloading it signs you out, and so does the server's 15-minute idle
+timeout (pages that refresh themselves, such as Approvals, count as activity).
+
+**Roles.** One account role, then a role per lab (the lab's *Staff* tab):
+
+| role | sees | may |
+|---|---|---|
+| **admin** (account) | every lab and account | everything: create staff accounts, change roles, disable accounts, reset passwords, export the whole audit trail |
+| **owner** (per lab) | their labs | the lab's scope, rules, members and scans; add or remove co-supervisors and viewers; delete the lab. Whoever creates a lab owns it; a lab keeps at least one owner |
+| **supervisor** (per lab) | their labs | the same as the owner, except managing staff and deleting the lab |
+| **viewer** (account or per lab) | the labs they are attached to | read only |
+
+Supervisors create labs, enrol students (add or import a roster), reset their students' PINs and set their number and
+group; other accounts are the admin's. The first account, made at install (`autopwn-server init`), is the admin.
+Everyone has a *Profile* page (name, email, preferences, password, history of their own work).
 
 - **Labs:** create a lab with its scope; open it for:
   - *Live sessions*: each student's state (online, running, paused), model, turns and findings; their agent's
     transcript; **pause** (they can read but not act) and **stop** (their agent is saved and they are signed out of the lab);
   - *Members*: add, remove, unlock after wrong PINs, reset a PIN, and per-student permissions and scope slice;
+  - *Staff*: the owner, co-supervisors and viewers;
   - *Scans*, *Findings*, *Reports*, and *Scope & rules* (techniques, rate, validation approval, testing windows, open/close).
 - **Findings:** every lab or one. Statistics (click a severity or an asset to filter), filters by severity, status,
   remediation, sign-off, student, asset or text, and sortable columns. A finding's page shows what and where,
@@ -255,8 +279,9 @@ count as activity).
   student, optionally only signed-off findings; the numbers (severity × status, per student, per asset, fix rate);
   CSV of any findings list with its filters. Everything is made on the server and downloaded; nothing is sent elsewhere.
 - **Approvals** (answer with a note), **Alerts** (acknowledge), **Audit** (filter, see each entry's data and hashes,
-  verify the chain, export JSONL/CSV) and **Users** (add, import a roster and download its one-time PINs, reset PINs,
-  disable).
+  verify the chain, export JSONL/CSV — one lab for a supervisor, the whole trail for an admin) and **Users** (add,
+  import a roster and download its one-time PINs, reset PINs; an admin also adds staff, changes roles, resets
+  passwords and disables accounts).
 
 ## 7. Team server
 
@@ -275,8 +300,12 @@ curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/i
 1. **Docker:** installed from get.docker.com if missing (it asks; `--yes` doesn't). Compose 2.24+ is needed.
 2. **Files:** the source goes to `/opt/autopwn/src`; the settings to `/opt/autopwn/server.env` (mode 600) with
    random passwords for PostgreSQL, Redis and OpenVAS. Re-running the installer updates and keeps them.
-3. **Image:** `ghcr.io/ashrafmostafanmap/autopwn-server` (one image for the API and the workers: every scanner,
-   Chromium, nmap with only `CAP_NET_RAW`, non-root). If it can't be pulled, it is built from the source.
+3. **Image:** `ghcr.io/ashrafmostafanmap/autopwn-server` (one image for the API and the workers, Debian 13 "trixie":
+   every scanner, Chromium, nmap 7.95 with only `CAP_NET_RAW`, the SecLists word list for ffuf, non-root). If it
+   can't be pulled, it is built from the source. Every downloaded scanner and the nuclei templates are pinned by
+   build args (`NUCLEI_VERSION`, `NUCLEI_TEMPLATES_VERSION`, `HTTPX_VERSION`, `SUBFINDER_VERSION`, `KATANA_VERSION`,
+   `DNSX_VERSION`, `NAABU_VERSION`, `FFUF_VERSION`, `GAU_VERSION`), e.g.
+   `docker build -f deploy/server/Dockerfile --build-arg NUCLEI_VERSION=v3.12.0 .`
 4. **Services** (`deploy/server/compose.yaml`, one compose project named `autopwn`):
 
    | service | what | network |
@@ -288,17 +317,27 @@ curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/main/i
    | Greenbone | OpenVAS Community Edition (their own compose file, included unchanged) | its own |
 
    The API and workers use the host network so the LAN announcement works, the audit trail records the
-   students' real addresses, and scans see the network as the server does.
-5. **Supervisor:** asks for the username and password (or `--admin-user <name>` with the password in
-   `AUTOPWN_SERVER_ADMIN_PASSWORD`).
+   students' real addresses, and scans see the network as the server does. Both run scans (the worker the
+   dashboard's queued scans, the API the students' agents), so both mount Greenbone's GMP socket and share one
+   copy of the nuclei templates (named volumes, seeded from the image).
+5. **Admin:** asks for the first admin's username and password (12+ characters), or `--admin-user <name>` with
+   the password in `AUTOPWN_SERVER_ADMIN_PASSWORD`. The admin signs in to the dashboard.
 6. **OpenVAS:** sets Greenbone's admin password for the workers. Its feeds load in the background for the first
    30–60 minutes; `autopwn-server status` says when it is ready.
-7. **Updates:** a weekly systemd timer (`autopwn-feeds`) updates the nuclei templates, the NVD/KEV/EPSS data and
-   Greenbone's feeds; the first run starts right away. `--no-auto-update` turns it off.
+7. **Updates:** a weekly systemd timer (`autopwn-feeds`) runs `autopwn-server update-feeds`: the nuclei templates,
+   the NVD/KEV/EPSS data, the threat-intel feeds and Greenbone's feeds; the first run starts right away.
 8. **Done:** it prints the dashboard address and the TLS **fingerprint**.
 
 Options: `--with-lab` (also run the cyber range; `autopwn-server lab on|off` later), `--admin-user`, `--name`
-(what students see), `--port`, `--build`, `--no-auto-update`, `--ref <tag>`, `--dir <path>`.
+(what students see), `--port`, `--build`, `--yes`, `--ref <tag>`, `--dir <path>`. For a server without internet
+access, `sudo sh /opt/autopwn/src/deploy/server/install.sh --no-auto-update` turns the weekly update off (run
+`autopwn-server update-feeds` by hand).
+
+**Settings** are in `/opt/autopwn/server.env` (see `deploy/server/env.example`); apply a change with
+`autopwn-server up`. Besides the name, port, announce switch and passwords:
+- `AUTOPWN_TIMEOUTS` — whole-scanner limits in seconds for the scans the server queues, e.g.
+  `AUTOPWN_TIMEOUTS=nuclei=5400,openvas=10800` (§8, timeouts).
+- `AUTOPWN_IMAGE` — the image to run (a release tag, or a local build).
 
 ### Run the server: `autopwn-server`
 
@@ -307,12 +346,13 @@ Options: `--with-lab` (also run the cyber range; `autopwn-server lab on|off` lat
 | `status` | containers, database, OpenVAS feed state |
 | `up` · `down` · `restart` · `logs [service]` | the services (data is kept) |
 | `fingerprint` | the TLS fingerprint students confirm |
-| `init` · `users` · `roster <file.csv>` · `reset-pin <user>` | accounts |
+| `init` · `users` · `roster <file.csv>` · `reset-pin <user>` | accounts (`init`: the first admin; once there is one, a supervisor) |
 | `models <llm.json>` | the AI models and provider keys (see below); restarts api and worker |
-| `update-feeds` | the weekly update, now |
-| `backup [dir]` · `restore <file>` | PostgreSQL + the server data (signing key, TLS certificate, evidence) |
-| `update` | the latest version of the source and image, same settings and data |
+| `update-feeds` | the weekly update, now: nuclei templates, NVD/KEV/EPSS, threat intel, Greenbone feeds |
+| `backup [dir]` · `restore <file>` | PostgreSQL + the server data (signing key, TLS certificate, model list, workspaces, evidence; not the offline CVE database, which is downloaded again) |
+| `build` · `update` | build the image from the source · the latest version of the source and image, same settings and data |
 | `lab on` · `lab off` | the isolated cyber range |
+| `gvm-password` | apply Greenbone's admin password from the settings again |
 | `compose <args>` | any docker compose command on the project |
 | `uninstall [--purge]` | remove the containers (`--purge`: also every volume) |
 
@@ -324,7 +364,7 @@ The same server without Docker, from a checkout:
 uv tool install ".[server]"                 # the engine, FastAPI, Celery, Redis client, argon2, PostgreSQL driver
 export AUTOPWN_SERVER_DB=postgresql+psycopg://autopwn:…@db/autopwn   # default: SQLite in the server directory
 export AUTOPWN_SERVER_REDIS=redis://redis:6379/0                      # optional: workers, live events across processes
-autopwnai server init                       # database + the first supervisor (password prompted)
+autopwnai server init                       # database + the first admin (password prompted)
 autopwnai server roster --file class.csv    # students: username[,full name]; prints one-time PINs
 autopwnai server run                        # HTTPS on :8443, announced on the LAN as _autopwn._tcp
 autopwnai server worker                     # one or more: these run the scans (needs Redis)
@@ -334,11 +374,18 @@ autopwnai server worker                     # one or more: these run the scans (
 the first time it connects; after that the client refuses a server whose certificate changed.
 - To use your own certificate, set `AUTOPWN_SERVER_TLS_CERT` and `AUTOPWN_SERVER_TLS_KEY`.
 - To stop the LAN announcement, set `AUTOPWN_SERVER_ANNOUNCE=0`; students then type the address.
+- Other settings: `AUTOPWN_SERVER_DIR` (the server's data folder; default: `server/` in AutoPwn's data folder),
+  `AUTOPWN_SERVER_NAME` (what students see), `AUTOPWN_SERVER_HOST` / `AUTOPWN_SERVER_PORT` (default `0.0.0.0:8443`).
 
 **Without Redis**, the API server runs scans itself on two threads. That is fine for one class on one machine.
 
 **Labs** (the dashboard, or the supervisor API): scope, rules of engagement (time windows, allowed techniques, rate
-profile, whether validation needs approval), members, and for each member permissions and a scope slice.
+profile, whether validation needs approval), members, staff (owner, co-supervisors, viewers), and for each member
+permissions and a scope slice.
+
+**Workspaces.** Each student's agent lives in `<server dir>/workspaces/<lab>/<user id>/`: its run folders, its own
+database (scans, assets, findings, evidence index), evidence files, memory and settings. Nothing is shared between
+students, a session is resumed only from inside that folder, and no server path is sent to the client.
 
 **Students** open a lab with their **username + PIN** at every launch (§2).
 
@@ -353,17 +400,20 @@ Three out-of-scope attempts in 10 minutes raise an alert.
 
 **Validation** that needs approval lands in the supervisor's inbox; the decision records who made it.
 
-**Models** go through the server's gateway. List them in `<server dir>/llm.json` (mode 600):
+**Models** go through the server's gateway. List them in `<server dir>/llm.json` (mode 600; in the Docker install
+`autopwn-server models llm.json` puts it in `/data/server/llm.json`):
 
 ```json
 {"models": {"anthropic/claude-sonnet-5-5": {"api_key_env": "ANTHROPIC_API_KEY"},
             "ollama/llama3.1": {"api_base": "http://ollama:11434"}},
+ "keys": {"ANTHROPIC_API_KEY": "sk-…"},
  "student_budget": 200000, "lab_budget": 0}
 ```
 
-- Keys come from the server's environment (or a `"keys"` object in that file) and never reach a client.
+- Keys come from the `"keys"` object or the server's environment, and never reach a client. With the Docker
+  install, use `"keys"`: the containers get only the variables the compose file sets.
 - Each student has a token budget (their `token_budget` permission, else `student_budget`); each lab can have a total
-  (`PUT /api/llm/budget/{lab}`).
+  (`lab_budgets` in the file, or `PUT /api/llm/budget/{lab}`).
 - Usage and cost are recorded per call.
 
 **Audit and live view:**
@@ -371,6 +421,10 @@ Three out-of-scope attempts in 10 minutes raise an alert.
   `GET /api/audit/verify` recomputes it; `/api/audit/export?fmt=jsonl` exports it so it can be checked offline.
 - The same events stream live over the WebSocket `/api/events`, which is the supervisor's view of every student.
   Clients resume from the last sequence number they saw.
+
+**Profiles** (every role): `GET /api/me/profile` and `PATCH /api/me/profile` (display name, email, preferences),
+`POST /api/me/password` (staff; students change their PIN with `POST /api/auth/pin`), `GET /api/me/history` (your
+own work across labs). Staff set a student's number and group with `PATCH /api/users/{username}`.
 
 The API is documented at `https://<server>:8443/api/docs`.
 
@@ -381,7 +435,7 @@ computer they stop with *this command runs on the team server; install it there 
 
 | command | |
 |---|---|
-| `autopwnai server init · run · worker · roster · users · status` | the server itself (`autopwn-server` wraps them) |
+| `autopwnai server init · run · worker · roster · users · reset-pin · status` | the server itself (`autopwn-server` wraps them) |
 | `autopwnai tools [install·update]` | the scanners (§8) |
 | `autopwnai data [update·status]` | offline CVE data (§8) |
 | `autopwnai intel …` | threat intelligence (§8) |
@@ -402,7 +456,7 @@ bundles them all), and falls back to built-in Python checks when one is missing:
 | `dns_records` | dnsx | A/AAAA/CNAME/MX/NS/TXT records |
 | `known_urls` | gau | historical URLs and parameters from public archives |
 | `crawl` | katana | endpoints and forms, same host, depth ≤ 3 |
-| `content_discovery` | ffuf | sensitive paths from a short built-in list |
+| `content_discovery` | ffuf | sensitive paths from a word list (on the server image: SecLists `common.txt`, 4,751 entries) |
 | `template_scan` | nuclei | known CVEs, exposures, misconfigurations → findings |
 | `network_scan` | nmap → naabu → Python | open ports and service versions |
 
@@ -426,36 +480,49 @@ targets are pushed, per host; the supervisor picks it in the lab's rules:
 - **No confirmations while throttled:** verification is never confirmed from a
   throttled response.
 
+External scanners take the rate as their own flags. A scanner given several hosts
+at once (nuclei) gets the per-host rate times the hosts it works on in parallel (at
+most 10), so each host still sees the profile's rate.
+
 **Timeouts** bound every network operation and every scanner run. The defaults,
 in seconds:
 
 | Group | Timeouts |
 |---|---|
 | Single operations | `http` 15 · `socket` 8 · `port_connect` 1 · `browser_nav` 20 |
-| Whole scanner runs | `httpx` 300 · `subfinder` 240 · `dnsx` 120 · `gau` 240 · `katana` 200 · `ffuf` 180 · `nuclei` 900 · `naabu` 180 · `nmap` 240 |
+| Whole scanner runs | `httpx` 300 · `subfinder` 240 · `dnsx` 120 · `gau` 240 · `katana` 200 · `ffuf` 180 · `nuclei` 900 · `naabu` 180 · `nmap` 240 · `openvas` 7200 |
 
 - **`quiet` profile:** doubles the whole-scanner defaults, because slower pacing makes scans take longer.
-- **Overrides:** set any of them in the server's `config.toml`. An explicit value is used exactly as written:
+- **nuclei** gets a limit sized from the job (the requests it will send per host at the profile's rate, hosts
+  10 at a time, with headroom): at least its default, at most 2 hours (both doubled by `quiet`).
+- **Overrides:** `AUTOPWN_TIMEOUTS` in `/opt/autopwn/server.env`, e.g. `nuclei=5400,openvas=10800`
+  (any name above, in seconds, up to 6 hours). An explicit value is used exactly as written, and wins over the
+  job-sized limit. It applies to the scans the server queues (the dashboard's scans and Retest); the agent's own
+  tool calls in a student's workspace, `start_scan` included, use the defaults. Unknown names and out-of-range
+  values are ignored.
+- **A scanner that hits its limit** keeps what it found before the stop; the result is marked partial and is
+  not retried.
 
-```toml
-[profiles.safe.timeouts]
-nuclei = 1200
-http = 10
-```
+**nuclei** runs in safe mode: DoS, intrusive, fuzzing, brute-force, RCE, LFI, upload,
+takeover and headless templates are excluded. Targets are split into two runs, so no
+template meets a port that cannot speak its protocol:
+- **web** — URLs, bare hosts and web ports (80, 443, 3000, 5000, 8000, 8008, 8080,
+  8443, 8888, 9000) get the HTTP templates. The agent's `template_scan` runs the
+  exposure, misconfiguration, admin-panel and technology checks by default (ask for
+  a CVE sweep, `tags: cve`, or everything, `full`); a pipeline scan (Stage 4) runs
+  `exposure,misconfig,kev`, low severity and above.
+- **network** — every other host:port gets the TCP, TLS and JavaScript (protocol)
+  templates tagged `network` or `cve`.
 
-- **Invalid entries:** unknown names and out-of-range values are ignored and logged as `config.timeouts`.
+Results for the same template and URL are merged (e.g. one "missing security
+headers" result listing each header); low and above become *detected* findings that
+still go through verification, informational ones stay in the tool output.
 
-nuclei runs in safe mode: DoS,
-fuzzing, brute-force, RCE, LFI, upload and takeover templates are excluded. By
-default it runs the exposure, misconfiguration, admin-panel and technology checks
-(a few minutes per target); ask for a CVE sweep (`tags: cve`) or everything
-(`full`) when you want it. Results for the same template and URL are merged
-(e.g. one "missing security headers" result listing each header); low and above
-become *detected* findings that still go through verification, informational ones
-stay in the tool output.
-
-The server image installs them when it is built (`autopwnai tools install --no-system`), and the weekly
-`autopwn-feeds` timer refreshes the nuclei templates. On a server installed by hand (§7, manual install):
+**On the server image** every scanner is installed when the image is built, at the pinned versions (§7), and found
+on `PATH` first (`AUTOPWN_TOOLS_FROM_PATH=1`). ffuf uses SecLists `Discovery/Web-Content/common.txt` (tag 2026.2,
+MIT licence; attribution in `deploy/server/wordlists/README`), set with `AUTOPWN_WORDLIST`; elsewhere it falls back to
+the short list bundled with AutoPwn. `autopwn-server update-feeds` (and the weekly timer) refreshes the nuclei
+templates. On a server installed by hand (§7, manual install):
 
 ```bash
 autopwnai tools                 # what is installed, versions, how to get the rest
@@ -467,6 +534,8 @@ autopwnai tools update          # newer releases + fresh nuclei templates
 
 They go into `~/.local/share/autopwn/bin` (or `$AUTOPWN_HOME/data/bin`). nmap,
 dig and openssl come from the system's package manager — the command is printed.
+`AUTOPWN_TOOL_VERSIONS` pins releases (e.g. `nuclei=v3.11.1 nuclei-templates=v10.5.4`),
+the way the image build does.
 
 ### The browser (DevTools for the agent)
 
@@ -539,17 +608,20 @@ docker compose -f deploy/lab/docker-compose.yml down
 
 `deploy/lab/ground_truth.json` lists what should be found.
 
-**OpenVAS (Greenbone)** is part of the team server's compose project (§7). On its own, it runs from
-`deploy/openvas/setup.sh`.
+**OpenVAS (Greenbone)** is part of the team server's compose project (§7): Stage 4 includes it, with a 2-hour
+default limit (`openvas` in `AUTOPWN_TIMEOUTS`). On its own, it runs from `deploy/openvas/setup.sh`.
 - **Resources:** it needs about 4 CPU, 8 GB RAM and 40 GB disk, and its feeds take a long time to sync the first time.
 - **Setup:** `sh deploy/openvas/setup.sh pull`, then `up`, then `password`; the script downloads Greenbone's official compose file and adds a small AutoPwn override.
-- **Connecting AutoPwn:** set `AUTOPWN_GMP_SOCKET` and `AUTOPWN_GMP_PASSWORD`; Stage 4 then includes it.
+- **Connecting AutoPwn:** set `AUTOPWN_GMP_SOCKET` (or `AUTOPWN_GMP_HOST`), `AUTOPWN_GMP_USER` and
+  `AUTOPWN_GMP_PASSWORD`; Stage 4 then includes it. The compose project sets them for api and worker.
 - **Safety:** scans are refused unless the scan configuration keeps `safe_checks=yes`.
 
 ### Threat intelligence
 
 AutoPwn keeps a local database of known-bad IPs, domains, URLs, TLS
-certificates and JA3 fingerprints, built from public feeds. Scans match against it
+certificates and JA3 fingerprints, built from public feeds, in `intel.sqlite` in
+AutoPwn's data folder (`/data/home/data/intel.sqlite` in the server's containers).
+`autopwn-server update-feeds` and the weekly timer refresh it. Scans match against it
 passively: **listed infrastructure is never contacted.**
 
 ```bash
@@ -557,13 +629,14 @@ autopwnai intel update                    # download the free feeds
 autopwnai intel update --from ./feeds     # offline: files named after each feed
 autopwnai intel status                    # what is loaded, how fresh, each feed's terms
 autopwnai intel lookup 50.16.16.211       # is it listed? (exit code 1 = listed)
-autopwnai intel import exercise.csv --lab LAB-1 --category c2   # your own CSV / STIX / MISP feed
+autopwnai intel import exercise.csv --lab LAB-1 --category c2   # your own CSV / STIX / MISP feed for one lab
 autopwnai intel ingest conn.log eve.json --scope 172.30.66.0/24 # lab traffic vs. the feeds
 autopwnai intel classify login-paypal-verify.xyz                # the domain model's hint
 ```
 
 **What the feeds give you:**
-- URLhaus and ThreatFox need a free abuse.ch Auth-Key (`AUTOPWN_ABUSECH_KEY`); without one they are skipped.
+- URLhaus and ThreatFox need a free abuse.ch Auth-Key (`AUTOPWN_ABUSECH_KEY`); without one they are skipped. The
+  compose file does not pass this variable to the containers yet, so on the Docker install they are skipped.
 - The feeds' terms differ: several are free for non-commercial or research use only (`intel status` shows them).
 
 **In a scan (Stage 4):** each host, its reverse DNS name and TLS certificate,
@@ -575,9 +648,10 @@ browser loaded are checked.
 **The agent** gets `intel_lookup`, `intel_matches` and `intel_feed_status`. A listed value
 comes with defender actions: firewall rules, a DNS sinkhole entry and a Suricata rule.
 
-**Outside lookups** (VirusTotal, AbuseIPDB, OTX) are **off**: they would send lab data outside the server.
-- To enable them, set `[intel] external_lookups = true` and the API keys (`VT_API_KEY`, `ABUSEIPDB_API_KEY`, `OTX_API_KEY`).
-- Even then, private addresses, internal names and anything in scope are never sent.
+**Outside lookups** (VirusTotal, AbuseIPDB, OTX) are **off**: they would send lab data outside the server. The
+students' agents run with the default settings, so there is no switch for them on the team server yet. Where they
+are enabled (the engine's `[intel] external_lookups = true` with `VT_API_KEY`, `ABUSEIPDB_API_KEY`, `OTX_API_KEY`),
+private addresses, internal names and anything in scope are still never sent.
 
 **The cyber range** includes a harmless beacon: `workstation` (.20) calls a fake C2 (.66) every 5 s, and
 `deploy/lab/intel/lab-feed.csv` lists it.
@@ -590,7 +664,9 @@ comes with defender actions: firewall rules, a DNS sinkhole entry and a Suricata
 | **student computer:** downloaded reports and chat exports | `~/.local/share/autopwn/labs/<lab>/` |
 | **server:** settings, passwords | `/opt/autopwn/server.env` (mode 600) |
 | **server:** database (users, labs, findings, scans, audit) | PostgreSQL in the compose project (`autopwn-server backup`) |
-| **server:** sessions, evidence, TLS certificate, signing key, model list | the server's data volume |
+| **server:** each student's workspace (sessions, database, evidence, memory), TLS certificate, signing key, model list | the server's data volume, `/data/server` (`workspaces/<lab>/<user id>/`) |
+| **server:** offline CVE data, threat-intel database | the data volume, `/data/home/data` (`vulndb.sqlite`, `intel.sqlite`) |
+| **server:** nuclei templates | the `nuclei_templates` and `nuclei_config` volumes, shared by api and worker |
 
 Set `AUTOPWN_HOME` to keep a computer's AutoPwn files under one directory instead.
 
@@ -621,4 +697,5 @@ Set `AUTOPWN_HOME` to keep a computer's AutoPwn files under one directory instea
 | "blocked by the scope gate" | the target is outside the lab's scope or your slice — `/scope` shows it; ask your supervisor |
 | a server command says it runs on the team server | run it on the server; a student install has none of the server's packages |
 | PDF skipped in a report (server) | the server image includes the `pdf` extra; by hand: `pip install ".[server,pdf]"` plus pango/cairo |
-| "nuclei is not installed" / browser unavailable (server) | ask the administrator: `autopwnai tools install` on the server |
+| "nuclei is not installed" / browser unavailable (server) | ask the administrator: the server image includes them (`autopwn-server build` / `update`); a manual install runs `autopwnai tools install` |
+| a scanner in a dashboard scan stopped at its time limit (partial results) | raise that scanner's limit with `AUTOPWN_TIMEOUTS` in `/opt/autopwn/server.env`, then `autopwn-server up` |

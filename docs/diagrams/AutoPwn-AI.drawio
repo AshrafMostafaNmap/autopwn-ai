@@ -1,113 +1,931 @@
-<mxfile host="Electron" pages="5">
-  <diagram id="overview" name="v1 — Overview">
-    <mxGraphModel dx="1602" dy="829" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1010" pageHeight="620" math="0" shadow="0">
+<mxfile host="Electron" pages="10">
+  <diagram id="overview" name="1. Overview &amp; features">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" parent="1" style="text;html=1;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="AutoPwn AI: How it works" vertex="1">
-          <mxGeometry height="40" width="500" x="40" y="20" as="geometry" />
+        <mxCell id="title" value="AutoPwn AI: overview and features" style="text;html=1;fontSize=26;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="30" y="15" width="1200" height="40" as="geometry" />
         </mxCell>
-        <mxCell id="user" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=15;arcSize=14;" value="&lt;b&gt;User&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;asks in plain language&lt;/font&gt;" vertex="1">
-          <mxGeometry height="70" width="140" x="20" y="255" as="geometry" />
+        <mxCell id="subtitle" value="A Purple-Team vulnerability-discovery platform for university labs: find, safely validate and report vulnerabilities, with an AI agent, on one central team server." style="text;html=1;fontSize=14;align=left;verticalAlign=middle;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="30" y="52" width="1400" height="28" as="geometry" />
         </mxCell>
-        <mxCell id="box" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;dashed=1;verticalAlign=top;fontSize=14;fontStyle=1;spacingTop=8;arcSize=5;" value=" " vertex="1">
-          <mxGeometry height="400" width="360" x="250" y="90" as="geometry" />
+        <mxCell id="admin" value="&lt;b&gt;Admin&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;server-wide: accounts, all labs&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="130" width="200" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="agent" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" value="&lt;b&gt;AI Agent&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;plans and decides the next step&lt;/font&gt;" vertex="1">
-          <mxGeometry height="70" width="280" x="290" y="140" as="geometry" />
+        <mxCell id="sup" value="&lt;b&gt;Supervisor (doctor)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;own labs: scope, students, approvals&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="220" width="200" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="safety" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=15;arcSize=14;" value="&lt;b&gt;Safety checks&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;authorized targets only · secrets hidden&lt;/font&gt;" vertex="1">
-          <mxGeometry height="70" width="280" x="290" y="260" as="geometry" />
+        <mxCell id="stu" value="&lt;b&gt;Students&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;terminal client; own results on the web too&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="320" width="200" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="tools" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" value="&lt;b&gt;Security tools&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;nmap · nuclei · real browser · ...&lt;/font&gt;" vertex="1">
-          <mxGeometry height="70" width="280" x="290" y="380" as="geometry" />
+        <mxCell id="dash" value="&lt;b&gt;Web dashboard&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;React · HTTPS :8443&lt;br&gt;admin, supervisors, viewers, students&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="320" y="130" width="220" height="150" as="geometry" />
         </mxCell>
-        <mxCell id="llm" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;arcSize=14;" value="&lt;b&gt;AI model&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;Claude · GPT · Gemini · local&lt;/font&gt;" vertex="1">
-          <mxGeometry height="70" width="220" x="730" y="140" as="geometry" />
+        <mxCell id="cli" value="&lt;b&gt;Student client&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;terminal app (TUI / CLI), thin&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="320" y="320" width="220" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="target" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;arcSize=14;" value="&lt;b&gt;Target&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;website · network · server&lt;/font&gt;" vertex="1">
-          <mxGeometry height="70" width="220" x="730" y="380" as="geometry" />
+        <mxCell id="srvgrp" value="Team server (one install, shared by everyone)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="610" y="100" width="520" height="320" as="geometry" />
         </mxCell>
-        <mxCell id="report" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;arcSize=14;" value="&lt;b&gt;Report&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;PDF · HTML · JSON&lt;/font&gt;" vertex="1">
-          <mxGeometry height="70" width="150" x="355" y="530" as="geometry" />
+        <mxCell id="api" value="&lt;b&gt;API + AI agent workspaces&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;FastAPI&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="630" y="135" width="230" height="70" as="geometry" />
         </mxCell>
-        <mxCell id="e1" edge="1" parent="1" source="user" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" target="box" value="request">
+        <mxCell id="wrk" value="&lt;b&gt;Scan workers&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;Celery · 9-stage pipeline&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="880" y="135" width="230" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="tools" value="&lt;b&gt;Scanners, installed once&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;nmap, nuclei, OpenVAS…&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="630" y="225" width="230" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="ai" value="&lt;b&gt;AI agent&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;57 tools · LLM via gateway&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="880" y="225" width="230" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="db" value="&lt;b&gt;Data&lt;/b&gt;&lt;br&gt;PostgreSQL · per-student workspaces" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="630" y="315" width="230" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="feeds" value="&lt;b&gt;Datasets&lt;/b&gt;&lt;br&gt;NVD · KEV · EPSS · threat intel" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="880" y="315" width="230" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="lab" value="&lt;b&gt;Lab targets&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;cyber range or the lab's own network · in scope only&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1220" y="130" width="220" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.2;" edge="1" parent="1" source="admin" target="dash">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e2" edge="1" parent="1" source="agent" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#f5f5f5;" target="safety" value="every action">
+        <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.8;" edge="1" parent="1" source="sup" target="dash">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e3" edge="1" parent="1" source="safety" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#f5f5f5;" target="tools" value="if allowed">
+        <mxCell id="e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="stu" target="cli">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e4" edge="1" parent="1" source="agent" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;startArrow=block;startFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" target="llm" value="asks what to do next">
+        <mxCell id="e4" value="HTTPS" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.23;entryX=0;entryY=0.5;" edge="1" parent="1" source="dash" target="api">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e5" edge="1" parent="1" source="tools" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" target="target" value="safe tests">
+        <mxCell id="e5" value="TLS, pinned" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.85;" edge="1" parent="1" source="cli" target="api">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e6" edge="1" parent="1" source="box" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" target="report" value="confirmed results">
+        <mxCell id="e6" value="scans" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="wrk" target="lab">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="featgrp" value="Features" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="40" y="450" width="1400" height="400" as="geometry" />
+        </mxCell>
+        <mxCell id="f0" value="&lt;b&gt;Team-only, per-student isolation&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;each student has own sessions, scans, findings, evidence, AI memory&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="60" y="490" width="325" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="f1" value="&lt;b&gt;Lab-scoped roles&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;admin · lab owner · supervisor · viewer · student&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="405" y="490" width="325" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="f2" value="&lt;b&gt;9-stage pipeline&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;scope → discovery → enumeration → vuln scan → normalize → validate → risk → evidence → dashboard&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="750" y="490" width="325" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="f3" value="&lt;b&gt;Safe validation only&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;read-only checks; supervisor approval when the lab requires it&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1095" y="490" width="325" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="f4" value="&lt;b&gt;Risk scoring&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;CVSS × asset criticality × exposure; CISA KEV raises the band&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="60" y="605" width="325" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="f5" value="&lt;b&gt;AI agent per student&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;plans, runs tools, explains; autonomous or human-in-the-loop&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="405" y="605" width="325" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="f6" value="&lt;b&gt;Threat intelligence&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;11 public feeds + explainable domain classifier, offline matching&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="750" y="605" width="325" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="f7" value="&lt;b&gt;Offline vulnerability DB&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;NVD CVE + CISA KEV + FIRST EPSS, updated weekly&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1095" y="605" width="325" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="f8" value="&lt;b&gt;Reports&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;JSON · Markdown · HTML · PDF · SARIF; lab reports and CSV exports&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="60" y="720" width="325" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="f9" value="&lt;b&gt;Audit &amp; oversight&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;hash-chained audit log, live sessions, alerts, LLM budgets per lab&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="405" y="720" width="325" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="f10" value="&lt;b&gt;Secure access&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;mDNS discovery, TLS pinning, username + per-student PIN, lockout&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="750" y="720" width="325" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="f11" value="&lt;b&gt;Two-command install&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;install.sh --server  /  install.sh --client&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1095" y="720" width="325" height="95" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="architecture" name="2. System architecture">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="System architecture" style="text;html=1;fontSize=26;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="30" y="15" width="1200" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="One Docker image runs two containers (api, worker) next to PostgreSQL, Redis and Greenbone. Clients never run tools: everything happens on the server." style="text;html=1;fontSize=14;align=left;verticalAlign=middle;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="30" y="52" width="1400" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="cg" value="Clients" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="30" y="100" width="260" height="440" as="geometry" />
+        </mxCell>
+        <mxCell id="browser" value="&lt;b&gt;Web browser&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;React + TypeScript dashboard (admin, supervisor, viewer, student)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="50" y="150" width="220" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="tui" value="&lt;b&gt;Student client&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;Textual TUI / CLI · rich, textual, httpx, websockets only&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="50" y="280" width="220" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="mdns" value="&lt;b&gt;mDNS&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;_autopwn._tcp discovery on the LAN&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="50" y="430" width="220" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sg" value="Team server · docker compose project “autopwn”" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="330" y="100" width="900" height="650" as="geometry" />
+        </mxCell>
+        <mxCell id="apic" value="&lt;b&gt;api container&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;FastAPI + uvicorn · REST /api/* · wss /api/workspace&lt;br&gt;serves the dashboard · TLS on :8443&lt;br&gt;auth (argon2id, JWT), policy, approvals, audit, reports&lt;br&gt;AI agent workspaces: one per (lab, student)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="360" y="140" width="380" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="wc" value="&lt;b&gt;worker container&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;Celery worker · same image&lt;br&gt;runs dashboard / API scans through the 9 stages&lt;br&gt;redelivery guard: row-lock claim + heartbeat&lt;br&gt;visibility timeout 12 h&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="800" y="140" width="400" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="scan" value="&lt;b&gt;Scanners in the image (used by both)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;nmap 7.95 + NSE · nuclei · httpx · subfinder · katana · dnsx · naabu · ffuf · gau · Chromium&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="360" y="380" width="380" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="gw" value="&lt;b&gt;LLM gateway&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;the lab's offered models · keys stay on the server · token budget per student and lab&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="800" y="380" width="400" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="pg" value="&lt;b&gt;PostgreSQL 16&lt;/b&gt;&lt;br&gt;users, labs, scans,&lt;br&gt;findings, audit" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="360" y="500" width="180" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="rd" value="&lt;b&gt;Redis 7&lt;/b&gt;&lt;br&gt;Celery broker&lt;br&gt;+ live events" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="560" y="500" width="180" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="tpl" value="&lt;b&gt;nuclei_templates&lt;/b&gt;&lt;br&gt;shared by api + worker" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="800" y="500" width="180" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="vol" value="&lt;b&gt;autopwn_data&lt;/b&gt;&lt;br&gt;workspaces, evidence,&lt;br&gt;vulndb, intel.sqlite" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="500" width="200" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="gb" value="&lt;b&gt;Greenbone Community Edition (OpenVAS)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;gvmd · ospd-openvas · openvasd · pg-gvm · redis-server · feed containers (NVTs, SCAP, CERT-Bund, DFN-CERT)&lt;br&gt;reached over the gvmd socket (GMP) from api and worker · safe_checks enforced&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="360" y="630" width="840" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="lab" value="&lt;b&gt;Lab network / cyber range&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;only in-scope targets · rate-limited by the lab's rules of engagement&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1290" y="190" width="280" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="llmp" value="&lt;b&gt;LLM providers&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;Anthropic, OpenAI, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI, Azure, Bedrock, Ollama…&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1290" y="380" width="280" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="inet" value="&lt;b&gt;Public feeds (weekly)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;NVD, CISA KEV, EPSS, abuse.ch, Spamhaus, Tor, Greenbone feeds, nuclei templates&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1290" y="500" width="280" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="HTTPS" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.25;" edge="1" parent="1" source="browser" target="apic">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="HTTPS + WSS" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.875;" edge="1" parent="1" source="tui" target="apic">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="finds the server" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;entryX=0.5;entryY=1;" edge="1" parent="1" source="mdns" target="tui">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="scan task" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="apic" target="wc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="scans" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.4;" edge="1" parent="1" source="wc" target="lab">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="gw" target="llmp">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="update-feeds" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="inet" target="vol">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
   </diagram>
-  <diagram id="workflow" name="v1 — Agent workflow">
-    <mxGraphModel dx="1000" dy="600" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1150" pageHeight="460" math="0" shadow="0">
+  <diagram id="pipeline" name="3. Scan pipeline (9 stages)">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" value="AutoPwn AI: Workflow" style="text;html=1;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
-          <mxGeometry x="40" y="20" width="500" height="40" as="geometry" />
+        <mxCell id="title" value="The scan pipeline: nine stages" style="text;html=1;fontSize=26;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="30" y="15" width="1200" height="40" as="geometry" />
         </mxCell>
-        <mxCell id="start" value="&lt;b&gt;Target&lt;/b&gt;" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=15;" vertex="1" parent="1">
-          <mxGeometry x="40" y="160" width="110" height="70" as="geometry" />
+        <mxCell id="subtitle" value="Each stage has a typed input and output and is stored in the database (stage_runs). A failing scanner never loses the results of the others (partial)." style="text;html=1;fontSize=14;align=left;verticalAlign=middle;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="30" y="52" width="1400" height="28" as="geometry" />
         </mxCell>
-        <mxCell id="p1" value="&lt;b&gt;1. Recon&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;discover the target&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" vertex="1" parent="1">
-          <mxGeometry x="190" y="160" width="150" height="70" as="geometry" />
+        <mxCell id="s0" value="&lt;b&gt;1 Scope&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;check every target against the lab's scope and rules of engagement&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="30" y="140" width="155" height="150" as="geometry" />
         </mxCell>
-        <mxCell id="p2" value="&lt;b&gt;2. Plan&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;choose what to test&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" vertex="1" parent="1">
-          <mxGeometry x="380" y="160" width="150" height="70" as="geometry" />
+        <mxCell id="o0" value="&lt;b&gt;out:&lt;/b&gt; ApprovedTargets" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;align=center;" vertex="1" parent="1">
+          <mxGeometry x="30" y="310" width="155" height="50" as="geometry" />
         </mxCell>
-        <mxCell id="p3" value="&lt;b&gt;3. Detect&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;find possible issues&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" vertex="1" parent="1">
-          <mxGeometry x="570" y="160" width="150" height="70" as="geometry" />
+        <mxCell id="s1" value="&lt;b&gt;2 Discovery&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;live hosts: nmap -sn, fallback TCP sweep&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="202" y="140" width="155" height="150" as="geometry" />
         </mxCell>
-        <mxCell id="p4" value="&lt;b&gt;4. Verify&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;confirm safely&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=15;arcSize=14;" vertex="1" parent="1">
-          <mxGeometry x="760" y="160" width="150" height="70" as="geometry" />
+        <mxCell id="o1" value="&lt;b&gt;out:&lt;/b&gt; Assets" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;align=center;" vertex="1" parent="1">
+          <mxGeometry x="202" y="310" width="155" height="50" as="geometry" />
         </mxCell>
-        <mxCell id="p5" value="&lt;b&gt;5. Report&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;issue + how to fix&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;arcSize=14;" vertex="1" parent="1">
-          <mxGeometry x="990" y="160" width="130" height="70" as="geometry" />
-        </mxCell>
-        <mxCell id="drop" value="&lt;b&gt;Removed&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;false alarm&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=15;arcSize=14;" vertex="1" parent="1">
-          <mxGeometry x="775" y="330" width="120" height="60" as="geometry" />
-        </mxCell>
-        <mxCell id="a0" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;" edge="1" parent="1" source="start" target="p1">
+        <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="s0" target="s1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="a1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;" edge="1" parent="1" source="p1" target="p2">
+        <mxCell id="s2" value="&lt;b&gt;3 Enumeration&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;ports + service versions + CPE (nmap, naabu fallback)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="374" y="140" width="155" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="o2" value="&lt;b&gt;out:&lt;/b&gt; Services" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;align=center;" vertex="1" parent="1">
+          <mxGeometry x="374" y="310" width="155" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="s1" target="s2">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="a2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;" edge="1" parent="1" source="p2" target="p3">
+        <mxCell id="s3" value="&lt;b&gt;4 Vuln scan&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;4a nuclei web + network · 4b CVE match · 4c NSE · 4d OpenVAS · threat intel&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="546" y="140" width="155" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="o3" value="&lt;b&gt;out:&lt;/b&gt; Raw findings" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;align=center;" vertex="1" parent="1">
+          <mxGeometry x="546" y="310" width="155" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="s2" target="s3">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="a3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;" edge="1" parent="1" source="p3" target="p4">
+        <mxCell id="s4" value="&lt;b&gt;5 Normalize&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;common format, correlation rules, SHA-256 fingerprint dedup&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="718" y="140" width="155" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="o4" value="&lt;b&gt;out:&lt;/b&gt; Findings" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;align=center;" vertex="1" parent="1">
+          <mxGeometry x="718" y="310" width="155" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="s3" target="s4">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="a4" value="real" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="p4" target="p5">
+        <mxCell id="s5" value="&lt;b&gt;6 Validate&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;safe read-only checks; supervisor approval if required&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="890" y="140" width="155" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="o5" value="&lt;b&gt;out:&lt;/b&gt; Confirmed / unconfirmed" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;align=center;" vertex="1" parent="1">
+          <mxGeometry x="890" y="310" width="155" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="s4" target="s5">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="a5" value="not real" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;dashed=1;strokeColor=#b85450;fontColor=#b85450;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="p4" target="drop">
+        <mxCell id="s6" value="&lt;b&gt;7 Risk&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;CVSS × criticality × exposure; KEV moves up a band&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1062" y="140" width="155" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="o6" value="&lt;b&gt;out:&lt;/b&gt; Ranked findings" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;align=center;" vertex="1" parent="1">
+          <mxGeometry x="1062" y="310" width="155" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="s5" target="s6">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="a6" value="check the next issue" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4" target="p3">
-          <mxGeometry relative="1" as="geometry">
-            <Array as="points">
-              <mxPoint x="835" y="110" />
-              <mxPoint x="645" y="110" />
-            </Array>
-          </mxGeometry>
+        <mxCell id="s7" value="&lt;b&gt;8 Evidence&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;proof per finding, content-addressed files, linked records&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1234" y="140" width="155" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="o7" value="&lt;b&gt;out:&lt;/b&gt; Evidence records" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;align=center;" vertex="1" parent="1">
+          <mxGeometry x="1234" y="310" width="155" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="s6" target="s7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="s8" value="&lt;b&gt;9 Dashboard&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;findings, sign-off, remediation, retest, reports&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1406" y="140" width="155" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="o8" value="&lt;b&gt;out:&lt;/b&gt; Lab view" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;align=center;" vertex="1" parent="1">
+          <mxGeometry x="1406" y="310" width="155" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="s7" target="s8">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="vs" value="Stage 4 in detail" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="30" y="400" width="760" height="230" as="geometry" />
+        </mxCell>
+        <mxCell id="n1" value="&lt;b&gt;nuclei[web]&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;HTTP URLs · exposure, misconfig, kev · severity ≥ low&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="50" y="440" width="230" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="n2" value="&lt;b&gt;nuclei[network]&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;host:port · tcp, ssl, javascript · network, cve&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="300" y="440" width="230" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="n3" value="&lt;b&gt;CVE matcher&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;CPE + version vs offline NVD / KEV / EPSS&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;shape=rectangle;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="550" y="440" width="220" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="n4" value="&lt;b&gt;NSE&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;curated safe nmap scripts&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="50" y="535" width="230" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="n5" value="&lt;b&gt;OpenVAS&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;Greenbone scan of the same hosts/ports&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="300" y="535" width="230" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="n6" value="&lt;b&gt;Threat intel&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;indicator match; “skipped” when the DB is empty&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;shape=rectangle;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="550" y="535" width="220" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="rg" value="Rate and time limits (rules of engagement)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="820" y="400" width="750" height="230" as="geometry" />
+        </mxCell>
+        <mxCell id="rgt" value="• Profiles: &lt;b&gt;quiet&lt;/b&gt; · &lt;b&gt;balanced&lt;/b&gt; (5 req/s per host) · &lt;b&gt;aggressive&lt;/b&gt;&lt;br&gt;• nuclei rate is per host: -rl = rps × min(hosts, 10), host-spray, 1 retry, 5 s request timeout&lt;br&gt;• Time limits sized from the job (nuclei 900–7200 s); override with AUTOPWN_TIMEOUTS&lt;br&gt;• A stopped scanner keeps what it printed: status &lt;i&gt;partial: … 14% done&lt;/i&gt;&lt;br&gt;• Measured on the server: nuclei network run 351 s, 18 unique matches (before: always timed out at 900 s with 0)" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="840" y="435" width="720" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="rk" value="Risk model (Stage 7)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="30" y="660" width="1540" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="rkt" value="score = CVSS base × asset criticality (low 0.4 · medium 0.7 · high 1.0) × exposure (isolated 0.4 · internal 0.7 · internet 1.0)&lt;br&gt;band: critical ≥ 9 · high ≥ 7 · medium ≥ 4 · low &amp;lt; 4 — a CISA KEV entry moves the finding up one band; unconfirmed findings keep their rank but are flagged.&lt;br&gt;A project-specific prioritization model (per the supervisor's specification), not an official CVSS formula." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="50" y="695" width="1500" height="110" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
   </diagram>
-<diagram id="v2-system" name="v2 — 1. System architecture"><mxGraphModel dx="1600" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1700" pageHeight="780" math="0" shadow="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="v2-system-title" parent="1" style="text;html=1;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="AutoPwn AI v2: Team / lab platform" vertex="1"><mxGeometry x="40" y="20" width="900" height="40" as="geometry"/></mxCell><mxCell id="p1-sub" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=top;whiteSpace=wrap;fontColor=#555555;" value="Main path left → right: clients → API → policy at dispatch → orchestrator → queue → workers → targets. Only workers touch targets; the AI goes through the same policy as a human." vertex="1"><mxGeometry x="40" y="60" width="1500" height="30" as="geometry"/></mxCell><mxCell id="p1-cl" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;dashed=1;verticalAlign=top;align=left;spacingLeft=10;fontSize=14;fontStyle=1;spacingTop=6;arcSize=4;" value="Clients" vertex="1"><mxGeometry x="25" y="150" width="210" height="520" as="geometry"/></mxCell><mxCell id="sup" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=15;arcSize=14;" value="&lt;b&gt;Supervisor&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;the doctor&lt;/font&gt;" vertex="1"><mxGeometry x="45" y="195" width="170" height="60" as="geometry"/></mxCell><mxCell id="web" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;arcSize=14;" value="&lt;b&gt;React dashboard&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;monitor · approve · report&lt;/font&gt;" vertex="1"><mxGeometry x="45" y="330" width="170" height="70" as="geometry"/></mxCell><mxCell id="tui" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;arcSize=14;" value="&lt;b&gt;TUI / CLI&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;lab workspace · AI chat&lt;/font&gt;" vertex="1"><mxGeometry x="45" y="450" width="170" height="70" as="geometry"/></mxCell><mxCell id="stu" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=15;arcSize=14;" value="&lt;b&gt;Student&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;username + PIN per lab&lt;/font&gt;" vertex="1"><mxGeometry x="45" y="585" width="170" height="60" as="geometry"/></mxCell><mxCell id="p1-srv" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;dashed=1;verticalAlign=top;align=left;spacingLeft=10;fontSize=14;fontStyle=1;spacingTop=6;arcSize=4;" value="Team server (docker compose)" vertex="1"><mxGeometry x="265" y="150" width="720" height="520" as="geometry"/></mxCell><mxCell id="mdns" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=15;arcSize=14;" value="&lt;b&gt;mDNS + TLS&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;_autopwn._tcp · pinned certificate&lt;/font&gt;" vertex="1"><mxGeometry x="290" y="210" width="190" height="70" as="geometry"/></mxCell><mxCell id="api" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" value="&lt;b&gt;FastAPI&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;auth · RBAC · labs · scope · reports&lt;/font&gt;" vertex="1"><mxGeometry x="290" y="370" width="190" height="100" as="geometry"/></mxCell><mxCell id="bus" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" value="&lt;b&gt;Event bus&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;Redis pub/sub → WebSocket · seq numbers&lt;/font&gt;" vertex="1"><mxGeometry x="290" y="560" width="190" height="80" as="geometry"/></mxCell><mxCell id="agent" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" value="&lt;b&gt;AI agent&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;pipeline stages as tools&lt;/font&gt;" vertex="1"><mxGeometry x="530" y="210" width="190" height="70" as="geometry"/></mxCell><mxCell id="pol" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=15;arcSize=14;" value="&lt;b&gt;Policy at dispatch&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;identity → permission → time window → scope → rate&lt;/font&gt;" vertex="1"><mxGeometry x="530" y="370" width="190" height="100" as="geometry"/></mxCell><mxCell id="aud" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=15;arcSize=14;" value="&lt;b&gt;Audit log&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;hash-chained · user · lab · session&lt;/font&gt;" vertex="1"><mxGeometry x="530" y="560" width="190" height="80" as="geometry"/></mxCell><mxCell id="gw" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" value="&lt;b&gt;LLM gateway&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;keys on server · budgets · failover · LLM sees placeholders only&lt;/font&gt;" vertex="1"><mxGeometry x="770" y="210" width="190" height="70" as="geometry"/></mxCell><mxCell id="orch" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" value="&lt;b&gt;Orchestrator&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;stage jobs · resume · partial results&lt;/font&gt;" vertex="1"><mxGeometry x="770" y="370" width="190" height="100" as="geometry"/></mxCell><mxCell id="pg" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" value="&lt;b&gt;PostgreSQL&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;labs · assets · findings · audit&lt;/font&gt;" vertex="1"><mxGeometry x="795" y="555" width="140" height="95" as="geometry"/></mxCell><mxCell id="rd" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" value="&lt;b&gt;Redis&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;job queue&lt;/font&gt;" vertex="1"><mxGeometry x="1010" y="375" width="110" height="90" as="geometry"/></mxCell><mxCell id="llm" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;arcSize=14;" value="&lt;b&gt;LLM provider&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;or local model&lt;/font&gt;" vertex="1"><mxGeometry x="1010" y="210" width="125" height="70" as="geometry"/></mxCell><mxCell id="p1-wk" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;dashed=1;verticalAlign=top;align=left;spacingLeft=10;fontSize=14;fontStyle=1;spacingTop=6;arcSize=4;" value="Celery workers (tools installed here)" vertex="1"><mxGeometry x="1150" y="150" width="290" height="350" as="geometry"/></mxCell><mxCell id="br" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" value="&lt;b&gt;Headless Chromium&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;web deep scan&lt;/font&gt;" vertex="1"><mxGeometry x="1170" y="195" width="250" height="60" as="geometry"/></mxCell><mxCell id="val" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" value="&lt;b&gt;Safe validators&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;Confirmed / Unconfirmed / Inconclusive&lt;/font&gt;" vertex="1"><mxGeometry x="1170" y="275" width="250" height="70" as="geometry"/></mxCell><mxCell id="ad" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" value="&lt;b&gt;Scanner adapters&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;nmap · nuclei · httpx · katana · ffuf · NSE · CVE matcher · OpenVAS · threat intel&lt;/font&gt;" vertex="1"><mxGeometry x="1170" y="370" width="250" height="100" as="geometry"/></mxCell><mxCell id="tgt" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;arcSize=14;" value="&lt;b&gt;Authorized targets&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;isolated cyber range&lt;/font&gt;" vertex="1"><mxGeometry x="1490" y="370" width="170" height="100" as="geometry"/></mxCell><mxCell id="ev" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" value="&lt;b&gt;Evidence store&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;files + SHA-256&lt;/font&gt;" vertex="1"><mxGeometry x="1170" y="560" width="130" height="90" as="geometry"/></mxCell><mxCell id="vdb" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" value="&lt;b&gt;NVD · KEV · EPSS&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;offline&lt;/font&gt;" vertex="1"><mxGeometry x="1310" y="560" width="130" height="90" as="geometry"/></mxCell><mxCell id="ti" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" value="&lt;b&gt;Threat-intel feeds&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;IPs · domains · URLs · certs&lt;/font&gt;" vertex="1"><mxGeometry x="1460" y="560" width="160" height="90" as="geometry"/></mxCell><mxCell id="e1" parent="1" source="sup" target="web" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" value="" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e2" parent="1" source="stu" target="tui" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" value="" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e3" parent="1" source="web" target="api" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.3;entryDx=0;entryDy=0;" value="HTTPS + WS" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e4" parent="1" source="tui" target="api" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.7;entryDx=0;entryDy=0;" value="HTTPS + WS" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e5" parent="1" source="api" target="pol" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e6" parent="1" source="agent" target="pol" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" value="same checks" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e7" parent="1" source="pol" target="orch" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="allowed" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e8" parent="1" source="orch" target="rd" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="jobs" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e9" parent="1" source="rd" target="ad" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e10" parent="1" source="ad" target="tgt" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="rate-limited" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e11" parent="1" source="val" target="tgt" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" value="safe checks" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e12" parent="1" source="agent" target="gw" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e13" parent="1" source="gw" target="llm" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e14" parent="1" source="ad" target="ev" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeWidth=1;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" value="" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e18" parent="1" source="ad" target="vdb" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeWidth=1;exitX=0.75;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" value="" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e19" parent="1" source="ad" target="ti" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeWidth=1;exitX=0.95;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" value="" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e15" parent="1" source="orch" target="pg" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeWidth=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" value="" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e16" parent="1" source="pol" target="aud" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeWidth=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" value="every decision" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e17" parent="1" source="bus" target="api" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeWidth=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" value="live events" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell></root></mxGraphModel></diagram><diagram id="v2-pipeline" name="v2 — 2. Nine-stage pipeline"><mxGraphModel dx="1600" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="1280" math="0" shadow="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="v2-pipeline-title" parent="1" style="text;html=1;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="AutoPwn AI v2: The 9-stage pipeline" vertex="1"><mxGeometry x="40" y="20" width="900" height="40" as="geometry"/></mxCell><mxCell id="p2-sub" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=top;whiteSpace=wrap;fontColor=#555555;" value="Each stage has typed input/output, saves its result immediately, and re-checks scope before touching a host." vertex="1"><mxGeometry x="40" y="60" width="1000" height="30" as="geometry"/></mxCell><mxCell id="s1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=15;arcSize=14;" value="&lt;b&gt;1. Authorization &amp; scope&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;CIDR validation · allowlist · RBAC&lt;/font&gt;" vertex="1"><mxGeometry x="380" y="110" width="320" height="75" as="geometry"/></mxCell><mxCell id="s2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" value="&lt;b&gt;2. Asset discovery&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;nmap -sn: ICMP · ARP · TCP probes&lt;/font&gt;" vertex="1"><mxGeometry x="380" y="230" width="320" height="75" as="geometry"/></mxCell><mxCell id="f1" parent="1" source="s1" target="s2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" value="approved targets + config" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="s3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" value="&lt;b&gt;3. Port &amp; service enumeration&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;SYN / connect · -sV · XML · CPE&lt;/font&gt;" vertex="1"><mxGeometry x="380" y="350" width="320" height="75" as="geometry"/></mxCell><mxCell id="f2" parent="1" source="s2" target="s3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" value="live hosts" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="s4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" value="&lt;b&gt;4. Vulnerability scanning&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;nuclei · CVE match · NSE safe · OpenVAS · threat intel&lt;/font&gt;" vertex="1"><mxGeometry x="380" y="470" width="320" height="75" as="geometry"/></mxCell><mxCell id="f3" parent="1" source="s3" target="s4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" value="ports · services · versions" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="s5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;arcSize=14;" value="&lt;b&gt;5. Normalization &amp; dedup&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;common format · SHA-256 fingerprint&lt;/font&gt;" vertex="1"><mxGeometry x="380" y="590" width="320" height="75" as="geometry"/></mxCell><mxCell id="f4" parent="1" source="s4" target="s5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" value="raw findings" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="s6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=15;arcSize=14;" value="&lt;b&gt;6. Safe validation&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;Confirmed · Unconfirmed · Inconclusive&lt;/font&gt;" vertex="1"><mxGeometry x="380" y="710" width="320" height="75" as="geometry"/></mxCell><mxCell id="f5" parent="1" source="s5" target="s6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" value="unique findings" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="s7" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;arcSize=14;" value="&lt;b&gt;7. Risk assessment&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;CVSS × criticality × exposure&lt;/font&gt;" vertex="1"><mxGeometry x="380" y="830" width="320" height="75" as="geometry"/></mxCell><mxCell id="f6" parent="1" source="s6" target="s7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" value="validated findings" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="s8" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;arcSize=14;" value="&lt;b&gt;8. Evidence&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;SHA-256 · UTC time · source · audit chain&lt;/font&gt;" vertex="1"><mxGeometry x="380" y="950" width="320" height="75" as="geometry"/></mxCell><mxCell id="f7" parent="1" source="s7" target="s8" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" value="ranked findings" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="s9" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=15;arcSize=14;" value="&lt;b&gt;9. Dashboard &amp; reporting&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;stats · filters · remediation · PDF/HTML&lt;/font&gt;" vertex="1"><mxGeometry x="380" y="1070" width="320" height="75" as="geometry"/></mxCell><mxCell id="f8" parent="1" source="s8" target="s9" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" value="evidence + risk records" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="orch2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=15;arcSize=14;" value="&lt;b&gt;Task queue &amp; orchestrator&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;Celery + Redis&lt;br&gt;retry · resume · partial results&lt;/font&gt;" vertex="1"><mxGeometry x="800" y="230" width="240" height="555" as="geometry"/></mxCell><mxCell id="o-s2" parent="1" source="orch2" target="s2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeWidth=1;exitX=0;exitY=0.0676;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" value="job" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="o-s3" parent="1" source="orch2" target="s3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeWidth=1;exitX=0;exitY=0.2838;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" value="job" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="o-s4" parent="1" source="orch2" target="s4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeWidth=1;exitX=0;exitY=0.5000;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" value="job" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="o-s6" parent="1" source="orch2" target="s6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeWidth=1;exitX=0;exitY=0.9324;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" value="job" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="db2" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" value="&lt;b&gt;Central database &amp; audit log&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;PostgreSQL · every stage writes here&lt;/font&gt;" vertex="1"><mxGeometry x="430" y="1160" width="220" height="90" as="geometry"/></mxCell><mxCell id="ai2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" value="&lt;b&gt;AI agent&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;proposes validations · explains · writes reports&lt;/font&gt;" vertex="1"><mxGeometry x="40" y="650" width="280" height="70" as="geometry"/></mxCell><mxCell id="sup2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=15;arcSize=14;" value="&lt;b&gt;Supervisor approval&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;for permissions set to &#x27;needs approval&#x27;&lt;/font&gt;" vertex="1"><mxGeometry x="40" y="760" width="280" height="70" as="geometry"/></mxCell><mxCell id="a1" parent="1" source="ai2" target="s6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeWidth=1;exitX=1;exitY=0.5;entryX=0;entryY=0.3;" value="propose" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="a2" parent="1" source="sup2" target="s6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeWidth=1;exitX=1;exitY=0.5;entryX=0;entryY=0.75;" value="approve" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="d9" parent="1" source="s9" target="db2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeWidth=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="p2-l" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=top;whiteSpace=wrap;fontColor=#555555;" value="&lt;b&gt;Doctor&#x27;s rules&lt;/b&gt;&lt;br&gt;B1 timeouts + rate limits · B2 adapters · B3 normalize first&lt;br&gt;B4 detected ≠ validated · B5 evidence + source · B6 no lost results&lt;br&gt;B7 isolated cyber range only" vertex="1"><mxGeometry x="40" y="980" width="320" height="120" as="geometry"/></mxCell></root></mxGraphModel></diagram><diagram id="v2-login" name="v2 — 3. Lab login &amp; access"><mxGraphModel dx="1600" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="700" math="0" shadow="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="v2-login-title" parent="1" style="text;html=1;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="AutoPwn AI v2: Opening a lab" vertex="1"><mxGeometry x="40" y="20" width="900" height="40" as="geometry"/></mxCell><mxCell id="p3-sub" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=top;whiteSpace=wrap;fontColor=#555555;" value="At every launch. Nothing secret is stored on the client; every step is audited with user, lab and session." vertex="1"><mxGeometry x="40" y="60" width="1100" height="30" as="geometry"/></mxCell><mxCell id="l1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=15;arcSize=14;" value="&lt;b&gt;autopwn&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;student launches the client&lt;/font&gt;" vertex="1"><mxGeometry x="40" y="150" width="180" height="70" as="geometry"/></mxCell><mxCell id="l2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=15;arcSize=14;" value="&lt;b&gt;Find server&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;mDNS _autopwn._tcp (≈2 s) or manual address&lt;/font&gt;" vertex="1"><mxGeometry x="260" y="150" width="200" height="70" as="geometry"/></mxCell><mxCell id="l3" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=13;" value="TLS fingerprint&lt;br&gt;matches pin?" vertex="1"><mxGeometry x="500" y="140" width="160" height="90" as="geometry"/></mxCell><mxCell id="l3x" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=15;arcSize=14;" value="&lt;b&gt;Stop&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;no credentials sent&lt;/font&gt;" vertex="1"><mxGeometry x="505" y="300" width="150" height="60" as="geometry"/></mxCell><mxCell id="l4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;arcSize=14;" value="&lt;b&gt;Lab list&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;active labs · non-member greyed&lt;/font&gt;" vertex="1"><mxGeometry x="700" y="150" width="190" height="70" as="geometry"/></mxCell><mxCell id="l5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=15;arcSize=14;" value="&lt;b&gt;Username + PIN&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;for the chosen lab&lt;/font&gt;" vertex="1"><mxGeometry x="930" y="150" width="180" height="70" as="geometry"/></mxCell><mxCell id="l6" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=13;" value="member + PIN ok&lt;br&gt;+ lab open?" vertex="1"><mxGeometry x="1150" y="140" width="160" height="90" as="geometry"/></mxCell><mxCell id="l7" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;arcSize=14;" value="&lt;b&gt;Lab workspace&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;lab-scoped token · live events · AI chat&lt;/font&gt;" vertex="1"><mxGeometry x="1330" y="150" width="150" height="90" as="geometry"/></mxCell><mxCell id="l8" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=15;arcSize=14;" value="&lt;b&gt;Refused&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;failure counted&lt;/font&gt;" vertex="1"><mxGeometry x="1155" y="300" width="150" height="60" as="geometry"/></mxCell><mxCell id="l9" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=15;arcSize=14;" value="&lt;b&gt;Locked 15 min&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;5th failure · supervisor alerted&lt;/font&gt;" vertex="1"><mxGeometry x="1155" y="410" width="150" height="70" as="geometry"/></mxCell><mxCell id="l10" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=15;arcSize=14;" value="&lt;b&gt;Audit log&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;every outcome: lab.open · lab.fail · lab.lockout · lab.close&lt;/font&gt;" vertex="1"><mxGeometry x="880" y="415" width="220" height="75" as="geometry"/></mxCell><mxCell id="l11" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=15;arcSize=14;" value="&lt;b&gt;Idle 15 min / exit&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;screen lock · lab.close&lt;/font&gt;" vertex="1"><mxGeometry x="1330" y="300" width="150" height="70" as="geometry"/></mxCell><mxCell id="g1" parent="1" source="l1" target="l2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" value="" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="g2" parent="1" source="l2" target="l3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" value="" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="g3" parent="1" source="l3" target="l4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" value="yes" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="g4" parent="1" source="l3" target="l3x" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" value="no / changed" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="g5" parent="1" source="l4" target="l5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" value="pick" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="g6" parent="1" source="l5" target="l6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" value="HTTPS" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="g7" parent="1" source="l6" target="l7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" value="yes" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="g8" parent="1" source="l6" target="l8" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;" value="no" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="g9" parent="1" source="l8" target="l9" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="5×" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="g10" parent="1" source="l8" target="l10" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeWidth=1;exitX=0;exitY=0.5;entryX=0.5;entryY=0;" value="lab.fail" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="g12" parent="1" source="l9" target="l10" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeWidth=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" value="lab.lockout" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="g11" parent="1" source="l7" target="l11" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;strokeWidth=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="p3-r" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=top;whiteSpace=wrap;fontColor=#555555;" value="&lt;b&gt;PIN rules&lt;/b&gt;: per student · argon2id hash · ≥ 6 digits, weak PINs refused · one-time PIN from roster import, changed at first login · reset by supervisor.&lt;br&gt;&lt;b&gt;Supervisor&lt;/b&gt; signs in with username + password." vertex="1"><mxGeometry x="40" y="560" width="1100" height="60" as="geometry"/></mxCell></root></mxGraphModel></diagram></mxfile>
+  <diagram id="datasets" name="4. Datasets &amp; feeds">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Datasets and feeds" style="text;html=1;fontSize=26;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="30" y="15" width="1200" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="All data is downloaded to the server and matched offline: nothing about the lab is sent out. `autopwn-server update-feeds` refreshes everything (systemd timer, weekly)." style="text;html=1;fontSize=14;align=left;verticalAlign=middle;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="30" y="52" width="1400" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="g1" value="Vulnerability data → vulndb.sqlite" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="30" y="100" width="500" height="330" as="geometry" />
+        </mxCell>
+        <mxCell id="nvd" value="&lt;b&gt;NVD CVE (JSON 2.0)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;yearly feeds 2002–now + modified · ≈418,800 CVEs with CPE configurations and CVSS&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="50" y="140" width="460" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="kev" value="&lt;b&gt;CISA KEV&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;Known Exploited Vulnerabilities · ≈1,811 entries → risk band +1&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="50" y="225" width="460" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="epss" value="&lt;b&gt;FIRST EPSS&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;exploit probability score per CVE&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="50" y="300" width="460" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="vdb" value="&lt;b&gt;vulndb.sqlite&lt;/b&gt; (≈740 MB)" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="160" y="370" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="g2" value="Threat intelligence → intel.sqlite" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="560" y="100" width="500" height="470" as="geometry" />
+        </mxCell>
+        <mxCell id="ti0" value="&lt;b&gt;abuse.ch Feodo / SSLBL / JA3&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;C2 servers, malicious TLS certs and fingerprints&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="580" y="140" width="460" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="ti1" value="&lt;b&gt;URLhaus · ThreatFox&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;malware URLs and IOCs (free abuse.ch Auth-Key)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="580" y="202" width="460" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="ti2" value="&lt;b&gt;OpenPhish&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;phishing URLs (non-commercial)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="580" y="264" width="460" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="ti3" value="&lt;b&gt;Spamhaus DROP · FireHOL L1&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;hijacked / malicious IP ranges&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="580" y="326" width="460" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="ti4" value="&lt;b&gt;ET compromised · Tor exits&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;compromised hosts, Tor exit nodes&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="580" y="388" width="460" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="ti5" value="&lt;b&gt;Tranco top 1M&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;allowlist of popular domains&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="580" y="450" width="460" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="idb" value="&lt;b&gt;intel.sqlite&lt;/b&gt; (indicators)" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="690" y="512" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="clf" value="&lt;b&gt;Explainable domain classifier&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;logistic regression on domain features · trained on Tranco (benign) vs OpenPhish/URLhaus (malicious) · a score is only a hint (Inconclusive)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1090" y="140" width="470" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="g3" value="Scanner data" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="1090" y="260" width="480" height="290" as="geometry" />
+        </mxCell>
+        <mxCell id="nt" value="&lt;b&gt;Greenbone feeds&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;≈196,000 NVTs · SCAP ≈438,000 CVEs · CERT-Bund · DFN-CERT&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="300" width="440" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="tp" value="&lt;b&gt;nuclei templates v10.5.4&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;14,633 templates; shared volume, pinned at build&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="365" width="440" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="nse" value="&lt;b&gt;nmap NSE scripts&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;nmap 7.95 · a curated list of safe scripts&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="430" width="440" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="wl" value="&lt;b&gt;SecLists Web-Content/common.txt&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;4,751 words for ffuf (MIT licence)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="490" width="440" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="g4" value="Evaluation dataset: the cyber range (deploy/lab, subnet 172.30.66.0/24)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="30" y="590" width="1540" height="230" as="geometry" />
+        </mxCell>
+        <mxCell id="cr0" value="&lt;b&gt;.10 web&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;nginx · .git exposed (git-config) · CVE-2021-23017&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="50" y="620" width="235" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="cr1" value="&lt;b&gt;.11 ftp&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;anonymous FTP login&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="302" y="620" width="235" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="cr2" value="&lt;b&gt;.12 ssh&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;weak SSH algorithms&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="554" y="620" width="235" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="cr3" value="&lt;b&gt;.13 redis&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;Redis without authentication&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="806" y="620" width="235" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="cr4" value="&lt;b&gt;.14 db&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;MySQL&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1058" y="620" width="235" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="cr5" value="&lt;b&gt;.20 → .66&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;beacon to a listed C2 (threat-intel ground truth)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1310" y="620" width="235" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="gt" value="&lt;b&gt;ground_truth.json&lt;/b&gt; lists what each host must yield (ports, NSE results, nuclei templates, CVEs, intel matches); the lab tests and the evaluation compare every scan with it. No real malware: the C2 is simulated (c2.lab.invalid)." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="50" y="720" width="1500" height="100" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="tools" name="5. Tools &amp; scanners">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Tools and scanners (installed once on the server)" style="text;html=1;fontSize=26;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="30" y="15" width="1200" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="Versions are pinned in deploy/server/Dockerfile (build args); on the server the image's tools always win (AUTOPWN_TOOLS_FROM_PATH=1)." style="text;html=1;fontSize=14;align=left;verticalAlign=middle;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="30" y="52" width="1400" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr" value="&lt;b&gt;Tool&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="105" width="1500" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr2" value="&lt;b&gt;What it does&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="380" y="105" width="600" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr3" value="&lt;b&gt;Used by (pipeline stage / agent tool)&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="105" width="500" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="t0" value="&lt;b&gt;nmap 7.95 + NSE&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="145" width="320" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="d0" value="host discovery, ports, service versions, safe scripts" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="380" y="145" width="600" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="u0" value="2, 3, 4c, 6" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="145" width="540" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="t1" value="&lt;b&gt;nuclei v3.11.1&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="197" width="320" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="d1" value="signature templates: web + network runs" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="380" y="197" width="600" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="u1" value="4a, 6 · agent template_scan" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="197" width="540" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="t2" value="&lt;b&gt;OpenVAS (Greenbone CE)&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="249" width="320" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="d2" value="full network vulnerability scan over GMP, safe_checks" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="380" y="249" width="600" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="u2" value="4d" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="249" width="540" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="t3" value="&lt;b&gt;naabu v2.8.0&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="301" width="320" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="d3" value="fast port scan when nmap is missing" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="380" y="301" width="600" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="u3" value="3" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="301" width="540" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="t4" value="&lt;b&gt;httpx v1.13.0&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="353" width="320" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="d4" value="web probing, titles, technologies" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="380" y="353" width="600" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="u4" value="agent http_probe" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="353" width="540" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="t5" value="&lt;b&gt;subfinder v2.17.0&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="405" width="320" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="d5" value="passive subdomains" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="380" y="405" width="600" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="u5" value="agent subdomain_discovery" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="405" width="540" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="t6" value="&lt;b&gt;dnsx v1.3.1&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="457" width="320" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="d6" value="DNS resolution and records" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="380" y="457" width="600" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="u6" value="agent dns_lookup / dns_records" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="457" width="540" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="t7" value="&lt;b&gt;katana v1.9.0&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="509" width="320" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="d7" value="web crawling" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="380" y="509" width="600" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="u7" value="agent crawl" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="509" width="540" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="t8" value="&lt;b&gt;ffuf v2.3.0&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="561" width="320" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="d8" value="content discovery with SecLists common.txt" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="380" y="561" width="600" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="u8" value="agent content_discovery" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="561" width="540" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="t9" value="&lt;b&gt;gau v2.2.4&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="613" width="320" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="d9" value="known URLs from public archives" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="380" y="613" width="600" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="u9" value="agent known_urls" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="613" width="540" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="t10" value="&lt;b&gt;Chromium (Playwright)&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="665" width="320" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="d10" value="real browser: DOM, XSS checks, login, audits" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="380" y="665" width="600" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="u10" value="agent browser_* tools" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="665" width="540" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="t11" value="&lt;b&gt;openssl · dig · curl&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="717" width="320" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="d11" value="TLS inspection, DNS, HTTP checks" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="380" y="717" width="600" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="u11" value="validation, tls_inspect" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="717" width="540" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="tn" value="Every command goes through one runner: an allowlist of binaries, no shell, argument redaction, a time limit per tool, and the lab's rate governor. Intrusive nuclei tags (dos, intrusive, fuzz, bruteforce, rce, lfi, file-upload, takeover, headless) are always excluded." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="40" y="780" width="1500" height="80" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="agent" name="6. AI agent">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="The AI agent (one per student, on the server)" style="text;html=1;fontSize=26;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="30" y="15" width="1200" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="The student chats in the client; the agent plans, calls tools and explains. Every call passes the lab's guards before it runs." style="text;html=1;fontSize=14;align=left;verticalAlign=middle;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="30" y="52" width="1400" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="st" value="&lt;b&gt;Student&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;asks in plain language over wss&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="30" y="130" width="200" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="loop" value="&lt;b&gt;Agent loop&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;planner · phases recon → planning → detection → verify → report · loop guard · context compaction&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="280" y="110" width="300" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="llm" value="&lt;b&gt;LLM gateway&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;models the lab offers · keys stay on the server · token budget per student and lab&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="280" y="290" width="300" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="prov" value="&lt;b&gt;LLM provider&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;e.g. Anthropic, OpenAI, Gemini, OpenRouter, Ollama&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="280" y="430" width="300" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="gg" value="Guards on every tool call" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="640" y="100" width="330" height="470" as="geometry" />
+        </mxCell>
+        <mxCell id="g0" value="&lt;b&gt;Scope guard&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;only the lab's in-scope targets&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="660" y="140" width="290" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="g1" value="&lt;b&gt;Lab tool policy&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;per-student permissions&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="660" y="210" width="290" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="g2" value="&lt;b&gt;Approval gate&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;flagged tools / validation ask the supervisor&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="660" y="280" width="290" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="g3" value="&lt;b&gt;Rate governor&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;rules of engagement: rate and time&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="660" y="350" width="290" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="g4" value="&lt;b&gt;Untrusted-output envelope&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;tool output can't instruct the model&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="660" y="420" width="290" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="g5" value="&lt;b&gt;Audit&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;every call recorded in the hash chain&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="660" y="490" width="290" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="tg" value="57 tools, grouped" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="1010" y="100" width="560" height="700" as="geometry" />
+        </mxCell>
+        <mxCell id="tg0" value="&lt;b&gt;Recon&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;http_probe · subdomain_discovery · dns_lookup · dns_records · crawl · known_urls · content_discovery · web_recon · tls_inspect · network_scan&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1025" y="135" width="530" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="tg1" value="&lt;b&gt;Detection&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;template_scan · web_deep_scan · detect_web · detect_network · detect_server · detect_mobile · apk_inventory · coverage_status · lookup_technique&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1025" y="208" width="530" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="tg2" value="&lt;b&gt;Pipeline&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;start_scan · scan_status · list_assets · list_findings&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1025" y="281" width="530" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="tg3" value="&lt;b&gt;Validation&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;plan_validation · validate_findings · verify_findings · retest_findings&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1025" y="354" width="530" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="tg4" value="&lt;b&gt;Browser (Chromium)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;browser_open · snapshot · click · fill · press · login · crawl · dom · dom_xss · console · network · sources · application · security · audit · performance · screenshot&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1025" y="427" width="530" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="tg5" value="&lt;b&gt;Threat intel&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;intel_lookup · intel_matches · intel_feed_status&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1025" y="500" width="530" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="tg6" value="&lt;b&gt;Memory&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;remember · recall_target · record_observation&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1025" y="573" width="530" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="tg7" value="&lt;b&gt;Reporting&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;generate_report · write_executive_summary · finish&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1025" y="646" width="530" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="tg8" value="&lt;b&gt;Agent control&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;advance_phase · load_tools · get_playbook · read_output&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1025" y="719" width="530" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="modes" value="Modes and memory" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="30" y="600" width="940" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="mt" value="• &lt;b&gt;Autonomous&lt;/b&gt;: the agent acts; only flagged tools ask.  &lt;b&gt;Human-in-the-loop&lt;/b&gt;: every tool call asks the student.&lt;br&gt;• Playbooks per target type (web, network, server, mobile, intel) guide the plan.&lt;br&gt;• Long-term memory per (lab, student): targets, observations, knowledge base — never shared.&lt;br&gt;• Sessions are saved in the student's workspace and resumed by run id only.&lt;br&gt;• start_scan, scan_status and list_assets see only the student's own scope." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="50" y="635" width="900" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="st" target="loop">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="prompt + tools" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="loop" target="llm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="llm" target="prov">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="tool call" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.3;" edge="1" parent="1" source="loop" target="g0">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="allowed" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="gg" target="tg">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="roles" name="7. Roles &amp; isolation">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Roles and per-student isolation" style="text;html=1;fontSize=26;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="30" y="15" width="1200" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="Staff roles are per lab (lab_staff table, migration 0004); admin is server-wide. Every API route checks the caller's role in that lab." style="text;html=1;fontSize=14;align=left;verticalAlign=middle;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="30" y="52" width="1400" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="r0" value="&lt;b&gt;Admin&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;all labs and accounts · creates staff · changes roles · server settings&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="110" width="330" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="r1" value="&lt;b&gt;Lab owner&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;manages the lab: scope, rules, members, co-supervisors, delete&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="205" width="330" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="r2" value="&lt;b&gt;Supervisor&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;co-supervises a lab: students, approvals, findings sign-off, reports&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="300" width="330" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="r3" value="&lt;b&gt;Viewer&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;read-only access to the labs it is attached to&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="395" width="330" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="r4" value="&lt;b&gt;Student&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;own lab work only: chat, scans, findings, reports, requests&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="490" width="330" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="ws" value="Student workspace: workspaces/&amp;lt;lab&amp;gt;/&amp;lt;user_id&amp;gt;/" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="430" y="100" width="560" height="480" as="geometry" />
+        </mxCell>
+        <mxCell id="w0" value="&lt;b&gt;runs/&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;agent sessions: conversation, transcript, events, audit, artifacts&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;shape=rectangle;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="450" y="140" width="520" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="w1" value="&lt;b&gt;autopwn.db&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;the agent's own scans, assets, findings (scope LAB/USER)&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;shape=rectangle;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="450" y="212" width="520" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="w2" value="&lt;b&gt;evidence/&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;content-addressed proof files&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;shape=rectangle;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="450" y="284" width="520" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="w3" value="&lt;b&gt;memory.db&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;long-term target memory (encrypted)&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;shape=rectangle;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="450" y="356" width="520" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="w4" value="&lt;b&gt;settings.json&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;model and mode chosen in this lab&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;shape=rectangle;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="450" y="428" width="520" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="w5" value="&lt;b&gt;tmp / cwd&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;scanner working folder&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;shape=rectangle;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="450" y="500" width="520" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="iso" value="What isolation guarantees" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="1030" y="100" width="540" height="480" as="geometry" />
+        </mxCell>
+        <mxCell id="isot" value="• A student sees only their own sessions, scans, findings, evidence, reports and AI memory — even inside the same lab.&lt;br&gt;&lt;br&gt;• Findings are keyed by (scope, id) and evidence carries its scope: two students who find the same issue never overwrite each other.&lt;br&gt;&lt;br&gt;• Sessions resume by run id only; paths outside the student's folder are refused.&lt;br&gt;&lt;br&gt;• The live event stream is filtered on the server by audience (owner, staff, lab).&lt;br&gt;&lt;br&gt;• A supervisor of another lab gets 403/404 everywhere; lab-less lists show only the caller's labs.&lt;br&gt;&lt;br&gt;• All users share the same tools, installed once." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="1050" y="135" width="500" height="440" as="geometry" />
+        </mxCell>
+        <mxCell id="prof" value="Profile (every user)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="40" y="610" width="1530" height="230" as="geometry" />
+        </mxCell>
+        <mxCell id="p0" value="&lt;b&gt;Personal data&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;name and email (user) · student number and group (staff)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="60" y="650" width="360" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="p1" value="&lt;b&gt;Preferences&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;model, AI mode, theme, table density — follow the user across labs&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="438" y="650" width="360" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="p2" value="&lt;b&gt;History&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;all my labs, scans, findings, conversations, AI usage, exports&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="816" y="650" width="360" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="p3" value="&lt;b&gt;Credentials&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;students change their PIN · staff change their password&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1194" y="650" width="360" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="api" value="API: GET/PATCH /api/me/profile · POST /api/me/password · GET /api/me/history · /api/users (admin) · /api/labs/{id}/staff (owner/admin)" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;fontFamily=monospace;" vertex="1" parent="1">
+          <mxGeometry x="60" y="760" width="1480" height="60" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="login" name="8. Lab login flow">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="How a student opens a lab" style="text;html=1;fontSize=26;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="30" y="15" width="1200" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="No account data is stored on the student's computer except the server's certificate fingerprint." style="text;html=1;fontSize=14;align=left;verticalAlign=middle;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="30" y="52" width="1400" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="n0" value="1" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#333333;strokeColor=none;fontColor=#ffffff;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="30" y="130" width="44" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="ls0" value="&lt;b&gt;Find the server&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;mDNS _autopwn._tcp on the LAN, or type the address&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="85" y="120" width="300" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="n1" value="2" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#333333;strokeColor=none;fontColor=#ffffff;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="420" y="130" width="44" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="ls1" value="&lt;b&gt;Pin the certificate&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;first time: compare the fingerprint with the supervisor's; then any other cert is refused&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="475" y="120" width="300" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="ls0" target="ls1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n2" value="3" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#333333;strokeColor=none;fontColor=#ffffff;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="810" y="130" width="44" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="ls2" value="&lt;b&gt;Username&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;the client lists every open lab (membership is never revealed)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="865" y="120" width="300" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="ls1" target="ls2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n3" value="4" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#333333;strokeColor=none;fontColor=#ffffff;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1200" y="130" width="44" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="ls3" value="&lt;b&gt;Pick a lab&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;the lab the supervisor added you to&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1255" y="120" width="300" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="ls2" target="ls3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n4" value="5" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#333333;strokeColor=none;fontColor=#ffffff;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="30" y="400" width="44" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="ls4" value="&lt;b&gt;PIN&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;per student, argon2id; 5 wrong tries in 15 min lock that username in that lab&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="85" y="390" width="300" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="n5" value="6" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#333333;strokeColor=none;fontColor=#ffffff;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="420" y="400" width="44" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="ls5" value="&lt;b&gt;New PIN&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;a one-time PIN from the supervisor must be changed at first login&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="475" y="390" width="300" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="ls4" target="ls5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n6" value="7" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#333333;strokeColor=none;fontColor=#ffffff;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="810" y="400" width="44" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="ls6" value="&lt;b&gt;Tokens&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;short-lived JWT access + refresh, bound to (user, lab, session)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="865" y="390" width="300" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="ls5" target="ls6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n7" value="8" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#333333;strokeColor=none;fontColor=#ffffff;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1200" y="400" width="44" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="ls7" value="&lt;b&gt;Workspace&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;wss /api/workspace opens the student's own agent session&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1255" y="390" width="300" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="ls6" target="ls7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#555555;fontSize=11;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="ls3" target="ls4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fail" value="Refusals and oversight" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="30" y="600" width="1540" height="220" as="geometry" />
+        </mxCell>
+        <mxCell id="failt" value="• Wrong certificate → the client stops before sending anything.&lt;br&gt;• Wrong PIN → “N attempt(s) left”; lockout raises an alert to the lab's staff; per-address rate limit too.&lt;br&gt;• Removing a student from a lab ends their sessions and archives their workspace.&lt;br&gt;• Supervisors and admins sign in to the web dashboard with username + password (12+ characters); a one-time password must be changed at first sign-in.&lt;br&gt;• Every sign-in, refusal and lockout is written to the hash-chained audit log." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="50" y="635" width="1500" height="180" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="deploy" name="9. Deployment">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Deployment: two commands" style="text;html=1;fontSize=26;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="30" y="15" width="1200" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="The server runs everything in Docker; the student installs a small Python app." style="text;html=1;fontSize=14;align=left;verticalAlign=middle;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="30" y="52" width="1400" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="sv" value="Server: install.sh --server" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="30" y="100" width="760" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="svt" value="• Needs Linux + Docker, 8 GB RAM, 60 GB free disk (Greenbone feeds ≈ 30 GB), internet for feeds (or offline import).&lt;br&gt;• Installs to /opt/autopwn and writes server.env (mode 600, random passwords).&lt;br&gt;• Builds or pulls the image, starts compose, creates the first &lt;b&gt;admin&lt;/b&gt;, sets Greenbone's password.&lt;br&gt;• Adds a weekly systemd timer for update-feeds.&lt;br&gt;• Optional: AUTOPWN_LAB=1 also starts the cyber range." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="50" y="135" width="720" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="cl" value="Student: install.sh --client (default)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="820" y="100" width="750" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="clt" value="• Installs the thin client: rich, textual, httpx, websockets (no scanners, no LLM libraries).&lt;br&gt;• &lt;font face=&quot;monospace&quot;&gt;autopwnai&lt;/font&gt; opens the lab login screen.&lt;br&gt;• &lt;font face=&quot;monospace&quot;&gt;autopwnai login&lt;/font&gt; · &lt;font face=&quot;monospace&quot;&gt;autopwnai run --lab LAB-…&lt;/font&gt; · &lt;font face=&quot;monospace&quot;&gt;servers&lt;/font&gt; · &lt;font face=&quot;monospace&quot;&gt;forget-server&lt;/font&gt;&lt;br&gt;• Supervisors need nothing installed: a browser to https://&amp;lt;server&amp;gt;:8443." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="840" y="135" width="710" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="cmd" value="Admin command: autopwn-server …" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="30" y="300" width="760" height="230" as="geometry" />
+        </mxCell>
+        <mxCell id="cmdt" value="&lt;font face=&quot;monospace&quot;&gt;up · down · restart · logs · status · build · update&lt;/font&gt;&lt;br&gt;&amp;nbsp;&amp;nbsp;run and upgrade the stack&lt;br&gt;&lt;font face=&quot;monospace&quot;&gt;init · users · roster · reset-pin · models · lab&lt;/font&gt;&lt;br&gt;&amp;nbsp;&amp;nbsp;accounts, students and labs&lt;br&gt;&lt;font face=&quot;monospace&quot;&gt;update-feeds&lt;/font&gt; — NVD/KEV/EPSS, threat intel, nuclei templates, Greenbone&lt;br&gt;&lt;font face=&quot;monospace&quot;&gt;backup · restore&lt;/font&gt; — database, volumes and settings&lt;br&gt;&lt;font face=&quot;monospace&quot;&gt;fingerprint&lt;/font&gt; — the TLS fingerprint students compare&lt;br&gt;&lt;font face=&quot;monospace&quot;&gt;gvm-password · uninstall · compose&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="50" y="335" width="720" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="vols" value="Volumes, ports, releases" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="820" y="300" width="750" height="230" as="geometry" />
+        </mxCell>
+        <mxCell id="volt" value="• Volumes: autopwn_data · autopwn_pg · autopwn_redis · nuclei_templates · nuclei_config, plus Greenbone's own.&lt;br&gt;• Ports: 8443 (HTTPS: API + dashboard). PostgreSQL 5433 and Redis 6380 on 127.0.0.1 only.&lt;br&gt;• Releases: a v* tag builds ghcr.io/ashrafmostafanmap/autopwn-server.&lt;br&gt;• CI: tests on Python 3.12–3.14, ruff, a client-install check (no server packages), shell checks, compose model, server image build, API + PostgreSQL + Redis integration." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="840" y="335" width="710" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="st" value="Current state (6 Dec 2026)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;arcSize=3;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="30" y="550" width="1540" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="stt" value="Code: branch feat/team-only, 868 tests passing, ruff and TypeScript clean.&lt;br&gt;Dev server: libvirt VM (Ubuntu 26.04, Docker CE). The new version (migration 0004, trixie image, nuclei split) is ready in code; deploying it and the end-to-end check on the VM are next." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="50" y="585" width="1500" height="80" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="stack" name="10. Technology stack">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Technology stack" style="text;html=1;fontSize=26;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="30" y="15" width="1200" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="What each layer is built with." style="text;html=1;fontSize=14;align=left;verticalAlign=middle;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="30" y="52" width="1400" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="l0" value="&lt;b&gt;Student client&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="105" width="260" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="lb0" value="Python 3.12+ · Textual + Rich (TUI) · httpx · websockets · stdlib ssl (pinning)" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="320" y="105" width="1240" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="l1" value="&lt;b&gt;Web dashboard&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="181" width="260" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="lb1" value="React 19 · TypeScript · Vite 7 · React Router 7 · Vitest" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="320" y="181" width="1240" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="l2" value="&lt;b&gt;API&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="257" width="260" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="lb2" value="FastAPI · uvicorn · Pydantic · PyJWT · argon2-cffi · own mDNS announcer · self-signed ECDSA TLS" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="320" y="257" width="1240" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="l3" value="&lt;b&gt;Jobs &amp; events&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="333" width="260" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="lb3" value="Celery workers · Redis (broker + pub/sub events) · pandas (aggregates, CSV)" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="320" y="333" width="1240" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="l4" value="&lt;b&gt;Storage&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="409" width="260" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="lb4" value="PostgreSQL 16 (server) · SQLite (per-student workspace, vulndb, intel) · SQLAlchemy 2 · Alembic" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="320" y="409" width="1240" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="l5" value="&lt;b&gt;AI&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="485" width="260" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="lb5" value="LiteLLM (many providers) · tool registry with JSON-Schema argument checks · tenacity retries" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="320" y="485" width="1240" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="l6" value="&lt;b&gt;Scanning&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="561" width="260" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="lb6" value="nmap/NSE · ProjectDiscovery tools · ffuf · gau · Greenbone OpenVAS (GMP) · Playwright Chromium" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="320" y="561" width="1240" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="l7" value="&lt;b&gt;Reports&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="637" width="260" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="lb7" value="Jinja2 templates · Markdown · HTML · PDF (WeasyPrint) · JSON · SARIF" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="320" y="637" width="1240" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="l8" value="&lt;b&gt;Security&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="713" width="260" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="lb8" value="argon2id hashes · JWT · TLS pinning · Fernet-encrypted memory/keys · hash-chained audit · lockout · scope guard" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="320" y="713" width="1240" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="l9" value="&lt;b&gt;Delivery&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="789" width="260" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="lb9" value="Docker image (Debian trixie, pinned tools) · docker compose · systemd timer · install.sh · GitHub Actions CI + GHCR releases · pytest · ruff" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontColor=#333333;verticalAlign=middle;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="320" y="789" width="1240" height="66" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
