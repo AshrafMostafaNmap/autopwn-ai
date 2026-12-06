@@ -11,8 +11,8 @@ This document is the single source of truth for the system design.
 | **v2** (in progress) | A **team/lab platform**, built from the doctor's specification, and the only way AutoPwn runs. Phases 1–9 and the threat-intelligence phase are built (T9.7 CI and the open items in §17 aside); Phase 10 (evaluation and demo) is open. |
 
 Section headings say which phase built each part. Anything still to come is marked **(planned)** or **(in progress)**.
-This file describes branch `feat/team-only` as of 2026-12-06 (migration 0004); that version is not deployed on the
-test server yet (T9.15).
+This file describes branch `feat/team-only` as of 2026-12-06 (migration 0004); that version is deployed on the
+test server and verified end to end (T9.15).
 
 - **Tasks:** [`TASKS.md`](TASKS.md)
 - **Phases:** [`ROADMAP.md`](ROADMAP.md)
@@ -695,7 +695,7 @@ autopwnai run --lab ──────────┴▶ EngineClient ══ pin
 
 | Item | State |
 |---|---|
-| T9.15 Deploy the team-only version on the test server: deployed 2026-12-06 (snapshot, backup, `up` with migration 0004, `update-feeds`) and verified end to end: a full scan of the cyber range completed through all 8 stages with all six Stage-4 scanners and every ground-truth item found. Remaining: apply the rebuilt image with the Stage 5 correlation fixes (`sudo autopwn-server up`) and re-run the e2e check to confirm the merged finding counts | in progress |
+| T9.15 Deploy the team-only version on the test server: deployed 2026-12-06 (snapshot, backup, `up` with migration 0004, `update-feeds`) and verified end to end: a full scan of the cyber range completed through all 8 stages with all six Stage-4 scanners and every ground-truth item found. With the rebuilt image applied (`sudo autopwn-server up`), a third full scan (S-5BD7BD4F, 2,563 s) confirmed the Stage 5 correlation: Redis without a password, weak SSH algorithms and the exposed `.git` are each one confirmed finding from 2–3 scanners (84 → 75 findings). The VM snapshots were deleted afterwards in a disk cleanup; the database backup remains | done |
 | T9.7 CI green on GitHub (the branch is not pushed; `main` was last pushed 2026-11-23) | in progress |
 | T9.16 First release: license, version (`0.1.0` package vs `2.0.0` dashboard), README screenshots | open |
 | TI.7 Threat-intel dashboard panel · Phase 10 (T10.1–T10.4) | open |

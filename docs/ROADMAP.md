@@ -43,21 +43,24 @@
 | T6.14–T6.16, T8.7 Per-student isolation, admin role + lab-scoped staff, profiles (migration 0004, 2026-12-05) | done |
 | P9 Deployment & setup: T9.1–T9.6 | done |
 | T9.8 Team-only: solo mode removed, thin client (D17) | done |
-| T9.9–T9.12 Server tools: nuclei web/network split + per-host rate, redelivery guard, one intel database, pinned trixie image | done; both nuclei runs completed in full scans on the test server (per-run time not measured separately) |
+| T9.9–T9.12 Server tools: nuclei web/network split + per-host rate, redelivery guard, one intel database, pinned trixie image | done; both nuclei runs completed in three full scans on the test server (per-run time not measured separately) |
 | T9.7 CI | in progress: the jobs are written and go green on GitHub after the push |
 | T9.13 Per-user scanner working directory · T9.14 the agent's `start_scan` queued on the Celery workers (2026-12-06) | done |
-| T9.15 Deploy the team-only version on the test server | in progress: deployed 2026-12-06 and verified end to end (a full scan of the cyber range completed, every ground-truth item found); the rebuilt image with the last fixes is applied next, then a third e2e run |
+| T9.15 Deploy the team-only version on the test server | done (2026-12-06): deployed and verified end to end; with the rebuilt image a third full scan completed all 8 stages and the same issue from several scanners is one finding (84 → 75) |
 | T9.16 First team release (license, version, screenshots) | open |
 | TI.7 Threat-intel dashboard panel | open |
 | P10 Evaluation & demo | open |
 
-**Tasks:** 93 · 85 done · 2 in progress · 6 open (details and the same numbers in [`TASKS.md`](TASKS.md)).
+**Tasks:** 93 · 86 done · 1 in progress · 6 open (details and the same numbers in [`TASKS.md`](TASKS.md)).
 
 **Where it runs today:** everything above is on `feat/team-only` (886 tests pass, 8 skipped), not pushed yet
 (GitHub `main` was last pushed 2026-11-23), and **deployed on the test server** (2026-12-06, T9.15): migration 0004
 applied, feeds updated, and a full scan of the cyber range completed through all 8 stages (2,663 s) with every
-ground-truth item found. Next: apply the rebuilt image with the last Stage 5 fixes and re-run the e2e check, then the
-push (T9.7 goes green) and T9.16.
+ground-truth item found. With the rebuilt image applied, a third full scan (2,563 s, all six Stage-4 scanners)
+confirmed the cross-scanner merging: Redis without a password, weak SSH algorithms and the exposed `.git` are each one
+confirmed finding (84 → 75). The test VM was then cleaned up (pruned Docker cache, snapshot layers merged into one
+qcow2, both VM snapshots deleted: there is no VM snapshot now; the database backup remains). Next: the push (T9.7
+goes green) and T9.16.
 
 ### Guiding decisions
 - **The pipeline is the backbone; the AI sits on top.** The stages run in a fixed, testable order with typed inputs and outputs. The agent drives them as tools, chooses what to validate, and explains and writes up the results.
@@ -240,7 +243,7 @@ events per audience), the admin role and lab-scoped staff (`lab_staff`), profile
 - server tools that finish in time and never run twice (T9.9–T9.12): nuclei split into web and network runs with a per-host rate and a job-sized timeout, redelivered tasks refused, one threat-intel database, a pinned image;
 - each scanner job in its own working directory (T9.13): a student's agent turns in `workspaces/<lab>/<user id>/work/`, worker scans and retests in `work/scans/<id>/` and `work/retests/…` (removed afterwards);
 - the agent's `start_scan` queued on the workers like a dashboard scan (T9.14): one path (`jobs.request`) for both, followed with `scan_status`; the agent's single-tool calls still run in the api process, in the student's `work/` folder;
-- deployed on the test server (T9.15, 2026-12-06): a full scan of the cyber range completed with all six Stage-4 scanners, OpenVAS included; what it found led to an extra enumeration run for unauthenticated-service ports, OpenVAS reading `safe_checks` from the scanner, one finding per issue across NSE/nuclei/OpenVAS, and a server image that rebuilds in about a minute after a code change. Still to do: apply that image and re-run the e2e check;
+- deployed on the test server (T9.15, 2026-12-06): a full scan of the cyber range completed with all six Stage-4 scanners, OpenVAS included; what it found led to an extra enumeration run for unauthenticated-service ports, OpenVAS reading `safe_checks` from the scanner, one finding per issue across NSE/nuclei/OpenVAS, and a server image that rebuilds in about a minute after a code change; with that image applied, a third full scan confirmed one finding per issue across scanners (84 → 75 findings);
 - still open: the first release (T9.16).
 
 **DoD:** on a clean machine with Docker, the server is up and the first lab is created in under 10 minutes; a full scan of the cyber range finishes with every scanner inside its time limit.
