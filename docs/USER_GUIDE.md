@@ -346,7 +346,7 @@ access, `sudo sh /opt/autopwn/src/deploy/server/install.sh --no-auto-update` tur
 | `status` | containers, database, OpenVAS feed state |
 | `up` · `down` · `restart` · `logs [service]` | the services (data is kept) |
 | `fingerprint` | the TLS fingerprint students confirm |
-| `init` · `users` · `roster <file.csv>` · `reset-pin <user>` | accounts (`init`: the first admin; once there is one, a supervisor) |
+| `init` · `users` · `roster <file.csv>` · `reset-pin <user>` · `reset-password <user>` | accounts (`init`: the first admin; once there is one, a supervisor; `reset-password`: a one-time password for a staff account, e.g. a forgotten admin password) |
 | `models <llm.json>` | the AI models and provider keys from a file (see below); restarts api and worker. An admin can do the same from the dashboard's **Models** page, with no restart |
 | `update-feeds` | the weekly update, now: nuclei templates, NVD/KEV/EPSS, threat intel, Greenbone feeds |
 | `backup [dir]` · `restore <file>` | PostgreSQL + the server data (signing key, TLS certificate, model list, workspaces, evidence; not the offline CVE database, which is downloaded again) |
@@ -446,7 +446,7 @@ computer they stop with *this command runs on the team server; install it there 
 
 | command | |
 |---|---|
-| `autopwnai server init · run · worker · roster · users · reset-pin · status` | the server itself (`autopwn-server` wraps them) |
+| `autopwnai server init · run · worker · roster · users · reset-pin · reset-password · status` | the server itself (`autopwn-server` wraps them) |
 | `autopwnai tools [install·update]` | the scanners (§8) |
 | `autopwnai data [update·status]` | offline CVE data (§8) |
 | `autopwnai intel …` | threat intelligence (§8) |

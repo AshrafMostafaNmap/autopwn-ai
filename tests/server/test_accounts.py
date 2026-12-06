@@ -86,3 +86,11 @@ def test_cli_init_roster_reset(tmp_path, monkeypatch, capsys):
         main(["server", "users", "--dir", d])
     out = capsys.readouterr().out
     assert "doctor" in out and "one-time-PIN" in out
+    # the admin forgot the password: a one-time one from the server itself
+    with pytest.raises(SystemExit) as e:
+        main(["server", "reset-password", "--username", "doctor", "--dir", d])
+    out = capsys.readouterr().out
+    assert e.value.code in (0, None) and "doctor (admin): new one-time password" in out
+    with pytest.raises(SystemExit) as e:
+        main(["server", "reset-password", "--username", "ali", "--dir", d])      # students have PINs
+    assert e.value.code == 2 and "use reset-pin" in capsys.readouterr().out

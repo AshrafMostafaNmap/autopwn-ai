@@ -167,6 +167,34 @@ def reset_pin(args, console, s: ServerSettings) -> int:
         ctx.close()
 
 
+def reset_password(args, console, s: ServerSettings) -> int:
+    """`server reset-password --username X`: a new one-time password for a staff account
+    (admin, supervisor, viewer) — the way back in when the admin's password is forgotten.
+    It runs on the server itself (root via `autopwn-server`), so it needs no sign-in."""
+    from .accounts import AccountError
+    ctx, acc = _accounts(s)
+    try:
+        u = acc.by_username(args.username or "")
+        if u is None:
+            console.print(f"[red]no user {args.username!r}[/]")
+            return 2
+        if u.role == "student":
+            console.print(f"[red]{u.username} is a student: use reset-pin[/]")
+            return 2
+        try:
+            password = acc.reset_password(u.id)
+        except AccountError as e:
+            console.print(f"[red]{e}[/]")
+            return 2
+        ctx.audit.record("account.password_reset", actor="server-cli", actor_type="system",
+                         details={"username": u.username})
+        console.print(f"{u.username} ({u.role}): new one-time password [bold]{password}[/] "
+                      "(must be changed at the next sign-in)")
+        return 0
+    finally:
+        ctx.close()
+
+
 def worker(args, console, s: ServerSettings) -> int:
     """`server worker`: run queued scans — dashboard, API and the agent's start_scan (needs Redis).
     The agent's single-tool calls run in the API process, in the student's work/ folder."""
@@ -179,4 +207,5 @@ def worker(args, console, s: ServerSettings) -> int:
     return 0
 
 
-ACTIONS = {"worker": worker, "status": status, "run": run, "init": init, "users": users, "roster": roster, "reset-pin": reset_pin}
+ACTIONS = {"worker": worker, "status": status, "run": run, "init": init, "users": users, "roster": roster, "reset-pin": reset_pin,
+           "reset-password": reset_password}

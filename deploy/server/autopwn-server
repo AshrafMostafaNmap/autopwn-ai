@@ -40,6 +40,7 @@ autopwn-server <command>
   users                  list accounts
   roster <file.csv>      enrol students (username[,full name]) → one-time PINs
   reset-pin <username>   give a student a new one-time PIN
+  reset-password <user>  give a staff account (admin, supervisor, viewer) a new one-time password
   models <llm.json>      install the AI model list and provider keys (server only)
 
   update-feeds           nuclei templates, NVD/KEV/EPSS, threat intel, Greenbone feeds (weekly timer)
@@ -92,6 +93,9 @@ case "$cmd" in
     reset-pin)
         [ $# -ge 1 ] || fail "usage: autopwn-server reset-pin <username>"
         api reset-pin --username "$1" ;;
+    reset-password)
+        [ $# -ge 1 ] || fail "usage: autopwn-server reset-password <username>"
+        api reset-password --username "$1" ;;
     models)
         [ $# -ge 1 ] && [ -r "$1" ] || fail "usage: autopwn-server models <llm.json>"
         dc exec -T api python -c 'import json,sys; json.load(sys.stdin)' <"$1" 2>/dev/null || fail "$1 is not valid JSON"
