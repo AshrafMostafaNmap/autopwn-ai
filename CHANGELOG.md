@@ -48,6 +48,21 @@
     templates): a student's agent in `<server dir>/workspaces/<lab>/<user id>/work/`, a worker scan in
     `<server dir>/work/scans/<scan id>/` and a retest in `<server dir>/work/retests/…`, both removed afterwards.
     Before, every scanner of every student started in the container's `/data`.
+  - **Enumeration finds services outside nmap's top 1000 ports:** a second, short nmap run checks the ports of
+    services often left open without authentication (2375, 2376, 2379, 5984, 6379, 9042, 9200, 10250, 11211, 27017:
+    Docker and etcd APIs, CouchDB, Redis, Cassandra, Elasticsearch, kubelet, memcached, MongoDB). The cyber range's
+    Redis host was never enumerated before, so Stage 4 never tested it.
+  - **OpenVAS reads `safe_checks` from the scanner too:** Greenbone's feed of 2026-12-06 no longer puts scanner
+    preferences in "Full and fast" and gvmd 26 ignores them there, so every OpenVAS scan was refused as
+    "safe_checks unset". The scan configuration's value still counts when present; otherwise the scanner's own
+    `safe_checks` parameter (as gvmd reports it) must be on. A refusal says which one was off.
+  - **One finding per issue across NSE, nuclei and OpenVAS (Stage 5):** nuclei results now carry their port, so
+    network findings meet NSE/OpenVAS on the same service; correlation rules cover the ids today's scanners use
+    (nuclei `exposed-redis` and OpenVAS 105291 for Redis without a password; OpenVAS 150713 and nuclei's
+    `ssh-weak-*`/cbc/sha1 templates for weak SSH algorithms); an issue reported without a path (OpenVAS on the
+    service) joins the report that located it (nuclei's `/.git/config`), while reports at different paths stay
+    separate. Before, a full scan of the cyber range listed Redis without a password three times and weak SSH
+    algorithms and the exposed `.git` two or more times.
 - **Server image and compose:** Debian 13 (trixie) base with nmap 7.95; every downloaded scanner and the nuclei
   templates pinned by build args (`NUCLEI_VERSION`, `NUCLEI_TEMPLATES_VERSION`, `HTTPX_VERSION`, …) for reproducible
   builds. api and worker share named volumes for the nuclei templates and config (seeded from the image, updated by
@@ -55,6 +70,12 @@
   Stage 4 uses it).
   `AUTOPWN_TOOLS_FROM_PATH` makes the image's scanners win; `autopwn-server up`/`build` remove stale copies an older
   install left in the data volume.
+  The image installs AutoPwn's code last: third-party libraries first (from `pyproject.toml` alone), then Chromium,
+  the word list and the pinned scanners (downloaded by the installer's own modules), then the code with
+  `pip --no-deps`, so a code change rebuilds in about a minute instead of downloading every scanner again (over an
+  hour on the test server).
+- **Server end-to-end check (`tools/server_e2e.py`):** the public lab list must show the lab and reveal no
+  membership, and `--require-adapters nuclei` requires both `nuclei[web]` and `nuclei[network]`.
 - **Team-only: the solo mode is removed (D17).** AutoPwn is a platform for university labs: the agent, every
   scanner, the models and their keys run on the team server; the terminal app is the student's view of a lab, and
   supervisors use the web dashboard only.
@@ -93,6 +114,10 @@
     api + PostgreSQL + Redis from the compose file). Releases publish the server image too, and image names are now
     lowercase (the release image job failed before on the owner name).
 - **Fixes:**
+  - `autopwn-server backup` hung when run from a script or under a pipe: `docker compose exec -T` kept the terminal
+    as its input and job control stopped it before `pg_dump` ran. Every command that needs no input (backup,
+    update-feeds, status, users, reset-pin, restore, gvm-password, stale-tool cleanup, and the installer's account
+    and Greenbone password steps) now reads `/dev/null`; init, roster and models keep their input.
   - LAN discovery found no server when the client has more than one network (Wi-Fi + a VM, VPN or Docker network)
     or a host firewall: the question now goes out of every interface, from port 5353 as well, so answers come back
     as mDNS multicast, which firewalls allow. The announcer joins and answers on every interface too.

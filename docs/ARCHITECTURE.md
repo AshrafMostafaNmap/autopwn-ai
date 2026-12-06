@@ -687,7 +687,7 @@ autopwnai run --lab ──────────┴▶ EngineClient ══ pin
   - **Per-stage metrics on the cyber range:** host discovery recall, port/service accuracy, detection rate, false positives, dedup ratio, validation accuracy, time per stage.
   - **One automated test per boundary rule.**
   - **The demo scenario** for the doctor.
-- **Measured so far on the test server:** a full scan of the cyber range: `nuclei[network]` finished in 351 s with 18 unique matches; the `nuclei[web]` run is measured after the team-only version is deployed (T9.15).
+- **Measured on the test server:** a lone `nuclei[network]` run on the cyber range finished in 351 s with 18 unique matches. After the deployment (2026-12-06) two full scans ran both `nuclei[web]` and `nuclei[network]` to completion; the second completed all 8 stages in 2,663 s with all six Stage-4 scanners, OpenVAS included (Stage 4 ≈ 32 min), and found every ground-truth item. Per-run nuclei timing was not measured separately.
 
 ---
 
@@ -695,11 +695,12 @@ autopwnai run --lab ──────────┴▶ EngineClient ══ pin
 
 | Item | State |
 |---|---|
-| T9.15 Deploy the team-only version on the test server: snapshot, rebuild the image, `up` (migration 0004), `update-feeds`, end-to-end check, measure `nuclei[web]` | open (the VM is shut off) |
+| T9.15 Deploy the team-only version on the test server: deployed 2026-12-06 (snapshot, backup, `up` with migration 0004, `update-feeds`) and verified end to end: a full scan of the cyber range completed through all 8 stages with all six Stage-4 scanners and every ground-truth item found. Remaining: apply the rebuilt image with the Stage 5 correlation fixes (`sudo autopwn-server up`) and re-run the e2e check to confirm the merged finding counts | in progress |
 | T9.7 CI green on GitHub (the branch is not pushed; `main` was last pushed 2026-11-23) | in progress |
 | T9.16 First release: license, version (`0.1.0` package vs `2.0.0` dashboard), README screenshots | open |
 | TI.7 Threat-intel dashboard panel · Phase 10 (T10.1–T10.4) | open |
 | Cancelling or pausing the agent's turn or workspace does not cancel a server scan it already queued; cancel it from the dashboard (`POST /api/scans/{id}/cancel`); there is no `cancel_scan` agent tool | known limitation |
 | The agent learns that a queued scan finished only by polling `scan_status` | known limitation |
 | `autopwnai intel ingest` prints the contacts it finds but never creates findings | known limitation |
+| After the server boots, ospd-openvas can load no VTs until Greenbone's feed containers finish copying; `autopwn-server restart ospd-openvas` fixes it (AutoPwn reports it in `status` and fails the OpenVAS run with the fix) | known limitation |
 | Workspaces do not read a server config file (`config.toml`): they use the defaults, so e.g. threat-intel external lookups stay off | known limitation |
