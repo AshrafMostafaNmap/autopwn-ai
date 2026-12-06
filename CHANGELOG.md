@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Admin Models page (T8.8):** an admin manages the server's AI models from the dashboard (**Models**, in the menu
+  for admins only): add a model (provider → suggested models or any `provider/model`, its key, an API base for local
+  or OpenAI-compatible servers), remove it, set / replace / remove provider keys, set the default student and lab
+  token budgets, and **Test** a model (a tiny prompt through the gateway: latency, or the provider's error). New
+  admin-only endpoints `GET /api/llm/config`, `PUT`/`DELETE /api/llm/models/{provider/model}`,
+  `PUT`/`DELETE /api/llm/keys/{NAME}`, `PUT /api/llm/defaults`, `POST /api/llm/test`. Keys are sent once and never
+  returned, logged or audited (the page shows only whether a key is set and its last four characters). They write
+  the same `llm.json` as `autopwn-server models` (atomically, mode 600, keeping fields they don't manage), and the
+  gateway re-reads the file when it changes, so a change from either reaches every workspace at once, without a
+  restart. Supervisors keep the per-student model list and token budget.
 - **Per-student isolation, roles and profiles (migration 0004):**
   - **Isolation:** each student's agent works in their own workspace on the server
     (`<server dir>/workspaces/<lab>/<user id>/`: sessions, database, evidence, memory, settings). Findings are keyed

@@ -265,7 +265,7 @@ attached to labs with a **lab role** in `lab_staff` (`owner`, `supervisor`, `vie
 
 | Role | Signs in with | Sees | Can |
 |---|---|---|---|
-| **Admin** (server-wide) | username + password, **web dashboard only** | every lab, every account, the `_server` event channel | everything an owner can, in every lab; create admin / supervisor / viewer accounts, reset passwords, enable / disable accounts, change roles; import accounts without a lab. The first account (`autopwnai server init`, run by the installer) is the admin. |
+| **Admin** (server-wide) | username + password, **web dashboard only** | every lab, every account, the `_server` event channel | everything an owner can, in every lab; create admin / supervisor / viewer accounts, reset passwords, enable / disable accounts, change roles; import accounts without a lab; the server's AI models, provider keys and default token budgets (the **Models** page, §12). The first account (`autopwnai server init`, run by the installer) is the admin. |
 | **Lab owner** (`lab_staff.owner`) | as a supervisor | the labs they are staff of | everything a co-supervisor can, plus the lab's staff list (add / remove owner, co-supervisors, viewers; a lab keeps one owner) and deleting the lab. The supervisor who creates a lab becomes its owner. |
 | **Co-supervisor** (`lab_staff.supervisor`) | username + password, web only | the labs they are staff of | create labs; in their labs: scope / RoE / permissions / slices / budgets, add or import students and reset their PINs, set a student's number and group, approve validations, pause or stop workspaces, sign off findings, remediation and retest, export reports and the audit of their labs |
 | **Viewer** (`viewer` account, lab role viewer) | username + password, web only | the labs they are attached to | read only: dashboards, findings, transcripts, reports; changes nothing |
@@ -358,7 +358,7 @@ The agent's `start_scan` is checked twice: the tool gate checks identity, lab, w
 | Reports | `reports.py`, `routes/reports.py` | lab reports with the existing templates (HTML/PDF); pandas aggregates and CSV (formula cells neutralised) |
 | Supervision | `routes/workspace.py` | list workspaces per lab, transcript (any lab role), pause (read-only) and stop (owner, supervisor, admin) |
 | Approvals | `approvals.py` | supervisor inbox; who decided and when; expiry |
-| LLM gateway | `llm.py` | server-held keys; per-student and per-lab budgets with reservation; cost per call |
+| LLM gateway | `llm.py`, `routes/llm.py` | server-held keys; per-student and per-lab budgets with reservation; cost per call; the admin's model and key management (§12) |
 | TLS, discovery | `tls.py`, `mdns.py` | self-made ECDSA certificate + fingerprint; our own mDNS responder (no LGPL zeroconf) |
 
 ### Client (Phase 7)
@@ -377,7 +377,7 @@ The agent's `start_scan` is checked twice: the tool gate checks identity, lab, w
 | Serving | `server/web.py` | static assets, the SPA fallback, and headers: CSP `'self'` only, nosniff, frame DENY, no referrer |
 | API client | `dashboard/src/api.ts` | tokens in memory (a reload signs out); a random client id per tab; one rotating refresh on 401 |
 | Live | `dashboard/src/events.ts` | `/api/events` per lab, resume from the last sequence number, back-off |
-| Pages | `dashboard/src/pages/` | staff: labs (overview, live sessions, members, **staff**, scans, findings, reports, scope & rules; editing hidden from viewers), findings, approvals, alerts, audit, users (an admin: every account; a supervisor: the students of their labs); everyone: `/profile`; student: `/student` |
+| Pages | `dashboard/src/pages/` | staff: labs (overview, live sessions, members, **staff**, scans, findings, reports, scope & rules; editing hidden from viewers), findings, approvals, alerts, audit, users (an admin: every account; a supervisor: the students of their labs), **models** (admins only: `navFor()` in `Layout.tsx` and `admin: true` in `routes.tsx`); everyone: `/profile`; student: `/student` |
 
 Develop with `cd dashboard && npm install && npm run dev` (proxies `/api` to `AUTOPWN_SERVER`, default
 `https://127.0.0.1:8443`); `npm test` runs Vitest.
@@ -576,6 +576,30 @@ finding class `ioc_match` → passive confirmation → risk rules → evidence (
 - keys held on the server;
 - per-student and per-lab budgets;
 - an ordered failover list.
+
+**Configuration** lives in `<server dir>/llm.json` (models with their `api_base` / `api_key_env`, `keys`,
+`student_budget`, `lab_budget`, `lab_budgets`). Two writers, one file: `autopwn-server models llm.json` and the
+admin's **Models** page (T8.8). Writes are atomic (a private `mkstemp` file in the same folder, mode 600 from the
+start, then `os.replace`) and keep the fields they don't manage; models from `AUTOPWN_SERVER_MODELS` stay out of the
+file. `LlmGateway.config` compares the file's (inode, size, mtime) with what it last read on every access and reloads
+when they differ, so every process that reads it (each API process; the scan workers don't call models) sees a change
+at its next call, without a restart; a file that doesn't parse is ignored and the last good configuration kept.
+
+| Endpoint | Who | Does |
+|---|---|---|
+| `GET /api/llm/models` | anyone signed in | the offered models (a student: those their permissions allow, and their own budget) |
+| `POST /api/llm/chat` | a student's lab session | one call through the policy and the budgets |
+| `GET /api/llm/usage` | staff (their labs) | tokens and cost per lab, student and model |
+| `PUT /api/llm/budget/{lab}` | lab writer | the lab's total token budget |
+| `GET /api/llm/config` | **admin** | models (`id`, `api_base`, `api_key_env`, `key_set`, `source`), key slots (`name`, `set`, `source`, a `…abcd` hint, `used_by`; never a value), `student_budget`, `lab_budget`, the provider catalog (`catalog.PROVIDERS`: label, env var, needs a key, default API base, featured models) |
+| `PUT /api/llm/models/{provider/model}` | **admin** | add or update (`api_base`, `api_key_env`; a new model gets its provider's defaults). The id is `provider/model` with a known provider; Azure and OpenAI-compatible need an API base |
+| `DELETE /api/llm/models/{provider/model}` | **admin** | stop offering it (409 for one from the environment) |
+| `PUT /api/llm/keys/{NAME}` · `DELETE …` | **admin** | set (`{"value"}`) or remove a key; `NAME` is an environment-variable-like name |
+| `PUT /api/llm/defaults` | **admin** | `student_budget`, `lab_budget` |
+| `POST /api/llm/test` | **admin** | `{model}`: a 16-token prompt through the gateway's provider (no retries): `ok`, `latency_ms`, or the provider's `error` with any key removed |
+
+Audited as `llm.model.set`, `llm.model.remove`, `llm.key.set`, `llm.key.remove`, `llm.defaults`, `llm.test`, with
+names only: a key's value is never in a response, the audit trail or a log.
 
 ---
 

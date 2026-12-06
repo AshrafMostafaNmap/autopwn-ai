@@ -347,7 +347,7 @@ access, `sudo sh /opt/autopwn/src/deploy/server/install.sh --no-auto-update` tur
 | `up` · `down` · `restart` · `logs [service]` | the services (data is kept) |
 | `fingerprint` | the TLS fingerprint students confirm |
 | `init` · `users` · `roster <file.csv>` · `reset-pin <user>` | accounts (`init`: the first admin; once there is one, a supervisor) |
-| `models <llm.json>` | the AI models and provider keys (see below); restarts api and worker |
+| `models <llm.json>` | the AI models and provider keys from a file (see below); restarts api and worker. An admin can do the same from the dashboard's **Models** page, with no restart |
 | `update-feeds` | the weekly update, now: nuclei templates, NVD/KEV/EPSS, threat intel, Greenbone feeds |
 | `backup [dir]` · `restore <file>` | PostgreSQL + the server data (signing key, TLS certificate, model list, workspaces, evidence; not the offline CVE database, which is downloaded again) |
 | `build` · `update` | build the image from the source · the latest version of the source and image, same settings and data |
@@ -400,8 +400,17 @@ Three out-of-scope attempts in 10 minutes raise an alert.
 
 **Validation** that needs approval lands in the supervisor's inbox; the decision records who made it.
 
-**Models** go through the server's gateway. List them in `<server dir>/llm.json` (mode 600; in the Docker install
-`autopwn-server models llm.json` puts it in `/data/server/llm.json`):
+**Models** go through the server's gateway. An **admin** sets them up in the dashboard: **Models** (in the menu for
+admins only) lists the offered models with their key status (✓ / ✗), their API base and a **Test** button (one tiny
+prompt through the gateway: the time it took, or the provider's error); add a model by picking a provider and one of
+its suggested models (or typing any `provider/model`), with its key and, for Ollama, LM Studio or an OpenAI-compatible
+server, its API base; set, replace or remove keys; and set the default token budgets. Keys stay on the server: they
+are sent once and never shown again (only whether a key is set and its last four characters), and they are never
+written to a log or the audit trail.
+
+Both the page and the command write the same file, `<server dir>/llm.json` (mode 600; in the Docker install
+`/data/server/llm.json`, which `autopwn-server models llm.json` replaces). A change takes effect at once, without a
+restart: the server reads the file again when it changes. The file:
 
 ```json
 {"models": {"anthropic/claude-sonnet-5-5": {"api_key_env": "ANTHROPIC_API_KEY"},
@@ -415,6 +424,8 @@ Three out-of-scope attempts in 10 minutes raise an alert.
 - Each student has a token budget (their `token_budget` permission, else `student_budget`); each lab can have a total
   (`lab_budgets` in the file, or `PUT /api/llm/budget/{lab}`).
 - Usage and cost are recorded per call.
+- Supervisors don't manage the server's models: in a lab they choose, per student, which of the offered models they
+  may use (**Models**) and their **Token budget** (Members → permissions).
 
 **Audit and live view:**
 - Every change, sign-in, refusal, approval, model call and scan step goes into one hash-chained audit trail.
@@ -686,7 +697,7 @@ Set `AUTOPWN_HOME` to keep a computer's AutoPwn files under one directory instea
 
 | symptom | fix |
 |---|---|
-| "ask your supervisor to enable a model for this lab" | no model is offered to you yet: the admin adds models on the server (`autopwn-server models llm.json`); a supervisor can limit each student's models in their permissions |
+| "ask your supervisor to enable a model for this lab" | no model is offered to you yet: the admin adds models on the dashboard's Models page (or `autopwn-server models llm.json`); a supervisor can limit each student's models in their permissions |
 | "model … is not offered to you in this lab" | `/model` lists the ones you can use |
 | "rate-limited upstream" on a free model | free models are shared; retry, or pick another of the lab's models in `/model` |
 | no server found on the LAN | type its address in the app, or `autopwnai login --server <address>` |

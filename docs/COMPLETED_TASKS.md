@@ -1,6 +1,6 @@
 # AutoPwn AI — Completed tasks
 
-Generated from [`TASKS.md`](TASKS.md) on 2026-12-06: **86 of 93 tasks done** (92.5%). The full description, decisions and evidence of each task are in `TASKS.md`.
+Generated from [`TASKS.md`](TASKS.md) on 2026-12-06: **87 of 94 tasks done** (92.6%). The full description, decisions and evidence of each task are in `TASKS.md`.
 
 | Phase | Done |
 |---|---|
@@ -12,10 +12,10 @@ Generated from [`TASKS.md`](TASKS.md) on 2026-12-06: **86 of 93 tasks done** (92
 | Phase 5 — Orchestrator, service boundary & AI agent | 5 / 5 ✅ |
 | Phase 6 — Team server (FastAPI) | 16 / 16 ✅ |
 | Phase 7 — Clients (TUI & CLI) | 5 / 5 ✅ |
-| Phase 8 — Dashboard (React) — Stage 9 | 7 / 7 ✅ |
+| Phase 8 — Dashboard (React) — Stage 9 | 8 / 8 ✅ |
 | Phase 9 — Deployment & setup | 14 / 16 |
 | Phase 10 — Evaluation & demo | 0 / 4 |
-| **Total** | **86 / 93** |
+| **Total** | **87 / 94** |
 
 ## Phase 1 — Safety & tool-calling hardening
 
@@ -134,6 +134,7 @@ Generated from [`TASKS.md`](TASKS.md) on 2026-12-06: **86 of 93 tasks done** (92
 | T8.5 | Reports & exports | Must | ✅ done |
 | T8.6 | Student view | Must | ✅ done |
 | T8.7 | Dashboard: profile, lab staff, accounts | Should | ✅ done |
+| T8.8 | Admin Models page | Should | ✅ done |
 
 ## Phase 9 — Deployment & setup
 
