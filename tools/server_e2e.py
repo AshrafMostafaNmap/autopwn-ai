@@ -106,9 +106,11 @@ def main() -> int:
     step(f"student {user} enrolled (one-time PIN) and added with scan permissions")
 
     listed = http.get("/api/labs/public", params={"username": user}).json()
-    if not any(x["id"] == lab and x.get("member") for x in listed):
-        fail("the public lab list does not show the lab as the student's")
-    step("the lab list shows the lab as the student's")
+    if not any(x["id"] == lab for x in listed):
+        fail("the public lab list does not show the open lab")
+    if any("member" in x for x in listed):
+        fail("the public lab list reveals who is a member (it must not)")
+    step("the public lab list shows the open lab and reveals no membership")
 
     first = Api(http, Api(http).ok("POST", "/api/auth/lab", json={"lab_id": lab, "username": user, "pin": otp}))
     pin = new_pin()
