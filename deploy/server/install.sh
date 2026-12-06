@@ -190,10 +190,10 @@ done
 step "API healthy on :$PORT"
 
 # ── 8. the first admin ───────────────────────────────────────────────────────
-if ap compose exec -T api autopwnai server users 2>/dev/null | grep -qE ' (admin|supervisor) '; then
+if ap compose exec -T api autopwnai server users </dev/null 2>/dev/null | grep -qE ' (admin|supervisor) '; then
     step "admin account already exists"
 elif [ -n "${AUTOPWN_SERVER_ADMIN_PASSWORD:-}" ] && [ -n "$ADMIN_USER" ]; then
-    ap compose exec -T -e AUTOPWN_SERVER_ADMIN_PASSWORD api autopwnai server init --username "$ADMIN_USER" \
+    ap compose exec -T -e AUTOPWN_SERVER_ADMIN_PASSWORD api autopwnai server init --username "$ADMIN_USER" </dev/null \
         || fail "could not create the admin"
 elif [ -r /dev/tty ]; then
     say ""
@@ -207,7 +207,7 @@ fi
 # ── 9. Greenbone's admin password (the worker signs in with it) ──────────────
 step "setting Greenbone's admin password  ${D}(waits for gvmd)${N}"
 gvm_pw=$(setting GVM_ADMIN_PASSWORD); i=0
-until ap compose exec -T -u gvmd gvmd gvmd --user=admin --new-password="$gvm_pw" >/dev/null 2>&1; do
+until ap compose exec -T -u gvmd gvmd gvmd --user=admin --new-password="$gvm_pw" </dev/null >/dev/null 2>&1; do
     i=$((i + 1))
     [ $i -le 90 ] || { warn "gvmd is not ready yet: run ${B}autopwn-server gvm-password${N} later"; break; }
     sleep 10

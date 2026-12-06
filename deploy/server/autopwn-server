@@ -16,13 +16,15 @@ dc() {
     if [ "$(setting AUTOPWN_LAB)" = 1 ]; then set -- -f "$SRC/deploy/server/compose.lab.yaml" "$@"; fi
     docker compose -p autopwn --env-file "$AUTOPWN_ENV" -f "$SRC/deploy/server/compose.yaml" "$@"
 }
-api() { dc exec -T api autopwnai server "$@"; }
+# exec -T without input of its own reads nothing: give it /dev/null, or under `| tee` / a pipe the
+# terminal's job control stops it (state T) and the command hangs
+api() { dc exec -T api autopwnai server "$@" </dev/null; }
 # Scanners an older install downloaded into the shared data volume: the image's own
 # (pinned, on PATH) are the ones to run, so these copies only cause confusion.
 clean_stale_tools() {
     # shellcheck disable=SC2016  # expanded inside the container
     dc exec -T api sh -c 'b="$AUTOPWN_HOME/data/bin"; [ -d "$b" ] || exit 0
-        for f in "$b"/*; do [ -e "$f" ] && echo "  removed stale $f"; done; rm -rf "$b"' 2>/dev/null || true
+        for f in "$b"/*; do [ -e "$f" ] && echo "  removed stale $f"; done; rm -rf "$b"' </dev/null 2>/dev/null || true
 }
 
 usage() {
@@ -67,8 +69,8 @@ case "$cmd" in
         echo
         api status 2>/dev/null || echo "api: not running"
         echo
-        nvts=$(dc exec -T -u postgres pg-gvm psql -d gvmd -tAc 'select count(*) from nvts' 2>/dev/null | tr -d ' ' || true)
-        cves=$(dc exec -T -u postgres pg-gvm psql -d gvmd -tAc 'select count(*) from scap.cves' 2>/dev/null | tr -d ' ' || true)
+        nvts=$(dc exec -T -u postgres pg-gvm psql -d gvmd -tAc 'select count(*) from nvts' </dev/null 2>/dev/null | tr -d ' ' || true)
+        cves=$(dc exec -T -u postgres pg-gvm psql -d gvmd -tAc 'select count(*) from scap.cves' </dev/null 2>/dev/null | tr -d ' ' || true)
         vts=$(dc logs --no-log-prefix ospd-openvas 2>/dev/null \
               | grep -E "failed to load VTs|Finished loading VTs|VTs were up to date" | tail -1)
         if [ -z "${vts##*failed to load VTs*}" ] && [ -n "$vts" ]; then
@@ -106,12 +108,12 @@ case "$cmd" in
     update-feeds)
         # api and worker share the templates volume: one update serves both
         echo "› nuclei templates"
-        dc exec -T api python -c 'import sys; from autopwn.recon.installer import update_nuclei_templates as u, template_count as n; ok = u(); print(f"  {n()} templates"); sys.exit(0 if ok else 1)' \
+        dc exec -T api python -c 'import sys; from autopwn.recon.installer import update_nuclei_templates as u, template_count as n; ok = u(); print(f"  {n()} templates"); sys.exit(0 if ok else 1)' </dev/null \
             || echo "  ! nuclei templates not updated"
         echo "› offline CVE data (NVD, CISA KEV, EPSS)"
-        dc exec -T api autopwnai data update || echo "  ! CVE data not updated"
+        dc exec -T api autopwnai data update </dev/null || echo "  ! CVE data not updated"
         echo "› threat-intel feeds"
-        dc exec -T api autopwnai intel update || echo "  ! threat-intel feeds not updated"
+        dc exec -T api autopwnai intel update </dev/null || echo "  ! threat-intel feeds not updated"
         echo "› Greenbone feeds"
         feeds="vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data-objects report-formats"
         # shellcheck disable=SC2086
@@ -122,9 +124,9 @@ case "$cmd" in
         out="$dir/autopwn-$(date +%Y%m%d-%H%M%S).tar.gz"; tmp=$(mktemp -d)
         trap 'rm -rf "$tmp"' EXIT
         echo "› database"
-        dc exec -T postgres pg_dump -U autopwn -d autopwn -Fc >"$tmp/db.dump"
+        dc exec -T postgres pg_dump -U autopwn -d autopwn -Fc </dev/null >"$tmp/db.dump"
         echo "› server data (signing key, TLS certificate, evidence, model settings)"
-        dc exec -T api tar -C /data --exclude ./home/data/vulndb.sqlite -czf - . >"$tmp/data.tar.gz"
+        dc exec -T api tar -C /data --exclude ./home/data/vulndb.sqlite -czf - . </dev/null >"$tmp/data.tar.gz"
         cp "$AUTOPWN_ENV" "$tmp/server.env"
         (umask 077; tar -C "$tmp" -czf "$out" .)
         echo "backup: $out ($(du -h "$out" | cut -f1)) — it contains secrets; keep it safe" ;;
@@ -139,7 +141,7 @@ case "$cmd" in
             case "$answer" in [yY]*) ;; *) echo "cancelled"; exit 1 ;; esac
         fi
         dc stop api worker
-        dc exec -T postgres sh -c 'dropdb -U autopwn --if-exists autopwn && createdb -U autopwn autopwn'
+        dc exec -T postgres sh -c 'dropdb -U autopwn --if-exists autopwn && createdb -U autopwn autopwn' </dev/null
         dc exec -T postgres pg_restore -U autopwn -d autopwn --no-owner <"$tmp/db.dump"
         # the offline CVE database is not in backups (it is re-downloadable): keep the one this server has
         dc run --rm --no-deps -T --entrypoint sh api -c '
@@ -149,9 +151,9 @@ case "$cmd" in
             if [ -f "$keep" ]; then mkdir -p /data/home/data && mv "$keep" "$v"; fi' <"$tmp/data.tar.gz"
         dc start api worker
         echo "restored from $1"
-        dc exec -T api test -f /data/home/data/vulndb.sqlite 2>/dev/null \
+        dc exec -T api test -f /data/home/data/vulndb.sqlite </dev/null 2>/dev/null \
             || echo "note: no offline CVE database here yet — run: autopwn-server update-feeds" ;;
-    gvm-password) dc exec -T -u gvmd gvmd gvmd --user=admin --new-password="$(setting GVM_ADMIN_PASSWORD)" && echo "done" ;;
+    gvm-password) dc exec -T -u gvmd gvmd gvmd --user=admin --new-password="$(setting GVM_ADMIN_PASSWORD)" </dev/null && echo "done" ;;
     update)
         if [ -d "$SRC/.git" ]; then
             git -C "$SRC" pull --ff-only
