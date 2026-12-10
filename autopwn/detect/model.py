@@ -29,6 +29,8 @@ class Candidate:
     remediation: str = ""
     references: list[str] = field(default_factory=list)
     key: str = ""                       # extra dedup discriminator (e.g. template id)
+    source: str = ""                    # detector / scanner that reported it (Finding.sources)
+    cve: list[str] = field(default_factory=list)
 
     def dedup_key(self) -> tuple:
         # one issue per (class, host, path, param) — collapses repeat detections
@@ -45,3 +47,12 @@ class VerifyResult:
     request: str = ""
     response: str = ""
     steps: list[str] = field(default_factory=list)
+    # did the check run to a verdict? False = it could not check (manual, error,
+    # unreachable, throttled) → INCONCLUSIVE rather than UNCONFIRMED
+    conclusive: bool = False
+
+    @property
+    def outcome(self) -> str:
+        if self.verified:
+            return "confirmed"
+        return "unconfirmed" if self.conclusive else "inconclusive"

@@ -1,0 +1,172 @@
+#!/bin/sh
+# autopwn-server — manage the AutoPwn team server (installed by deploy/server/install.sh).
+set -eu
+AUTOPWN_ENV="${AUTOPWN_ENV:-/opt/autopwn/server.env}"
+
+fail() { printf '✗ %s\n' "$*" >&2; exit 1; }
+if [ ! -r "$AUTOPWN_ENV" ] && [ "$(id -u)" != 0 ] && command -v sudo >/dev/null 2>&1; then
+    exec sudo AUTOPWN_ENV="$AUTOPWN_ENV" sh "$0" "$@"
+fi
+[ -r "$AUTOPWN_ENV" ] || fail "no server settings at $AUTOPWN_ENV (run as root, or install the server first)"
+setting() { sed -n "s/^$1=//p" "$AUTOPWN_ENV" | tail -1; }
+SRC=$(setting AUTOPWN_SRC)
+[ -f "$SRC/deploy/server/compose.yaml" ] || fail "AUTOPWN_SRC=$SRC is not an AutoPwn source tree"
+
+dc() {
+    if [ "$(setting AUTOPWN_LAB)" = 1 ]; then set -- -f "$SRC/deploy/server/compose.lab.yaml" "$@"; fi
+    docker compose -p autopwn --env-file "$AUTOPWN_ENV" -f "$SRC/deploy/server/compose.yaml" "$@"
+}
+# exec -T without input of its own reads nothing: give it /dev/null, or under `| tee` / a pipe the
+# terminal's job control stops it (state T) and the command hangs
+api() { dc exec -T api autopwnai server "$@" </dev/null; }
+# Scanners an older install downloaded into the shared data volume: the image's own
+# (pinned, on PATH) are the ones to run, so these copies only cause confusion.
+clean_stale_tools() {
+    # shellcheck disable=SC2016  # expanded inside the container
+    dc exec -T api sh -c 'b="$AUTOPWN_HOME/data/bin"; [ -d "$b" ] || exit 0
+        for f in "$b"/*; do [ -e "$f" ] && echo "  removed stale $f"; done; rm -rf "$b"' </dev/null 2>/dev/null || true
+}
+
+usage() {
+    cat <<'EOF'
+autopwn-server <command>
+
+  status                 containers, database, OpenVAS feed state
+  up | down | restart    start, stop (data is kept) or restart the server
+  logs [service]         follow the logs (api, worker, gvmd, ospd-openvas, …)
+  fingerprint            the TLS certificate fingerprint students confirm
+
+  init                   create the first admin; with --username later: a supervisor
+  users                  list accounts
+  roster <file.csv>      enrol students (username[,full name]) → one-time PINs
+  reset-pin <username>   give a student a new one-time PIN
+  reset-password <user>  give a staff account (admin, supervisor, viewer) a new one-time password
+  models <llm.json>      install the AI model list and provider keys (server only)
+
+  update-feeds           nuclei templates, NVD/KEV/EPSS, threat intel, Greenbone feeds (weekly timer)
+  backup [dir]           database + server data -> dir/autopwn-<time>.tar.gz (default /opt/autopwn/backups)
+  restore <file>         put a backup back (replaces the current database and data)
+
+  lab on | off           run or stop the isolated cyber range
+  gvm-password           (re)apply Greenbone's admin password from the settings
+  build                  build the AutoPwn image from the source tree (then: up)
+  update                 update the source, the images and the running server
+  compose <args>         any docker compose command on this project
+  uninstall [--purge]    stop and remove the containers (--purge: also every volume)
+EOF
+}
+
+cmd="${1:-help}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+    help|-h|--help) usage ;;
+    compose) dc "$@" ;;
+    up) dc --progress quiet up -d --remove-orphans && clean_stale_tools && dc ps --format '{{.Service}}\t{{.Status}}' | sort ;;
+    down) dc down ;;
+    restart) dc restart "$@" ;;
+    logs) dc logs -f --tail 100 "$@" ;;
+    build) dc build api && clean_stale_tools && echo "built; apply it with: autopwn-server up" ;;
+    status)
+        dc ps -a --format '{{.Service}}\t{{.Status}}' | grep -v -E 'Exited \(0\)' | sort
+        echo
+        api status 2>/dev/null || echo "api: not running"
+        echo
+        nvts=$(dc exec -T -u postgres pg-gvm psql -d gvmd -tAc 'select count(*) from nvts' </dev/null 2>/dev/null | tr -d ' ' || true)
+        cves=$(dc exec -T -u postgres pg-gvm psql -d gvmd -tAc 'select count(*) from scap.cves' </dev/null 2>/dev/null | tr -d ' ' || true)
+        vts=$(dc logs --no-log-prefix ospd-openvas 2>/dev/null \
+              | grep -E "failed to load VTs|Finished loading VTs|VTs were up to date" | tail -1)
+        if [ -z "${vts##*failed to load VTs*}" ] && [ -n "$vts" ]; then
+            echo "OpenVAS   ! the scanner has no tests loaded (it failed at start): autopwn-server restart ospd-openvas"
+        elif [ "${nvts:-0}" -gt 100000 ] 2>/dev/null && [ "${cves:-0}" -gt 100000 ] 2>/dev/null; then
+            echo "OpenVAS   ready: ${nvts} vulnerability tests, ${cves} CVEs"
+        else
+            echo "OpenVAS   loading feeds (tests: ${nvts:-0}, CVEs: ${cves:-0}) — first start takes 30–60 minutes"
+        fi ;;
+    fingerprint)
+        port=$(setting AUTOPWN_PORT)
+        echo | openssl s_client -connect "127.0.0.1:${port:-8443}" 2>/dev/null \
+            | openssl x509 -noout -fingerprint -sha256 | sed 's/^.*=//' ;;
+    init) dc exec api autopwnai server init "$@" ;;
+    users) api users ;;
+    roster)
+        [ $# -ge 1 ] && [ -r "$1" ] || fail "usage: autopwn-server roster <file.csv>"
+        dc exec -T api sh -c 'f=$(mktemp); cat >"$f"; autopwnai server roster --file "$f"; rc=$?; rm -f "$f"; exit $rc' <"$1" ;;
+    reset-pin)
+        [ $# -ge 1 ] || fail "usage: autopwn-server reset-pin <username>"
+        api reset-pin --username "$1" ;;
+    reset-password)
+        [ $# -ge 1 ] || fail "usage: autopwn-server reset-password <username>"
+        api reset-password --username "$1" ;;
+    models)
+        [ $# -ge 1 ] && [ -r "$1" ] || fail "usage: autopwn-server models <llm.json>"
+        dc exec -T api python -c 'import json,sys; json.load(sys.stdin)' <"$1" 2>/dev/null || fail "$1 is not valid JSON"
+        dc exec -T api sh -c 'umask 077; cat >"$AUTOPWN_SERVER_DIR/llm.json"' <"$1"
+        dc restart api worker >/dev/null
+        echo "models installed (mode 600 on the server); api and worker restarted" ;;
+    lab)
+        case "${1:-}" in
+            on) v=1 ;; off) v=0 ;; *) fail "usage: autopwn-server lab on|off" ;;
+        esac
+        [ "$v" = 0 ] && dc stop web ftp ssh redis db c2 workstation >/dev/null 2>&1 || true
+        tmp=$(mktemp); sed "s/^AUTOPWN_LAB=.*/AUTOPWN_LAB=$v/" "$AUTOPWN_ENV" >"$tmp"; cat "$tmp" >"$AUTOPWN_ENV"; rm -f "$tmp"
+        dc --progress quiet up -d --remove-orphans ;;
+    update-feeds)
+        # api and worker share the templates volume: one update serves both
+        echo "› nuclei templates"
+        dc exec -T api python -c 'import sys; from autopwn.recon.installer import update_nuclei_templates as u, template_count as n; ok = u(); print(f"  {n()} templates"); sys.exit(0 if ok else 1)' </dev/null \
+            || echo "  ! nuclei templates not updated"
+        echo "› offline CVE data (NVD, CISA KEV, EPSS)"
+        dc exec -T api autopwnai data update </dev/null || echo "  ! CVE data not updated"
+        echo "› threat-intel feeds"
+        dc exec -T api autopwnai intel update </dev/null || echo "  ! threat-intel feeds not updated"
+        echo "› Greenbone feeds"
+        feeds="vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data-objects report-formats"
+        # shellcheck disable=SC2086
+        { dc pull -q $feeds && dc --progress quiet up -d $feeds; } || echo "  ! Greenbone feeds not updated"
+        echo "done — gvmd imports new feed data in the background" ;;
+    backup)
+        dir="${1:-$(dirname "$AUTOPWN_ENV")/backups}"; mkdir -p "$dir"; chmod 700 "$dir"
+        out="$dir/autopwn-$(date +%Y%m%d-%H%M%S).tar.gz"; tmp=$(mktemp -d)
+        trap 'rm -rf "$tmp"' EXIT
+        echo "› database"
+        dc exec -T postgres pg_dump -U autopwn -d autopwn -Fc </dev/null >"$tmp/db.dump"
+        echo "› server data (signing key, TLS certificate, evidence, model settings)"
+        dc exec -T api tar -C /data --exclude ./home/data/vulndb.sqlite -czf - . </dev/null >"$tmp/data.tar.gz"
+        cp "$AUTOPWN_ENV" "$tmp/server.env"
+        (umask 077; tar -C "$tmp" -czf "$out" .)
+        echo "backup: $out ($(du -h "$out" | cut -f1)) — it contains secrets; keep it safe" ;;
+    restore)
+        [ $# -ge 1 ] && [ -r "$1" ] || fail "usage: autopwn-server restore <backup.tar.gz>"
+        tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+        tar -C "$tmp" -xzf "$1"
+        [ -s "$tmp/db.dump" ] && [ -s "$tmp/data.tar.gz" ] || fail "$1 is not an autopwn-server backup"
+        if [ "${2:-}" != --yes ]; then
+            printf "This replaces the current database and server data. Continue? [y/N] "
+            read -r answer </dev/tty || answer=n
+            case "$answer" in [yY]*) ;; *) echo "cancelled"; exit 1 ;; esac
+        fi
+        dc stop api worker
+        dc exec -T postgres sh -c 'dropdb -U autopwn --if-exists autopwn && createdb -U autopwn autopwn' </dev/null
+        dc exec -T postgres pg_restore -U autopwn -d autopwn --no-owner <"$tmp/db.dump"
+        # the offline CVE database is not in backups (it is re-downloadable): keep the one this server has
+        dc run --rm --no-deps -T --entrypoint sh api -c '
+            v=/data/home/data/vulndb.sqlite; keep=/data/.vulndb.keep
+            [ -f "$v" ] && mv "$v" "$keep"
+            find /data -mindepth 1 -maxdepth 1 ! -name .vulndb.keep -exec rm -rf {} + && tar -C /data -xzf - || exit 1
+            if [ -f "$keep" ]; then mkdir -p /data/home/data && mv "$keep" "$v"; fi' <"$tmp/data.tar.gz"
+        dc start api worker
+        echo "restored from $1"
+        dc exec -T api test -f /data/home/data/vulndb.sqlite </dev/null 2>/dev/null \
+            || echo "note: no offline CVE database here yet — run: autopwn-server update-feeds" ;;
+    gvm-password) dc exec -T -u gvmd gvmd gvmd --user=admin --new-password="$(setting GVM_ADMIN_PASSWORD)" </dev/null && echo "done" ;;
+    update)
+        if [ -d "$SRC/.git" ]; then
+            git -C "$SRC" pull --ff-only
+            exec sh "$SRC/deploy/server/install.sh"
+        fi
+        ref=$(setting AUTOPWN_REF); ref=${ref:-main}
+        exec sh -c "curl -fsSL https://raw.githubusercontent.com/AshrafMostafaNmap/autopwn-ai/$ref/install.sh | sh -s -- --server --ref $ref" ;;
+    uninstall)
+        if [ "${1:-}" = --purge ]; then dc down -v; else dc down; fi
+        echo "containers removed; settings remain in $AUTOPWN_ENV" ;;
+    *) usage; exit 2 ;;
+esac

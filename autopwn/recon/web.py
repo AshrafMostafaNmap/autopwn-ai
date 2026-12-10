@@ -54,20 +54,22 @@ def dns_lookup(host: str) -> dict:
     return out
 
 
-def http_probe(target: str, *, vault=None, redactor=None, timeout: float = 15.0,
-               domain: str = "web") -> tuple[Surface, dict]:
+def http_probe(target: str, *, vault=None, redactor=None, timeout: float | None = None,
+               domain: str = "web", governor=None) -> tuple[Surface, dict]:
     """Safe GET probe. Returns (Surface, raw_artifact). Raw artifact is for local
     storage; the Surface is what the agent sees (already secret-free)."""
-    import httpx
+    from ..govern.rate import governed_client
 
+    if timeout is None:
+        timeout = governor.timeout("http") if governor is not None else 15.0
     url = _normalize_url(target)
     parsed = urlparse(url)
     host = parsed.hostname or target
     surface = Surface(host=host, domain=domain, scheme=parsed.scheme)
 
     try:
-        with httpx.Client(follow_redirects=True, timeout=timeout, verify=False,
-                          headers={"User-Agent": "AutoPwn-Recon/0.1 (+purple-team)"}) as client:
+        with governed_client(governor, follow_redirects=True, timeout=timeout, verify=False,
+                             headers={"User-Agent": "AutoPwn-Recon/0.1 (+purple-team)"}) as client:
             resp = client.get(url)
     except Exception as e:
         surface.notes.append(f"probe failed: {type(e).__name__}: {e}")

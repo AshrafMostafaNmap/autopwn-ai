@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import shlex
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -14,7 +13,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Button, Checkbox, Input, Label, OptionList, RadioButton, RadioSet, Select, Static
+from textual.widgets import Button, Checkbox, Input, Label, OptionList, RadioButton, RadioSet, Static
 from textual.widgets.option_list import Option
 
 from ..ui.theme import FAINT, GRAY, GREEN, ORANGE, RED, WHITE
@@ -62,8 +61,8 @@ class Dialog(ModalScreen):
         self.dismiss(None)
 
     @property
-    def session(self):
-        return self.app.session
+    def client(self):
+        return self.app.client
 
 
 class PickerDialog(Dialog):
@@ -180,25 +179,14 @@ def command_items() -> list[PickItem]:
     return items
 
 
-def model_items(session, first: str | None = None) -> list[PickItem]:
-    """Models of every provider that can run right now; `first` (else the active
-    provider) is listed first."""
-    from ..llm.catalog import PROVIDERS, list_models
-    rows = {r["id"]: r for r in session.provider_status()}
-    lead = first or session.provider_id
-    order = [lead] + [p for p in PROVIDERS if p != lead]
-    items: list[PickItem] = []
-    for pid in order:
-        row = rows.get(pid)
-        if not row or not row["connected"]:
-            continue
-        models = list_models(pid, api_base=row["api_base"])
-        if PROVIDERS[pid].api_base and not any(m.tools is None for m in models):
-            continue                    # local runtime that isn't running
-        for m in models[:300]:
-            ctx = f"{m.context // 1000}k" if m.context else ""
-            tag = " ".join(t for t in ("free" if m.free else "", "● active" if m.id == session.model else "") if t)
-            items.append(PickItem(m.id, m.name, ctx, tag, group=PROVIDERS[pid].label))
+def model_items(client) -> list[PickItem]:
+    """The models this lab offers, as the server lists them, grouped by provider."""
+    active = client.model
+    items = []
+    for model_id in client.offered_models():
+        provider, _, name = model_id.partition("/")
+        items.append(PickItem(model_id, name or model_id, "", "● active" if model_id == active else "",
+                              group=provider if name else ""))
     return items
 
 
@@ -209,267 +197,32 @@ def session_items(session) -> list[PickItem]:
         when = datetime.fromtimestamp(s["updated"]).strftime("%b %d %H:%M")
         scope = ", ".join(s["targets"][:2])
         detail = f"{when} · {s['turns']} turns" + (f" · {scope}" if scope else "")
-        tag = f"{s['verified']} verified" if s["verified"] else ""
+        tag = f"{s['verified']} confirmed" if s["verified"] else ""
         items.append(PickItem(s["path"], s["title"], detail, tag))
     return items
 
 
-class ProviderDialog(Dialog):
-    TITLE = "Connect provider"
-
-    def __init__(self, provider_id: str, message: str = "") -> None:
-        super().__init__()
-        self.pid, self.message = provider_id, message
-
-    def compose(self) -> ComposeResult:
-        row = next(r for r in self.session.provider_status() if r["id"] == self.pid)
-        with Vertical(classes="dialog"):
-            yield self.header()
-            info = Text()
-            info.append(f"{row['label']}\n", style=f"bold {WHITE}")
-            info.append(("● connected" if row["connected"] else "○ not connected") + f"  {row['source']}",
-                        style=GREEN if row["connected"] else ORANGE)
-            if row["key"] != "—":
-                info.append(f"  {row['key']}", style=GRAY)
-            if row["note"]:
-                info.append(f"\n{row['note']}", style=GRAY)
-            yield Static(info, id="prov-info")
-            yield Input(placeholder="API key — stored encrypted on this machine", password=True, id="prov-key")
-            base = Input(value=row["api_base"] or "", placeholder="endpoint / API base (optional)", id="prov-base")
-            base.display = bool(row["needs_api_base"] or row["api_base"])
-            yield base
-            with Horizontal(classes="dialog-buttons"):
-                yield Button("Save", id="prov-save", variant="success")
-                yield Button("Remove key", id="prov-remove", variant="error")
-            yield Static(Text(self.message, style=ORANGE), id="prov-status")
-
-    def on_mount(self) -> None:
-        self.query_one("#prov-key", Input).focus()
-
-    @on(Input.Submitted, "#prov-key")
-    @on(Button.Pressed, "#prov-save")
-    def _save(self) -> None:
-        key = self.query_one("#prov-key", Input).value.strip()
-        base = self.query_one("#prov-base", Input).value.strip() or None
-        if not key and not base:
-            self._status("paste a key (or an endpoint) first", ORANGE)
-            return
-        state = self.session.connect_provider(self.pid, key or None, api_base=base)
-        self.query_one("#prov-key", Input).value = ""
-        if not state.ok:
-            self._status(f"✗ {state.message}", RED)
-            return
-        self.dismiss(("saved", self.pid))
-
-    @on(Button.Pressed, "#prov-remove")
-    def _remove(self) -> None:
-        self.session.disconnect_provider(self.pid)
-        self.dismiss(("removed", self.pid))
-
-    def _status(self, text: str, color: str) -> None:
-        self.query_one("#prov-status", Static).update(Text(text, style=color))
-
-
-def provider_items(session) -> list[PickItem]:
-    return [PickItem(r["id"], r["label"],
-                     "connected" if r["connected"] else "", "● active" if r["active"] else "")
-            for r in session.provider_status()]
-
-
-class MCPDialog(Dialog):
-    TITLE = "MCP servers"
-    BINDINGS = [Binding("escape", "close", "close"), Binding("enter", "toggle", "connect/disconnect"),
-                Binding("a", "add", "add"), Binding("p", "presets", "presets"),
-                Binding("d", "delete", "delete")]
-
-    def compose(self) -> ComposeResult:
-        with Vertical(classes="dialog wide"):
-            yield self.header()
-            yield OptionList(id="mcp-list")
-            yield Static(Text("enter connect/disconnect · p presets · a add custom · d delete", style=FAINT))
-            yield Static("", id="mcp-status")
-
-    def on_mount(self) -> None:
-        self._reload()
-        self.query_one("#mcp-list", OptionList).focus()
-
-    def _reload(self, select: str | None = None) -> None:
-        ol = self.query_one("#mcp-list", OptionList)
-        ol.clear_options()
-        rows = self.session.mcp_status()
-        for r in rows:
-            t = Text()
-            mark, color = ("●", GREEN) if r["connected"] else (("✗", RED) if r["error"] else ("○", GRAY))
-            t.append(f"{mark} ", style=color)
-            t.append(r["name"], style=f"bold {WHITE}")
-            t.append(f"  {r['tools']} tools" if r["connected"] else "  off", style=GRAY)
-            t.append("  trusted" if r["trusted"] else "  asks first", style=FAINT)
-            t.append(f"\n    {r['command'][:80]}", style=FAINT)
-            if r["error"]:
-                t.append(f"\n    {r['error'][:100]}", style=RED)
-            ol.add_option(Option(t, id=r["name"]))
-        if not rows:
-            ol.add_option(Option(Text("no servers yet — press p for presets or a to add one", style=GRAY),
-                                 disabled=True))
-        names = [r["name"] for r in rows]
-        ol.highlighted = names.index(select) if select in names else (0 if rows else None)
-
-    def _current(self) -> str | None:
-        ol = self.query_one("#mcp-list", OptionList)
-        if ol.highlighted is None:
-            return None
-        return ol.get_option_at_index(ol.highlighted).id
-
-    def _status(self, text: str, color: str = GRAY) -> None:
-        self.query_one("#mcp-status", Static).update(Text(text, style=color))
-
-    def action_toggle(self) -> None:
-        name = self._current()
-        if not name:
-            return
-        row = next(r for r in self.session.mcp_status() if r["name"] == name)
-        if row["connected"]:
-            self.session.disconnect_mcp(name)
-            self._after(name, f"{name} disconnected", GRAY)
-        else:
-            self._status(f"connecting {name}…")
-            self._connect(name)
-
-    @work(thread=True, group="mcp")
-    def _connect(self, name: str) -> None:
-        try:
-            tools = self.session.connect_mcp(name)
-            msg, color = f"{name}: {len(tools)} tools available to the agent", GREEN
-        except Exception as e:
-            msg, color = f"{name}: {e}", RED
-        self.app.call_from_thread(self._after, name, msg, color)
-
-    def _after(self, name: str, msg: str, color: str) -> None:
-        self._reload(select=name)
-        self._status(msg, color)
-        self.app.refresh_status()
-
-    def action_add(self) -> None:
-        def done(entry):
-            if entry:
-                self.session.add_mcp_server(**entry)
-                self._reload(select=entry["name"])
-                self._status(f"added {entry['name']} — enter to connect", GREEN)
-        self.app.push_screen(AddMCPDialog(), done)
-
-    def action_presets(self) -> None:
-        items = [PickItem(p["name"], p["title"], p["description"],
-                          "added" if p["added"] else ("" if p["available"] else f"needs {p['requires']}"),
-                          disabled=not p["available"])
-                 for p in self.session.mcp_presets()]
-
-        def chosen(name):
-            if not name:
-                return
-            try:
-                self.session.add_mcp_preset(name)
-            except Exception as e:
-                self._status(str(e), RED)
-                return
-            self._reload(select=name)
-            self._status(f"connecting {name}…")
-            self._connect(name)
-        self.app.push_screen(PickerDialog("MCP presets", items, placeholder="search presets"), chosen)
-
-    def action_delete(self) -> None:
-        name = self._current()
-        if name:
-            self.session.remove_mcp_server(name)
-            self._reload()
-            self._status(f"{name} removed")
-            self.app.refresh_status()
-
-
-class AddMCPDialog(Dialog):
-    TITLE = "Add MCP server"
-
-    def compose(self) -> ComposeResult:
-        with Vertical(classes="dialog"):
-            yield self.header()
-            yield Input(placeholder="name", id="m-name")
-            with RadioSet(id="m-transport"):
-                yield RadioButton("stdio (local command)", value=True)
-                yield RadioButton("http (streamable)")
-                yield RadioButton("sse")
-            yield Input(placeholder="command + arguments, e.g. npx -y @modelcontextprotocol/server-filesystem /tmp",
-                        id="m-cmd")
-            yield Input(placeholder="url, e.g. http://127.0.0.1:8000/mcp", id="m-url")
-            yield Input(placeholder="env or headers: KEY=value, KEY2=value", id="m-env")
-            yield Checkbox("trusted — run its tools without asking", id="m-trusted")
-            with Horizontal(classes="dialog-buttons"):
-                yield Button("Add", id="m-add", variant="success")
-            yield Static("", id="m-status")
-
-    def on_mount(self) -> None:
-        self.query_one("#m-name", Input).focus()
-
-    @on(Button.Pressed, "#m-add")
-    def _add(self) -> None:
-        name = self.query_one("#m-name", Input).value.strip()
-        transport = ("stdio", "http", "sse")[self.query_one("#m-transport", RadioSet).pressed_index or 0]
-        pairs = {}
-        for pair in self.query_one("#m-env", Input).value.split(","):
-            if "=" in pair and pair.split("=", 1)[0].strip():
-                k, v = pair.split("=", 1)
-                pairs[k.strip()] = v.strip()
-        entry = {"name": name, "transport": transport,
-                 "trusted": self.query_one("#m-trusted", Checkbox).value}
-        try:
-            if transport == "stdio":
-                parts = shlex.split(self.query_one("#m-cmd", Input).value)
-                if not parts:
-                    raise ValueError("enter the command")
-                entry.update(command=parts[0], args=parts[1:], env=pairs)
-            else:
-                url = self.query_one("#m-url", Input).value.strip()
-                if not url:
-                    raise ValueError("enter the url")
-                entry.update(url=url, headers=pairs)
-            if not name:
-                raise ValueError("enter a name")
-        except ValueError as e:
-            self.query_one("#m-status", Static).update(Text(str(e), style=RED))
-            return
-        self.dismiss(entry)
-
-
 class ScopeDialog(Dialog):
-    TITLE = "Scope & authorization"
+    """The lab's scope and rules, read-only: the supervisor sets them on the server."""
+    TITLE = "Scope & rules"
 
     def compose(self) -> ComposeResult:
-        s = self.session
+        s = self.client.state()                     # one snapshot for the whole view
+        t = Table.grid(padding=(0, 2))
+        t.add_column(style=GRAY)
+        t.add_column(style=WHITE)
+        for k, v in (("in scope", ", ".join(s["targets"]) or "none"),
+                     ("out of scope", ", ".join(s["out_of_scope"]) or "none"),
+                     ("domain", s["domain"] or "web"),
+                     ("methodology", s.get("methodology", "")),
+                     ("rate", s["rate_profile"]),
+                     ("authorized", "yes" if s["authorized"] else "no")):
+            t.add_row(k, str(v))
         with Vertical(classes="dialog"):
             yield self.header()
-            yield Label("in scope — hosts or URLs, comma-separated", classes="field")
-            yield Input(", ".join(s.targets), id="sc-in")
-            yield Label("out of scope — never touched", classes="field")
-            yield Input(", ".join(s.config.scope.out_of_scope), id="sc-out")
-            yield Label("domain", classes="field")
-            yield Select([(d, d) for d in ("web", "network", "server", "mobile")],
-                         value=s.planner.domain or "web", allow_blank=False, id="sc-domain")
-            yield Checkbox("I am authorized to assess the in-scope targets", value=s.authorized, id="sc-auth")
-            yield Static(Text("Recorded in the run's tamper-evident audit log.", style=FAINT))
-            with Horizontal(classes="dialog-buttons"):
-                yield Button("Save", id="sc-save", variant="success")
-
-    def on_mount(self) -> None:
-        self.query_one("#sc-in", Input).focus()
-
-    @on(Input.Submitted)
-    @on(Button.Pressed, "#sc-save")
-    def _save(self) -> None:
-        def split(value: str) -> list[str]:
-            return [x for x in (p.strip() for p in value.split(",")) if x]
-        self.session.set_scope(targets=split(self.query_one("#sc-in", Input).value),
-                               out_of_scope=split(self.query_one("#sc-out", Input).value),
-                               authorized=self.query_one("#sc-auth", Checkbox).value,
-                               domain=str(self.query_one("#sc-domain", Select).value))
-        self.dismiss(True)
+            yield Static(t, id="sc-body")
+            yield Static(Text("Set by your supervisor for this lab. The server enforces it on every tool call; "
+                              "ask your supervisor if a target is missing.", style=FAINT), id="sc-note")
 
 
 class ReportDialog(Dialog):
@@ -478,7 +231,7 @@ class ReportDialog(Dialog):
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
             yield self.header()
-            yield Static(Text("Built from verified findings only.", style=GRAY))
+            yield Static(Text("Built from confirmed findings only.", style=GRAY))
             with Horizontal(classes="checks"):
                 yield Checkbox("PDF", value=True, id="r-pdf")
                 yield Checkbox("HTML", value=True, id="r-html")
@@ -505,7 +258,7 @@ class ReportDialog(Dialog):
 
     @work(thread=True, group="report")
     def _build(self, formats: list[str], style: str) -> None:
-        self.app.call_from_thread(self._show, self.session.generate_report(formats, style))
+        self.app.call_from_thread(self._show, self.client.generate_report(formats, style))
 
     def _show(self, results: dict) -> None:
         if "_error" in results:
@@ -563,18 +316,21 @@ class DetailListDialog(Dialog):
 
 class FindingsDialog(DetailListDialog):
     TITLE = "Findings"
-    empty = "No findings yet. Only safely verified findings reach the report."
+    empty = "No findings yet. Only safely confirmed findings reach the report."
+    # status → (mark, colour, sort order)
+    MARKS = {"confirmed": ("✓ ", GREEN, 0), "detected": ("• ", ORANGE, 1),
+             "inconclusive": ("? ", ORANGE, 2), "unconfirmed": ("✗ ", FAINT, 3)}
 
     def rows(self):
         self._by_id = {}
         out = []
-        for f in sorted(self.session.findings(),
-                        key=lambda f: (f.status.value != "verified", -f.severity.cvss_score)):
+        for f in sorted(self.client.findings(),
+                        key=lambda f: (self.MARKS[f.status.value][2], -f.severity.cvss_score)):
             self._by_id[f.id] = f
             sev = f.severity.rating.value
             t = Text()
-            t.append("✓ " if f.status.value == "verified" else "? ",
-                     style=GREEN if f.status.value == "verified" else ORANGE)
+            mark, colour, _ = self.MARKS[f.status.value]
+            t.append(mark, style=colour)
             t.append(f"{sev:<9}", style=f"bold {SEV_COLOR.get(sev, GRAY)}")
             t.append(f"{f.severity.cvss_score:<5}", style=GRAY)
             t.append(f.title, style=WHITE)
@@ -604,7 +360,7 @@ class MemoryDialog(DetailListDialog):
     empty = "Nothing remembered yet. Each session's findings and summary are saved per target when it ends."
 
     def rows(self):
-        self._data = {d["target"]: d for d in self.session.memory_overview()}
+        self._data = {d["target"]: d for d in self.client.memory_overview()}
         out = []
         for target, d in self._data.items():
             t = Text()
@@ -641,7 +397,7 @@ class ToolsDialog(DetailListDialog):
     TITLE = "Tools"
 
     def rows(self):
-        self._info = {i["name"]: i for i in self.session.tools_info()}
+        self._info = {i["name"]: i for i in self.client.tools_info()}
         out = []
         for i in sorted(self._info.values(), key=lambda i: (i["source"] != "native", i["source"], i["name"])):
             t = Text()
@@ -671,7 +427,7 @@ class ContextDialog(Dialog):
         self._draw()
 
     def _draw(self) -> None:
-        st = self.session.context_stats()
+        st = self.client.context_stats()
         width = 44
         used = min(width, round(st["percent"] / 100 * width))
         bar = Text()
@@ -739,6 +495,7 @@ class ApprovalDialog(ModalScreen[bool]):
     def __init__(self, tool: str, source: str, args: dict) -> None:
         super().__init__()
         self.tool, self.source, self.args = tool, source, args
+        self.approval_id = ""
 
     def compose(self) -> ComposeResult:
         body = Text()

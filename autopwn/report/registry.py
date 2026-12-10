@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from ..agent.tools import ToolRegistry, ToolResult
-from .builder import ReportBuilder
+from .builder import ReportBuilder, evidence_for
 from .model import ReportMeta
 
 
@@ -13,8 +13,11 @@ def register_report_tools(registry: ToolRegistry, *, ctx=None, pipeline) -> None
 
     def _meta() -> ReportMeta:
         if ctx is not None:
+            from .narrative import load
+            n = load(ctx.run_dir)
             return ReportMeta(run_id=ctx.run_id, goal=ctx.goal, targets=list(ctx.targets),
-                              profile=ctx.config.run.profile)
+                              profile=ctx.config.run.profile, narrative=n.get("text", ""),
+                              narrative_by=n.get("by", ""))
         return ReportMeta()
 
     def generate_report(args: dict[str, Any], _ctx) -> ToolResult:
@@ -29,8 +32,10 @@ def register_report_tools(registry: ToolRegistry, *, ctx=None, pipeline) -> None
 
         out_dir = (ctx.run_dir / "reports") if ctx is not None else Path("reports")
         builder = ReportBuilder(out_dir)
-        results = builder.build(verified, _meta(), formats=formats, style=style,
-                                suspected_count=len(pipeline.suspected()))
+        everything = pipeline.all()
+        results = builder.build(everything, _meta(), formats=formats, style=style,
+                                suspected_count=len(pipeline.suspected()),
+                                evidence=evidence_for(everything, getattr(pipeline, "store", None)))
 
         written, errors = [], []
         for fmt, r in results.items():

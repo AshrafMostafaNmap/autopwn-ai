@@ -1,0 +1,8 @@
+#separator \x09
+#path	conn
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto
+#types	time	string	addr	port	addr	port	enum
+1764670000.0	C1	172.30.66.20	40000	50.16.16.211	443	tcp
+1764670060.0	C2	172.30.66.20	40001	50.16.16.211	443	tcp
+1764670120.0	C3	172.30.66.20	40002	8.8.8.8	53	udp
+1764670200.0	C4	203.0.113.50	40003	50.16.16.211	443	tcp

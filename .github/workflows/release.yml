@@ -26,12 +26,20 @@ jobs:
         run: |
           gh release create "${GITHUB_REF_NAME}" dist/* install.sh \
             --title "AutoPwn AI ${GITHUB_REF_NAME}" \
-            --notes "Install: \`curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/install.sh | sh -s -- --ref ${GITHUB_REF_NAME}\`  — see CHANGELOG.md"
+            --notes "Team server: \`curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/install.sh | sh -s -- --server --ref ${GITHUB_REF_NAME}\` · Student app: \`… | sh -s -- --ref ${GITHUB_REF_NAME}\` · Supervisors: the server's web dashboard — see CHANGELOG.md"
 
   image:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - name: autopwn-server       # the team server: api + worker (deploy/server)
+            file: deploy/server/Dockerfile
     steps:
       - uses: actions/checkout@v4
+      - name: Image name (registry names must be lowercase)
+        id: meta
+        run: echo "repo=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.name }}" >> "$GITHUB_OUTPUT"
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -40,7 +48,8 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
+          file: ${{ matrix.file }}
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/autopwn-ai:${{ github.ref_name }}
-            ghcr.io/${{ github.repository_owner }}/autopwn-ai:latest
+            ${{ steps.meta.outputs.repo }}:${{ github.ref_name }}
+            ${{ steps.meta.outputs.repo }}:latest

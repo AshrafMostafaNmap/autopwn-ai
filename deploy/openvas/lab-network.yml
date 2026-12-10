@@ -1,0 +1,8 @@
+# Added by setup.sh when the cyber range is running: the scanner joins it.
+services:
+  ospd-openvas:
+    networks: [default, lab]
+networks:
+  lab:
+    external: true
+    name: autopwn-lab_lab

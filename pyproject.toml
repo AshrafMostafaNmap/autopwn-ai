@@ -1,7 +1,7 @@
 [project]
 name = "autopwn-ai"
 dynamic = ["version"]
-description = "Purple-team vulnerability discovery agent for the terminal — finds, safely verifies and reports."
+description = "Purple-team labs for universities: an AI agent on a team server, a terminal app for each student."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "LicenseRef-Proprietary"
@@ -19,22 +19,35 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
     "Topic :: Security",
 ]
-dependencies = [
+dependencies = [                    # the student client: the app, sign-in, the lab workspace
     "rich>=14",
     "textual>=6.0",
-    "pyfiglet>=1.0",
-    "litellm>=1.55",
-    "httpx>=0.27",
-    "cryptography>=42",
-    "jinja2>=3.1",
-    "mcp>=1.0",
-    "tenacity>=8",          # LiteLLM retries (429 / 5xx / network)
-    "playwright>=1.40",     # the real browser behind the browser_* tools
+    "httpx>=0.27",                   # the team server's REST API
+    "websockets>=13",                # the lab workspace (pinned TLS WebSocket)
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.5"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.5", "fakeredis>=2.20"]
 pdf = ["weasyprint>=60"]
+server = [                          # the team server: the engine, its tools and the API
+    "litellm>=1.55",                 # every model provider, behind the server's gateway
+    "tenacity>=8",                   # LiteLLM's retries (429 / 5xx / network) need it
+    "cryptography>=42",              # server certificate, encrypted provider keys, the secrets vault
+    "jinja2>=3.1",                   # reports
+    "mcp>=1.0",                      # MCP client for the engine's extra tools
+    "jsonschema>=4.18",              # tool-argument validation before dispatch
+    "sqlalchemy>=2.0",               # storage: PostgreSQL on the server (SQLite in tests)
+    "alembic>=1.13",                 # schema migrations
+    "playwright>=1.40",              # the real browser behind the browser_* tools
+    "psycopg[binary]>=3.1",          # PostgreSQL driver
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",       # ASGI server with WebSockets
+    "celery>=5.3",                   # stage jobs on workers
+    "redis>=5",                      # Celery broker + live events
+    "argon2-cffi>=23.1",             # password / PIN hashing (argon2id)
+    "pyjwt>=2.8",                    # access tokens
+    "pandas>=2.2",                   # dashboard aggregates and CSV exports (T8.5)
+]
 
 [project.urls]
 Homepage = "https://github.com/AshrafMostafaNmap/autopwn-ai"
@@ -45,13 +58,16 @@ Issues = "https://github.com/AshrafMostafaNmap/autopwn-ai/issues"
 version = { attr = "autopwn.__version__" }
 
 [tool.setuptools.package-data]
-autopwn = ["report/templates/*.html", "playbooks/*.md", "tui/*.tcss", "recon/wordlists/*.txt"]
+autopwn = ["report/templates/*.html", "playbooks/*.md", "intel/*.json", "eval/*.json", "tui/*.tcss", "recon/wordlists/*.txt",
+           "db/migrations/*.py", "db/migrations/*.mako", "db/migrations/versions/*.py",
+           "server/web/*", "server/web/assets/*"]
 
 [project.scripts]
 autopwnai = "autopwn.cli:main"
 autopwn = "autopwn.cli:main"
 
 [tool.pytest.ini_options]
+testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 filterwarnings = ["ignore::DeprecationWarning"]
@@ -71,6 +87,10 @@ extend-exclude = [".venv", "runs"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]
 ignore = ["E501", "UP042"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency markers are meant to be argument defaults
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Body", "fastapi.Query", "fastapi.Header"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["E702", "E731", "B011"]

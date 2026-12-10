@@ -1,0 +1,11 @@
+# Optional: the isolated cyber range (deploy/lab) inside the server project.
+# Added by `install.sh --server --with-lab` (or `autopwn-server lab on`).
+#
+# The range's network is internal (no route to the internet). The api/worker reach it
+# from the host network; Greenbone's scanner joins it here.
+include:
+  - ../lab/docker-compose.yml
+
+services:
+  ospd-openvas:
+    networks: [default, lab]

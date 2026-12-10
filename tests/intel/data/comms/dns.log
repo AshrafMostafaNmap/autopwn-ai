@@ -1,0 +1,5 @@
+#separator \x09
+#path	dns
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	query
+1764670010.0	D1	172.30.66.21	5353	172.30.66.1	53	beacon.c2.lab.invalid
+1764670020.0	D2	172.30.66.21	5354	172.30.66.1	53	www.example.com

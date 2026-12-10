@@ -12,6 +12,7 @@ _FILES = {
     "network": "network.md",
     "server": "server.md",
     "mobile": "mobile.md",
+    "intel": "intel.md",
 }
 
 
@@ -30,15 +31,3 @@ def load(domain: str) -> str:
         return path.read_text(encoding="utf-8")
     except OSError:
         return ""
-
-
-def for_domains(domains: list[str]) -> str:
-    """Concatenate the playbooks for several domains (deduped, in order)."""
-    seen, out = set(), []
-    for d in domains:
-        d = (d or "").lower()
-        if d in seen or d not in _FILES:
-            continue
-        seen.add(d)
-        out.append(load(d))
-    return "\n\n---\n\n".join(p for p in out if p)

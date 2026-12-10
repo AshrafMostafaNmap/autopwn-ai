@@ -1,0 +1,8 @@
+web-content-common.txt is Discovery/Web-Content/common.txt from SecLists 2026.2
+(https://github.com/danielmiessler/SecLists, tag 2026.2, 4,751 entries, sha256
+47fb86ca6fb3f97e5491161581900d6d99851fb16764eacddf16aa85617c956a), unchanged.
+MIT License, Copyright (c) 2018 Daniel Miessler: see LICENSE.SecLists.
+
+The team server image copies it to /usr/share/autopwn/wordlists/ and points
+ffuf at it (AUTOPWN_WORDLIST); the short list bundled with AutoPwn
+(autopwn/recon/wordlists/common.txt) stays the fallback everywhere else.

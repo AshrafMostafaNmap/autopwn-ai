@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS findings (
     run_id      TEXT NOT NULL REFERENCES runs(run_id),
     title       TEXT NOT NULL,
     host        TEXT,
-    status      TEXT NOT NULL,                -- suspected | verified
+    status      TEXT NOT NULL,                -- detected | confirmed | unconfirmed | inconclusive (v1: suspected | verified)
     severity    TEXT,                         -- rating word
     cvss_score  REAL,
     owasp       TEXT,
@@ -222,8 +222,9 @@ class StateStore:
 
     @_locked
     def reportable_findings(self, run_id: str) -> list[dict]:
-        """The FP filter in SQL form: only verified findings are reportable."""
-        return self.findings(run_id, status="verified")
+        """The FP filter in SQL form: only confirmed findings are reportable
+        (v1 rows say 'verified')."""
+        return [f for f in self.findings(run_id) if f["status"] in ("confirmed", "verified")]
 
     @_locked
     def add_artifact(self, run_id: str, kind: str, path: str, *,

@@ -41,4 +41,4 @@ non-destructively** → score. A finding is only VERIFIED after a safe proof.
 ## Safe-verification rules
 - Read-only. Confirm with reflection, boolean differential, a single bounded
   time delay, or presence-of-artifact. Stop at proof — never weaponize.
-- A class that cannot be safely confirmed stays **SUSPECTED** (not reported).
+- A class that cannot be safely confirmed ends **INCONCLUSIVE** (not reported).

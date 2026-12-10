@@ -1,0 +1,25 @@
+# The images only need pyproject.toml, README.md and autopwn/ (see Dockerfile and
+# deploy/server/Dockerfile). Keep the build context small and free of local state.
+.git
+.github
+.venv
+venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+runs
+dashboard/node_modules
+docs
+tests
+benchmarks
+tools
+assets
+deploy/openvas/run
+deploy/openvas/greenbone.yml
+.env
+.env.*
+*.db
+credentials.*
+memory.key

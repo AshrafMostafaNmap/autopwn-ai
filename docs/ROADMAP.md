@@ -1,222 +1,263 @@
-# AutoPwn AI — Build Plan (Phases & Tasks)
+# AutoPwn AI — Roadmap
 
-> The implementation roadmap we follow into the coding phase.
-> Design reference: [`ARCHITECTURE.md`](ARCHITECTURE.md). Every decision here is
-> already locked unless marked **⟐ lock at phase start**.
-
-**Legend:** `[x]` done · `[ ]` to do · **DoD** = Definition of Done ·
-**⟐** = a small decision to finalize when that phase begins.
-
----
-
-## Information check (is everything we need settled?)
-
-**Locked** (from the requirements pass): identity (Purple, safe-verification),
-**domains = web · networking (incl. local/LAN) · servers · Android** (web/network/
-server primary), **conversational interface** (natural-language chat, no command
-syntax), soft scope + full-trust + ack log,
-autonomous + HITL modes, self-contained container, CLI/TUI (Linux), single agent
-+ methodology planner, native+MCP tool harness, redaction/data-governance,
-externalized state + per-target memory, provider-agnostic single LLM, PDF/JSON/MD
-reports with CVSS, two-level eval, non-destruction by toolset curation, and the
-**brand/UI** (official logo + Home / QuickStart design, now the TUI shell).
-
-**Not blockers — resolved inside their phase (⟐):**
-1. "coverage-complete" termination signal → **Phase 3**
-2. exact recon tool set + flags → **Phase 2**
-3. v1 vulnerability-class coverage list → **Phase 3**
-
-➡️ Nothing blocks the start of coding. Phase 0 begins immediately.
+> **v1** (the solo, chat-driven agent) is complete and retired: its engine runs on
+> the team server, and the solo app was removed on 2026-12-05 (D17).
+> **v2** makes AutoPwn a **team/lab platform** — the only way it runs — built from
+> the doctor's specification:
+> - a 9-stage pipeline;
+> - a supervisor who controls scope and permissions and watches every action;
+> - students who open labs with username + PIN;
+> - all tools running on one server.
+>
+> - **Every task, with IDs:** [`TASKS.md`](TASKS.md)
+> - **Design:** [`ARCHITECTURE.md`](ARCHITECTURE.md)
+> - **End-to-end flow:** [`WORKFLOW.md`](WORKFLOW.md)
 
 ---
 
-## Build order (dependency flow)
+## v1 — Solo agent (complete, retired by D17)
+
+| Phase | Outcome |
+|---|---|
+| P0 Foundation | config, run context, LLM adapter (LiteLLM), SQLite state |
+| P1 Agent core | think → act → observe loop, tool registry, MCP client, planner, HITL/autonomous modes |
+| P2 Recon + governance | web/network/server/mobile recon, real browser, secret vault + redaction, findings store |
+| P3 Detection + verify | playbooks, nuclei, safe verification (false-positive filter), findings pipeline, coverage signal |
+| P4 Reporting | PDF/HTML/JSON/MD/SARIF, technical + executive |
+| P5 Memory | per-target memory, context compaction, knowledge base |
+| P6 TUI | Textual app wired to the engine |
+| P7 Evaluation | benchmark harness: 100% detection / 0 false positives on the planted targets |
+| P8 Packaging | Docker image, audit log, docs |
+| v1.1 | hard scope gate, scanner installer, MCP server mode, setup wizard, one-line installer, CI |
+
+---
+
+## v2 — Team / lab platform
+
+### Status
+
+| Phase | State |
+|---|---|
+| P1 Safety · P2 Data model · P3 Stages 1–4 · P4 Stages 5–8 · TI Threat intel · P5 Orchestrator + agent | done |
+| P6 Team server · P7 Clients · P8 Dashboard | done |
+| T6.14–T6.16, T8.7 Per-student isolation, admin role + lab-scoped staff, profiles (migration 0004, 2026-12-05) | done |
+| P9 Deployment & setup: T9.1–T9.6 | done |
+| T9.8 Team-only: solo mode removed, thin client (D17) | done |
+| T9.9–T9.12 Server tools: nuclei web/network split + per-host rate, redelivery guard, one intel database, pinned trixie image | done; both nuclei runs completed in three full scans on the test server (per-run time not measured separately) |
+| T9.7 CI | in progress: the jobs are written and go green on GitHub after the push |
+| T9.13 Per-user scanner working directory · T9.14 the agent's `start_scan` queued on the Celery workers (2026-12-06) | done |
+| T9.15 Deploy the team-only version on the test server | done (2026-12-06): deployed and verified end to end; with the rebuilt image a third full scan completed all 8 stages and the same issue from several scanners is one finding (84 → 75) |
+| T9.16 First team release (license, version, screenshots) | open |
+| TI.7 Threat-intel dashboard panel | open |
+| P10 Evaluation & demo | open |
+
+**Tasks:** 93 · 86 done · 1 in progress · 6 open (details and the same numbers in [`TASKS.md`](TASKS.md)).
+
+**Where it runs today:** everything above is on `feat/team-only` (886 tests pass, 8 skipped), not pushed yet
+(GitHub `main` was last pushed 2026-11-23), and **deployed on the test server** (2026-12-06, T9.15): migration 0004
+applied, feeds updated, and a full scan of the cyber range completed through all 8 stages (2,663 s) with every
+ground-truth item found. With the rebuilt image applied, a third full scan (2,563 s, all six Stage-4 scanners)
+confirmed the cross-scanner merging: Redis without a password, weak SSH algorithms and the exposed `.git` are each one
+confirmed finding (84 → 75). The test VM was then cleaned up (pruned Docker cache, snapshot layers merged into one
+qcow2, both VM snapshots deleted: there is no VM snapshot now; the database backup remains). Next: the push (T9.7
+goes green) and T9.16.
+
+### Guiding decisions
+- **The pipeline is the backbone; the AI sits on top.** The stages run in a fixed, testable order with typed inputs and outputs. The agent drives them as tools, chooses what to validate, and explains and writes up the results.
+- **Server-side everything.** Scanners, the browser, vulnerability data, LLM keys, the database and the audit log all live on the team server. Clients are thin and hold no secrets.
+- **Team-only (D17, 2026-12-05).** The solo mode is removed: the student app only connects to the team server and never imports the engine; it installs with four small dependencies (rich, textual, httpx, websockets), and the engine's go in the `[server]` extra. Supervisors use the web dashboard only.
+- **One student never sees another's work (2026-12-05).** Each (lab, student) has its own workspace folder and database scope on the server; staff are attached per lab (owner / supervisor / viewer) and an admin runs the server.
+
+### Build order
 
 ```
-P0 Foundation ─▶ P1 Agent Core ─▶ P2 Recon + Tools + Governance ─▶ P3 Detection + Verify
-                                                                         │
-     P6 Live TUI ◀────────────────────────────────────────────────┐     ▼
-          ▲                                                        └─ P4 Reporting
-          │                                                             │
-   P7 Evaluation ◀── P5 Memory & Context ◀───────────────────────────── ┘
-          │
-          ▼
-   P8 Hardening & Packaging  ──▶  v1.0
+P1 Safety & tool-calling ─┐
+                          ├─▶ P3 Stages 1–4 ─▶ P4 Stages 5–8 ─▶ TI Threat intel ─▶ P5 Orchestrator + agent ─┐
+P2 Data model & contracts ┘        │                                                                      │
+                                   └─▶ (T3.8 cyber range v0, used by every later phase)                   │
+                                                                                        ▼
+                      P9 Deployment ◀── P8 Dashboard ◀── P7 Clients ◀── P6 Team server
+                            │
+                            ▼
+                      P10 Evaluation & demo ──▶ v2.0
 ```
 
-TUI (P6) can start in parallel after P1 (it only needs the engine's event
-interface). Everything flows into P7/P8.
+- P1 and P2 can run in parallel.
+- The threat-intel phase needs P2 and P4. Its dashboard panel (TI.7) waits for P8, and server upload of traffic logs waits for P6.
+- P6 needs the service boundary from P5 (T5.2).
+- P8 needs the P6 API.
+- P9 can start once P6 has a skeleton.
 
 ---
 
-## Cross-cutting (applies to EVERY phase)
+### Phase 1 — Safety & tool-calling hardening
+**Goal:** make today's engine safe and reliable before it becomes multi-user.
 
-- **Authorized-only:** scope prompt + ack enforced at run start; nothing outside declared scope.
-- **Data governance:** secrets never reach the LLM — redaction + local vault, re-injected at execution.
-- **Safe verification:** non-destructive only; destructive capabilities are never built (toolset curation).
-- **Observability:** structured logs + per-step traces (tool, tokens, latency) from day one.
-- **Tests:** each phase ships unit/integration tests; no phase is "done" without them.
+**Covers:**
+- scope range checks (T1.1);
+- rate governor and timeouts (doctor rule B1);
+- untrusted-output envelope;
+- argument validation;
+- loop detector;
+- model failover;
+- tool visibility fix.
 
----
+**DoD:** a range wider than the scope is refused; every adapter respects the rate profile and its timeout; every tool result reaches the model framed as data; all tests green.
 
-## Phase 0 — Foundation & Scaffolding   *(done — engine boots)*
+### Phase 2 — Core data model & stage contracts
+**Goal:** the common language every stage, scanner, the database and the UI share.
 
-**Goal:** a runnable skeleton with config, logging, the LLM adapter, and the state store.
+**Covers:**
+- domain models;
+- the Confirmed / Unconfirmed / Inconclusive statuses;
+- the `Stage` and `ScannerAdapter` interfaces (rule B2);
+- schema v2 (SQLAlchemy + Alembic);
+- the existing engine ported over.
 
-- [x] Project structure, packaging (`pyproject.toml`), venv
-- [x] UI theme + official logo (pixel-exact) + Home / splash screens (static)
-- [x] Architecture & design docs
-- [x] **Config system** — `config.toml`: provider, model, API key (via env), profiles (safe/standard), scope defaults, rate limits
-- [x] **Run context** — per-run directory (`runs/<id>/`) for logs, artifacts, state; structured logger
-- [x] **LLM adapter** — a thin `LLMProvider` interface over **LiteLLM** (one API → 100+ providers + local models, with tool-calling & streaming); `supports_function_calling()` gate at startup; wrapped behind our own types so we're never locked to it
-- [x] **State store** — SQLite schema: `runs`, `targets`, `findings`, `artifacts`, `memory`
+**DoD:** existing features run on the v2 models with no regressions; adding a scanner = adding one adapter.
 
-**Deliverable:** `autopwn run "<goal>" --target <t>` boots, loads config, does a live LLM round-trip (no tools yet).
-**DoD:** config + logging + run-dir in place; one real LLM call through the adapter; tests green.
-**⟐ lock:** default model + minimum model requirements; `config.toml` shape; run-dir layout.
+### Phase 3 — Pipeline stages 1–4 (collection)
+**Goal:** from authorized targets to raw findings.
 
----
+**Covers:**
+- Stage 1: scope + Rules of Engagement;
+- Stage 2: host discovery;
+- Stage 3: nmap XML, SYN/connect scans, CPE;
+- Stage 4: nuclei, CVE matching (NVD + KEV + EPSS), safe NSE configuration checks, **OpenVAS** (required);
+- cyber range v0.
 
-## Phase 1 — Agent Core (the brain)   *(done — loop runs end-to-end)*
+**DoD:** on the cyber range, a CIDR goes in and the output is live hosts → services with versions and CPEs → raw findings from nuclei, the CVE matcher, NSE and OpenVAS. Out-of-scope addresses are never probed.
 
-**Goal:** the methodology-driven think→act→observe loop with a working tool harness.
+### Phase 4 — Stages 5–8 (analysis & evidence)
+**Goal:** from raw findings to ranked, validated findings backed by evidence.
 
-- [x] **Agent loop** — think → act → observe; `max_steps` + budget guard (tokens/time)
-- [x] **Tool harness (native)** — tool registry (name, input schema, handler), dispatch, structured results, good error messages
-- [x] **MCP client** — connect external MCP servers, surface their tools alongside native ones
-- [x] **Prompts** — system prompt + Scope prompt assembly; behavior/consent text
-- [x] **Planner** — phase state machine (`recon → planning → detection → verify → report`); methodology selection (OWASP / PTES) stub
-- [x] **Context manager v1** — message history + compaction hook
-- [x] **Modes** — autonomous vs human-in-the-loop; approval gate points
-- [x] **Conversational interface** — natural-language chat is the only interface; the LLM turns intent into plans and tool-calls directly. No command DSL.
+**Covers:**
+- Stage 5: SHA-256 fingerprint dedup and cross-scanner merge;
+- Stage 6: safe validation with 3 states;
+- Stage 7: Risk = CVSS × criticality × exposure;
+- Stage 8: hashed evidence records linked to the audit chain;
+- retest;
+- reports v2.
 
-**Deliverable:** the agent runs a full loop with 1–2 dummy tools and returns a final answer from a plain-English request.
-**DoD:** loop terminates, respects `max_steps`, calls a tool, feeds the result back; HITL pause works.
-**⟐ lock:** approval gate points; planner phase contract.
+**DoD:** the same issue found by two scanners appears once with two sources; every finding has an evidence record whose hash verifies; reports separate detected from validated (rule B4).
 
----
+### Phase TI — Threat intelligence
+**Goal:** the doctor's dataset of malicious IPs, domains and communications.
 
-## Phase 2 — Recon, Tooling & Data Governance   *(done — deep recon + secrets stay local)*
+**Covers:**
+- **Indicator store:** feeds from abuse.ch, OpenPhish, Spamhaus, FireHOL, ET and Tor, with the Tranco allowlist; normalization and expiry.
+- **Matcher:** domains, IP/CIDR prefix tree, URLs, certificates/JA3.
+- **Pipeline use:**
+  - Stage 4 threat-intel adapter, which includes the browser's network capture;
+  - finding class `ioc_match`;
+  - passive confirmation;
+  - risk rules (active C2 = Critical);
+  - evidence = feed snapshot hash.
+- **Communications ingest:** Zeek / Suricata / pcap / firewall logs.
+- **Agent:** tools that also write defender actions.
+- **Supervisor:** custom feeds; external lookups off by default.
+- **Cyber range:** a beacon simulation.
+- **Research extra:** an optional ML classifier for unknown domains.
 
-**Goal:** real recon tools across domains, the browser, secret handling, and the findings store.
+**DoD:**
+- On the cyber range, the simulated beacon host is reported as Critical "communicating with a known C2".
+- A page loading a script from a listed domain is flagged.
+- No listed indicator is ever contacted.
+- Every match shows its source and the feed snapshot hash.
 
-- [x] **Web recon** — `httpx` (`http_probe`), `subfinder` (`subdomain_discovery`), `dnsx` (`dns_records`), `gau` (`known_urls`), `katana` (`crawl`), `ffuf` (`content_discovery`); structured JSON parsers
-- [x] **Network recon (incl. local/LAN)** — service/version enumeration with `nmap` (safe flags), `naabu` connect-scan fallback, then a pure-Python connect scan
-- [x] **Server/infra recon** — TLS/headers, exposed panels/services, software/version fingerprint
-- [x] **Mobile intake** — APK unpack + static inventory (manifest, components, libs, secrets) — groundwork for P3 mobile detection
-- [x] **Browser MCP** — Playwright/CDP: read DOM / network / cookies; **authenticated-session** support (user logs into their own target)
-- [x] **Redaction layer** — local secret vault; tokenize secrets → placeholders for the LLM; re-inject real values locally at execution
-- [x] **Findings store** — wire `core/findings.py` schema to SQLite; artifact storage (requests, screenshots)
-- [x] **Target model** — per-domain fingerprint → tech/stack/attack-surface picture
+### Phase 5 — Orchestrator, service boundary & AI agent
+**Goal:** stages run as resumable jobs; the TUI and the agent use one API.
 
-**Deliverable:** agent performs **deep recon** on web / network / server / mobile targets and stores a complete structured picture; secrets stay local.
-**DoD:** recon produces a tech+surface map per domain; a captured cookie appears as a placeholder in LLM context, real value used only locally; redaction unit tests pass.
-**⟐ lock:** exact tool set + flags per domain; vault storage + encryption.
+**Covers:**
+- orchestrator with resume and partial results (rule B6);
+- engine behind a command/event API;
+- pipeline tools for the agent;
+- network methodology;
+- AI-proposed validations and narrative.
 
----
+**DoD:** if a scanner is killed mid-scan, the scan resumes and nothing is lost; the agent can run a full pipeline scan from one sentence; the TUI no longer calls the engine directly.
 
-## Phase 3 — Detection & Safe Verification   *(done — detect→verify, FP-filtered)*
+### Phase 6 — Team server (FastAPI)
+**Goal:** the multi-user server the doctor asked for.
 
-**Goal:** find vulnerabilities across domains and confirm them non-destructively.
+**Covers:**
+- FastAPI + PostgreSQL + Celery/Redis;
+- accounts: supervisor password; student username + PIN with roster import;
+- labs and membership;
+- lockout;
+- tokens and sessions;
+- per-student permissions;
+- policy checked at dispatch;
+- central audit with the actor recorded;
+- live events with sequence numbers;
+- approval routing;
+- LLM gateway with budgets;
+- mDNS announcement and TLS.
 
-- [x] **Skills / playbooks (per domain)** — Markdown playbooks loaded per phase:
-  - *Web:* OWASP WSTG / Top-10 — SQLi, XSS, SSRF, IDOR, auth, access control, misconfig…
-  - *Network:* weak/exposed services, default creds (safe check), known-CVE by version
-  - *Server:* misconfig, exposed panels, outdated software, TLS/header issues
-  - *Mobile (Android):* static — secrets, insecure storage, exported components, weak crypto; + backend API checks
-- [x] **Detection tools** — web: `nuclei` (`template_scan`, safe tag set), `ffuf`, custom probes · network: service/CVE checks · mobile: static-analysis engine (MobSF-style)
-- [x] **Safe-verification engine** — per class, non-destructive confirmation (boolean/time-based, reflection, differential); **no destructive ops**
-- [x] **Findings pipeline** — `suspected → verified`; CVSS scoring; dedup; only verified findings are reportable (the FP filter)
-- [x] **Coverage model** — define & implement the **"coverage-complete"** signal (per-domain surface checklist + no-new-findings plateau + budget)
+**Added 2026-12-05 (T6.14–T6.16):** per-student isolation (workspace folders, scope keys, ownership by user id,
+events per audience), the admin role and lab-scoped staff (`lab_staff`), profiles and a cross-lab history.
 
-**Deliverable:** end-to-end scan of a known-vuln target (web / network / mobile) yields **verified** findings.
-**DoD:** on Juice Shop / DVWA (web) and a vulnerable VM/APK, finds + verifies planted issues; false positives filtered by verification; coverage signal stops the loop cleanly.
-**⟐ lock:** v1 vuln-class coverage list per domain; CVSS auto-scoring method.
+**DoD:**
+- A student can open only their own labs, only with the right PIN.
+- A student never sees or overwrites another student's scans, findings, evidence, sessions or events; a supervisor sees only the labs they are staff of.
+- 5 wrong PINs cause a lock and an alert.
+- Every action is in the audit log with user, lab and session.
+- A request outside the student's scope slice is refused server-side.
 
----
+### Phase 7 — Clients (TUI & CLI)
+**Goal:** the student experience. The TUI/CLI is for students; supervisors use the web dashboard.
 
-## Phase 4 — Reporting   *(done — PDF/JSON/MD/HTML, 2 styles)*
+**Covers:**
+- automatic server discovery;
+- certificate pinning;
+- lab list + username/PIN at every launch;
+- lab workspace through the API;
+- offline pause and idle lock;
+- CLI with prompted secrets.
 
-**Goal:** professional, defender-framed reports.
+**DoD:** on a fresh client, `autopwnai` finds the server, logs in to a lab and runs a scan; a changed server certificate is refused before any credential is sent.
 
-- [x] **Report builder** — Jinja2 templates → **PDF** (WeasyPrint), **JSON**, **Markdown**
-- [x] **Finding render** — CVSS + priority, evidence, safe PoC, 🔵 detection guidance, 🔵 remediation
-- [x] **Styles** — pluggable templates (technical / executive to start)
-- [x] **Report tools** — exposed to the agent so it generates the report itself
+### Phase 8 — Dashboard (React) — Stage 9
+**Goal:** monitoring and reporting.
 
-**Deliverable:** a professional PDF + JSON + MD report from a scan.
-**DoD:** report renders every finding field incl. the two purple fields; valid JSON; style switch works.
+**Covers:**
+- supervisor console: labs, students, permissions, live sessions, approval inbox, audit, alerts. **Supervisor screens are web only;**
+- findings statistics, filters, sign-off;
+- remediation tracking + retest;
+- reports;
+- student view.
 
----
+**DoD:** the supervisor creates a lab, enrols students, approves a validation, watches the scan live and exports the signed-off report.
 
-## Phase 5 — Memory & Context   *(done — cross-run memory + bounded context)*
+### Phase 9 — Deployment & setup
+**Goal:** one-command server, light clients.
 
-**Goal:** smarter re-scans and bounded context on long runs.
+**Covers:**
+- docker compose (api — which also serves the web dashboard —, worker, postgres, Redis `broker`, Greenbone OpenVAS; optional lab);
+- worker image with every tool and nmap's raw-socket capability;
+- `install.sh --server`;
+- client-only install (the default; team-only since D17);
+- scheduled data updates;
+- backups;
+- CI integration job;
+- server tools that finish in time and never run twice (T9.9–T9.12): nuclei split into web and network runs with a per-host rate and a job-sized timeout, redelivered tasks refused, one threat-intel database, a pinned image;
+- each scanner job in its own working directory (T9.13): a student's agent turns in `workspaces/<lab>/<user id>/work/`, worker scans and retests in `work/scans/<id>/` and `work/retests/…` (removed afterwards);
+- the agent's `start_scan` queued on the workers like a dashboard scan (T9.14): one path (`jobs.request`) for both, followed with `scan_status`; the agent's single-tool calls still run in the api process, in the student's `work/` folder;
+- deployed on the test server (T9.15, 2026-12-06): a full scan of the cyber range completed with all six Stage-4 scanners, OpenVAS included; what it found led to an extra enumeration run for unauthenticated-service ports, OpenVAS reading `safe_checks` from the scanner, one finding per issue across NSE/nuclei/OpenVAS, and a server image that rebuilds in about a minute after a code change; with that image applied, a third full scan confirmed one finding per issue across scanners (84 → 75 findings);
+- still open: the first release (T9.16).
 
-- [x] **Per-target memory** — persist across runs; retrieval tools
-- [x] **Context compaction** — at phase boundaries; working-summary + findings index in-context, details on demand
-- [x] **Knowledge base** — signatures / techniques; encryption at rest for stored target data
+**DoD:** on a clean machine with Docker, the server is up and the first lab is created in under 10 minutes; a full scan of the cyber range finishes with every scanner inside its time limit.
 
-**Deliverable:** re-scanning a target reuses prior knowledge; a long scan never blows the context window.
-**DoD:** second run references the first; long run stays within context budget.
+### Phase 10 — Evaluation & demo
+**Goal:** prove it on an isolated cyber range, as the doctor requires (rule B7).
 
----
+**Covers:**
+- cyber range v1 with ground truth;
+- metrics for each stage;
+- one automated test per doctor rule;
+- the demo scenario and guides.
 
-## Phase 6 — Live TUI (Textual)   *(done — interactive app wired to the engine)*
-
-**Goal:** turn the static design into an interactive app wired to the engine.
-
-- [x] **Port to Textual** — Home, scan/chat view, QuickStart wizard, command palette, findings view (from the implemented design)
-- [x] **Wire to engine** — live stream, phase stepper, findings panel, job progress, HITL approvals
-- [x] **Keybindings / modes / roles** — Pentester / Scope Approver / Admin / Viewer (per the design)
-
-**Deliverable:** interactive TUI driving real scans.
-**DoD:** run a scan from the TUI, watch phases + findings live, approve a HITL step.
-
----
-
-## Phase 7 — Evaluation   *(done — 100% detection / 0 FP on planted target)*
-
-**Goal:** prove it's strong, measurably.
-
-- [x] **Benchmark harness** (pytest) — targets with ground-truth lists:
-  - *Web:* Juice Shop, DVWA, WebGoat, bWAPP
-  - *Network/Server:* Metasploitable, VulnHub VMs
-  - *Mobile:* vulnerable APKs (DIVA, InsecureBankv2, Pivaa)
-  - + custom planted-vuln targets
-- [x] **Metrics** — detection rate, **false positives**, false negatives, time, cost, depth; regression report per build
-- [x] **Graders** — code-based + LLM-as-judge + human-review rubric (report quality / depth / purple-framing)
-
-**Deliverable:** a scored benchmark run + report-quality rubric.
-**DoD:** metrics computed vs ground truth; tracking toward ~99% detection with very low FP; regression suite runs in CI.
-
----
-
-## Phase 8 — Hardening & Packaging   *(done — container + audit log + docs)*
-
-**Goal:** the self-contained product.
-
-- [x] **Container** — Dockerfile bundling every security tool; Linux base; `docker run autopwn`
-- [x] **Security** — secrets management, encryption at rest, audit log; legal ack + scope + non-destructive-by-toolset verification
-- [x] **Docs** — user guide, install, provider setup; README polish
-
-**Deliverable:** `docker run autopwn` runs a full scan + report with zero host dependencies.
-**DoD:** fresh machine (Docker only) completes an end-to-end scan + report.
-
----
-
-## v1.1 — Production   *(done)*
-
-- [x] **Hard scope gate at the tool layer** — every target-touching tool is checked against in/out-of-scope (hosts, `*.wildcards`, CIDR, URLs); active tools also need the authorization ack
-- [x] **Scanner manager** — `autopwnai tools install` fetches nuclei, httpx, subfinder, katana, dnsx, naabu, ffuf, gau from official releases, SHA-256 verified, no root
-- [x] **Scanner tools for the agent** — 7 new native tools over those binaries, rate-limited, time-boxed, intrusive templates excluded; nuclei matches flow into the findings pipeline
-- [x] **MCP server mode** — `autopwnai mcp-serve` exposes the toolset to any MCP client, same scope gate and audit log
-- [x] **SARIF 2.1.0 reports** — for GitHub code scanning and CI dashboards
-- [x] **First-run setup wizard** + key verification; **one-line installer**; CI on 3.12–3.14; macOS host support
-
-## v2 (explicitly deferred)
-
-Orchestrator + sub-agents · model routing · Windows host support.
+**DoD:** the stage metrics report is published; all boundary tests pass; the demo runs end to end.
 
 ---
 
@@ -224,7 +265,7 @@ Orchestrator + sub-agents · model routing · Windows host support.
 
 | Milestone | Phases | Outcome |
 |---|---|---|
-| **M1 — Engine walks** | P0–P1 | agent loop + tools, dummy end-to-end |
-| **M2 — Finds & verifies** | P2–P3 | real recon → verified web findings |
-| **M3 — Reports** | P4–P5 | professional reports + memory |
-| **M4 — Product** | P6–P8 | live TUI, evaluated, packaged → **v1.0** |
+| **M5 — Safe engine** | P1–P2 | hardened engine on the v2 data model |
+| **M6 — Full pipeline** | P3–P5 + TI | all 9 stages + threat intelligence working, driven by the agent (built while a solo mode still existed) |
+| **M7 — Team server** | P6–P7 | labs, username + PIN, permissions, audit, per-student isolation, lab-scoped staff, students on thin clients |
+| **M8 — Product** | P8–P10 | dashboard, one-command deploy, evaluated on the cyber range → **v2.0** |

@@ -133,14 +133,15 @@ def browser_available() -> tuple[bool, str]:
     try:
         import playwright.sync_api  # noqa: F401
     except ImportError:
-        return False, "Playwright is not installed — run: autopwnai tools install browser"
+        return False, ("Playwright is not installed on the team server — ask your administrator to run: "
+                       "autopwnai tools install browser")
     return True, ""
 
 
 class BrowserEngine:
     def __init__(self, *, guard=None, vault=None, artifacts_dir: Path | None = None, headless: bool = True,
-                 storage_state: str | None = None, nav_timeout_ms: int = 20_000):
-        self.guard, self.vault = guard, vault
+                 storage_state: str | None = None, nav_timeout_ms: int = 20_000, governor=None):
+        self.guard, self.vault, self.governor = guard, vault, governor
         self.artifacts_dir = Path(artifacts_dir) if artifacts_dir else None
         self.headless, self.storage_state, self.nav_timeout_ms = headless, storage_state, nav_timeout_ms
         self._exec = ThreadPoolExecutor(max_workers=1, thread_name_prefix="autopwn-browser")
@@ -206,7 +207,8 @@ class BrowserEngine:
         if self._browser is None:
             self._pw.stop()
             self._pw = None
-            raise BrowserUnavailable("no browser could be started — run: autopwnai tools install browser "
+            raise BrowserUnavailable("no browser could be started on the team server — ask your administrator to "
+                                     "run: autopwnai tools install browser "
                                      f"({'; '.join(errors)})")
         probe = self._browser.new_context()
         ua = probe.new_page().evaluate("navigator.userAgent")
@@ -233,16 +235,26 @@ class BrowserEngine:
                                                             "page": page.url, "t": time.time()}))
         page.on("websocket", lambda ws: self.websockets.append(ws.url))
 
+    def _pace(self, url: str) -> None:
+        """Wait for the rate governor before a request the agent caused."""
+        if self.governor is not None:
+            self.governor.wait(urlsplit(url).hostname or "")
+
     def _route(self, route, request) -> None:
         """Navigations are fetched here without following redirects, so every hop
         is checked against scope before the browser may go there (Playwright does
-        not route redirect hops on its own)."""
-        if not (request.is_navigation_request() and self.guard is not None):
+        not route redirect hops on its own). Navigations are paced by the rate
+        governor; a page's own sub-resources load like a normal visit."""
+        if not request.is_navigation_request():
             route.continue_()
             return
-        if not self.guard.check_host(request.url).allowed:
+        if self.guard is not None and not self.guard.check_host(request.url).allowed:
             self.blocked.append(request.url)
             route.abort("blockedbyclient")
+            return
+        self._pace(request.url)
+        if self.guard is None:
+            route.continue_()
             return
         try:
             resp = route.fetch(max_redirects=0)
@@ -266,6 +278,8 @@ class BrowserEngine:
                              "page": self.page.url if self.page else "", "t": time.time(), "_req": req})
 
     def _on_response(self, resp) -> None:
+        if self.governor is not None:
+            self.governor.observe(urlsplit(resp.url).hostname or "", resp.status, resp.headers)
         entry = self._mark(resp.request, status=resp.status)
         if entry is None:
             return
@@ -437,6 +451,7 @@ class BrowserEngine:
                 if self.guard is not None and not self.guard.check_host(m).allowed:
                     continue
                 try:
+                    self._pace(m)
                     r = self._context.request.get(m, timeout=8000)
                     if r.ok and r.text().lstrip().startswith("{"):
                         data = json.loads(r.text())
@@ -510,6 +525,7 @@ class BrowserEngine:
             manifest = None
             if data.get("manifest") and (self.guard is None or self.guard.check_host(data["manifest"]).allowed):
                 try:
+                    self._pace(data["manifest"])
                     r = self._context.request.get(data["manifest"], timeout=8000)
                     manifest = json.loads(r.text()) if r.ok else None
                 except Exception:

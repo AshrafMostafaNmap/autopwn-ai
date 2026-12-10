@@ -22,6 +22,7 @@ def register_recon_tools(
     vault: Vault,
     redactor: Redactor,
     target_model: TargetModel,
+    governor=None,
 ) -> None:
 
     def _store_raw(name: str, host: str, raw: dict, finding_id=None) -> None:
@@ -46,7 +47,7 @@ def register_recon_tools(
         url = args.get("url") or args.get("target")
         if not url:
             return ToolResult.fail("'url' is required")
-        surface, raw = web.http_probe(url, vault=vault, redactor=redactor)
+        surface, raw = web.http_probe(url, vault=vault, redactor=redactor, governor=governor)
         return _emit("web_recon", surface, raw)
 
     registry.add(
@@ -77,7 +78,7 @@ def register_recon_tools(
         ports = args.get("ports")
         if isinstance(ports, str):
             ports = [int(p) for p in ports.replace(",", " ").split() if p.strip().isdigit()]
-        surface, raw = network.scan_host(host, ports=ports, vault=vault)
+        surface, raw = network.scan_host(host, ports=ports, vault=vault, governor=governor)
         return _emit("network_scan", surface, raw)
 
     registry.add(
@@ -97,7 +98,7 @@ def register_recon_tools(
         if not host:
             return ToolResult.fail("'host' is required")
         port = int(args.get("port", 443))
-        surface, raw = server.inspect(host, port)
+        surface, raw = server.inspect(host, port, timeout=governor.timeout("socket") if governor is not None else 10.0)
         return _emit("tls_inspect", surface, raw)
 
     registry.add(

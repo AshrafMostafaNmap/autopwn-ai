@@ -3,20 +3,26 @@ is cancelled, errors, or hits a per-turn guard.
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from ..config import Config
+from ..core.config import Config
 from ..core.context import RunContext
 from ..llm.provider import LLMError, LLMProvider, Usage
 from .conversation import Conversation
+from .envelope import OutputStore, wrap
+from .loopguard import LoopGuard
 from .modes import ApprovalGate, Mode
 from .planner import Planner
 from .prompts import build_system_prompt
 from .tools import ToolRegistry
+
+MAX_PARALLEL = 4                  # read-only tool calls run at once (T1.9)
 
 
 @dataclass
@@ -66,7 +72,7 @@ class Budget:
 @dataclass
 class AgentResult:
     final: str | None
-    # stop | finish | max_steps | max_tokens | max_seconds | cancelled | error
+    # stop | finish | max_steps | max_tokens | max_seconds | cancelled | error | loop
     reason: str
     steps: int
     tokens: int
@@ -89,6 +95,7 @@ class Agent:
         ctx: RunContext | None = None,
         targets: list[str] | None = None,
         context: Callable[[], dict] | None = None,
+        output_store: OutputStore | None = None,
     ):
         self.provider = provider
         self.registry = registry
@@ -100,6 +107,8 @@ class Agent:
         self.ctx = ctx
         self.targets = targets or (ctx.targets if ctx else [])
         self.context = context            # extra prompt state: model, memory, mcp_servers
+        self.output_store = output_store  # full copies of clipped tool output
+        self.loop_guard = LoopGuard()
         self._tool_calls = 0
         self._last_phase = self.planner.phase
         self._cancel = threading.Event()
@@ -128,6 +137,7 @@ class Agent:
         answers, calls `finish`, is cancelled, errors, or hits a per-turn guard.
         Calling `run` again continues the same conversation (multi-turn chat)."""
         self._cancel.clear()
+        self.loop_guard.reset()
         self.budget.start_turn()
         self._tool_calls = 0
         self.conversation.add_user(goal)
@@ -169,6 +179,7 @@ class Agent:
                 self._log("agent.message", text=resp.content)
 
             calls = list(resp.tool_calls)
+            prefetched: dict = {}
             for i, call in enumerate(calls):
                 if self.cancelled:
                     self._close_pending(calls[i:], "cancelled by operator")
@@ -181,17 +192,32 @@ class Agent:
                         call, json.dumps({"error": f"unknown tool {call.name}"}))
                     continue
 
-                decision = self.gate.check(call, tool)
-                if not decision.approved:
-                    self._log("tool.declined", tool=call.name, reason=decision.reason)
-                    self.conversation.add_tool_result(
-                        call, json.dumps({"declined": True, "reason": decision.reason}))
-                    continue
-
-                self._log("tool.call", tool=call.name, phase=self.planner.phase.value,
-                          args=call.arguments)
-                result = self.registry.dispatch(call, self.ctx)
-                self.conversation.add_tool_result(call, result.render())
+                if i not in prefetched:
+                    prefetched.update(self._run_parallel(calls, i))
+                if i not in prefetched:
+                    decision = self.gate.check(call, tool)
+                    if not decision.approved:
+                        self._log("tool.declined", tool=call.name, reason=decision.reason)
+                        self.conversation.add_tool_result(
+                            call, json.dumps({"declined": True, "reason": decision.reason}))
+                        continue
+                    self._log("tool.call", tool=call.name, phase=self.planner.phase.value,
+                              args=call.arguments)
+                    result = self.registry.dispatch(call, self.ctx)
+                else:
+                    result = prefetched[i]
+                rendered = result.render()
+                # tool output is untrusted data: framed with a per-result id, clipped
+                content = wrap(call.name, rendered, self.output_store)
+                verdict, seen = self.loop_guard.record(call.name, call.arguments, rendered)
+                if verdict != "ok":
+                    # runtime notes sit outside the frame: they come from AutoPwn, not the tool
+                    content += self.loop_guard.note(call.name, seen)
+                self.conversation.add_tool_result(call, content)
+                if verdict == "stop":
+                    self._log("agent.loop", tool=call.name, repeats=seen)
+                    self._close_pending(calls[i + 1:], "skipped: repeated call stopped")
+                    return self._finish(None, "loop", error=self.loop_guard.stop_message(call.name, seen))
 
                 if result.final:
                     # Every tool_call_id must have a response, or the provider
@@ -200,6 +226,32 @@ class Agent:
                     return self._finish(result.content, "finish")
 
             self.budget.tick()
+
+    def _parallel_ok(self, call) -> bool:
+        tool = self.registry.get(call.name)
+        return tool is not None and tool.parallel and not self.gate.needs_approval(tool)
+
+    def _run_parallel(self, calls, start: int) -> dict:
+        """Run the contiguous read-only calls beginning at `start` at the same
+        time (T1.9). Only tools marked parallel that need no approval qualify,
+        only runs of two or more, and nothing is moved ahead of an earlier
+        call: a lookup after verify_findings still sees its results."""
+        picks = []
+        for i in range(start, len(calls)):
+            if not self._parallel_ok(calls[i]):
+                break
+            picks.append(i)
+        if len(picks) < 2 or self.cancelled:
+            return {}
+        for i in picks:
+            self._log("tool.call", tool=calls[i].name, phase=self.planner.phase.value,
+                      args=calls[i].arguments, parallel=True)
+        # each call runs in a copy of this turn's context: the workspace's
+        # working directory (recon.runner.WORKDIR) follows it into the pool
+        with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL, len(picks))) as pool:
+            futures = {i: pool.submit(contextvars.copy_context().run, self.registry.dispatch, calls[i], self.ctx)
+                       for i in picks}
+            return {i: f.result() for i, f in futures.items()}
 
     def _close_pending(self, calls, reason: str) -> None:
         for call in calls:

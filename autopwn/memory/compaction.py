@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..agent.conversation import digest
-from ..core.findings import Finding, Status
+from ..core.findings import Finding
 from ..llm.provider import Message
 
 FindingsProvider = Callable[[], list[Finding]]
@@ -21,7 +21,7 @@ ProviderGetter = Callable[[], object]
 _INSTRUCTIONS = """You maintain the working memory of a security-assessment agent.
 Merge the PREVIOUS SUMMARY with the TRANSCRIPT EXCERPT into one updated summary.
 Keep: the operator's goals and instructions, scope and authorization, targets and
-discovered technology, actions taken and their results, suspected and verified
+discovered technology, actions taken and their results, detected and confirmed
 findings (with ids), decisions, open questions, and next steps.
 Drop pleasantries and anything superseded. Plain bullet points, at most 350 words.
 Never include secret values; keep placeholders like «secret:…» as they are."""
@@ -74,7 +74,7 @@ class MemoryCompactor:
         rows = sorted(findings, key=lambda f: f.severity.cvss_score, reverse=True)
         lines = ["findings index (details: list_findings):"]
         for f in rows[:40]:
-            mark = "verified" if f.status is Status.VERIFIED else "suspected"
+            mark = f.status.value
             where = f.target.url or f.target.host
             lines.append(f"- {f.id} [{f.severity.rating.value}] {f.title} · {where} ({mark})")
         return "\n".join(lines)

@@ -1,0 +1,4 @@
+# Cyber range custom feed (TI.9): the simulated C2 server and its name.
+value,category,confidence,family
+172.30.66.66,c2,95,LabRAT
+c2.lab.invalid,c2,95,LabRAT

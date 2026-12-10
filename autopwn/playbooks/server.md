@@ -11,7 +11,7 @@ Transport and platform posture for a reachable host/service.
   `/phpmyadmin`, `/.git/`, `/actuator`, `/server-status`) returning a real panel.
   Verify by signature in the body; never log in or submit.
 - **Outdated software** — server/framework version in banners mapped to EOL/known
-  issues (advisory → SUSPECTED unless behaviourally confirmed).
+  issues (advisory → DETECTED unless behaviourally confirmed).
 
 ## Safe-verification rules
 - GET/HEAD and TLS handshake only. Presence-of-artifact or the negotiated params

@@ -17,10 +17,8 @@ class Command:
 COMMANDS: tuple[Command, ...] = (
     Command("new", "new_session", "start a new session", "n"),
     Command("sessions", "open_sessions", "resume an earlier session", "l"),
-    Command("model", "open_model", "switch model", "m", "[provider/model]"),
-    Command("provider", "open_provider", "connect a provider (API key / endpoint)", "p"),
-    Command("mcp", "open_mcp", "MCP servers: connect, add, presets", "g"),
-    Command("scope", "open_scope", "targets, authorization, domain", "s"),
+    Command("model", "open_model", "switch to another model this lab offers", "m", "[provider/model]"),
+    Command("scope", "open_scope", "the lab's targets and rules (set by your supervisor)", "s"),
     Command("mode", "toggle_mode", "autonomous ⇄ human-in-the-loop", "", "[auto|hitl]"),
     Command("tools", "open_tools", "tools the agent can use", "t"),
     Command("context", "open_context", "context window and memory", "i"),
@@ -30,7 +28,6 @@ COMMANDS: tuple[Command, ...] = (
     Command("memory", "open_memory", "long-term memory by target", "y"),
     Command("copy", "copy", "copy the last answer to the clipboard", "o", "[all|N]"),
     Command("export", "export", "export the whole chat (txt / md / html)", "x", "[txt|md|html] [clean]"),
-    Command("setup", "setup", "run the setup wizard again", "w"),
     Command("help", "help", "keys and commands", "h"),
     Command("quit", "save_quit", "save and exit", "q"),
 )
@@ -53,8 +50,7 @@ VARIANTS: tuple[Variant, ...] = (
 
 BY_NAME = {c.name: c for c in COMMANDS}
 BY_KEY = {c.key: c for c in COMMANDS if c.key}
-ALIASES = {"connect": "provider", "models": "model", "providers": "provider", "exit": "quit",
-           "q": "quit", "resume": "sessions", "clear": "new", "?": "help", "servers": "mcp"}
+ALIASES = {"models": "model", "exit": "quit", "q": "quit", "resume": "sessions", "clear": "new", "?": "help"}
 
 
 def parse(text: str) -> tuple[Command, str] | None:

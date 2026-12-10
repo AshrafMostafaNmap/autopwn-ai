@@ -178,7 +178,7 @@ def register_browser_tools(registry: ToolRegistry, *, engine: Callable[[], Brows
         added = []
         for i in issues:
             if pipeline is not None:
-                f = pipeline.add(Candidate(i.class_id, host=urlsplit(i.url).hostname or "", url=i.url, param=i.param,
+                f = pipeline.add(Candidate(i.class_id, source="browser_audit", host=urlsplit(i.url).hostname or "", url=i.url, param=i.param,
                                            confidence=i.confidence, method="direct", note=i.note,
                                            evidence_response=i.evidence[:2000],
                                            steps=[f"observed by the browser on {i.url}"]))
@@ -197,7 +197,7 @@ def register_browser_tools(registry: ToolRegistry, *, engine: Callable[[], Brows
         hits = [r for r in results if r.get("vulnerable")]
         for r in hits:
             if pipeline is not None:
-                pipeline.add(Candidate("dom_xss", host=urlsplit(r["url"]).hostname or "", url=r["url"],
+                pipeline.add(Candidate("dom_xss", source="browser_dom_xss", host=urlsplit(r["url"]).hostname or "", url=r["url"],
                                        param=r["param"], confidence=0.95, method="direct",
                                        note=f"marker element <i id={r['marker']}> was created from the "
                                             f"{r['where']} parameter '{r['param']}' — HTML injection into the DOM; "

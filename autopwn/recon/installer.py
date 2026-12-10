@@ -23,7 +23,7 @@ from pathlib import Path
 
 import httpx
 
-from ..settings import data_dir
+from ..core.settings import data_dir
 
 
 def bin_dir() -> Path:
@@ -120,14 +120,54 @@ def install_browser(progress: Callable[[str], None] | None = None) -> str:
     return browser_path() or ""
 
 
+TOOLS_FROM_PATH_ENV = "AUTOPWN_TOOLS_FROM_PATH"
+VERSIONS_ENV = "AUTOPWN_TOOL_VERSIONS"
+
+
+def tools_from_path() -> bool:
+    """True on a team server: the image's scanners (on PATH) are the ones to run,
+    whatever an older install left in the shared data volume."""
+    return os.environ.get(TOOLS_FROM_PATH_ENV, "").strip().lower() in ("1", "true", "yes")
+
+
+def managed() -> bool:
+    """The scanners are installed by an administrator (team server), not the user."""
+    return tools_from_path() or bool(os.environ.get("AUTOPWN_SERVER_DIR"))
+
+
+def missing_hint(binary: str, action: str = "install") -> str:
+    """What to tell someone whose scanner (or its data) is missing."""
+    if managed():
+        return "ask your administrator (autopwn-server update-feeds / rebuild)"
+    return f"run: autopwnai tools {action} {binary}"
+
+
+def pinned_versions() -> dict[str, str]:
+    """Release tags to install instead of the latest, from AUTOPWN_TOOL_VERSIONS
+    ("nuclei=v3.11.1 httpx=v1.13.0", commas or spaces) — reproducible images."""
+    out = {}
+    for part in os.environ.get(VERSIONS_ENV, "").replace(",", " ").split():
+        name, _, tag = part.partition("=")
+        if name.strip() and tag.strip():
+            out[name.strip()] = tag.strip()
+    return out
+
+
 def resolve(name: str) -> str | None:
-    """Path of an installed scanner: AutoPwn's bin dir first, then Go's, then PATH."""
+    """Path of an installed scanner: AutoPwn's bin dir first, then Go's, then
+    PATH — PATH first on a team server (AUTOPWN_TOOLS_FROM_PATH)."""
     if name == "browser":
         return browser_path()
+    if tools_from_path() and (found := _on_path(name)):
+        return found
     for d in (bin_dir(), Path.home() / "go" / "bin"):
         p = d / name
         if p.is_file() and os.access(p, os.X_OK):
             return str(p)
+    return _on_path(name)
+
+
+def _on_path(name: str) -> str | None:
     found = shutil.which(name)
     if found and name == "httpx" and not _is_projectdiscovery_httpx(found):
         return None                    # the Python httpx CLI has the same name
@@ -173,13 +213,8 @@ def status() -> list[dict]:
 
 
 def system_hint(s: Scanner) -> str:
-    from ..system import install_hint
+    from ..setup.system import install_hint
     return install_hint(s.name)
-
-
-def missing_packages() -> list[str]:
-    """System-package tools (nmap, dig, openssl) that are not installed."""
-    return [s.name for s in SCANNERS.values() if not s.downloadable and not resolve(s.name)]
 
 
 class InstallError(RuntimeError):
@@ -200,7 +235,7 @@ def install(name: str, *, token: str | None = None, client: httpx.Client | None 
     own = client is None
     client = client or _http(token or os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN"))
     try:
-        tag, assets = _latest_release(client, s.repo)
+        tag, assets = _latest_release(client, s.repo, pinned_versions().get(name, ""))
         data = {"tag_name": tag}
         archive, sums = pick_asset(list(assets), name)
         if archive is None:
@@ -227,18 +262,24 @@ def install(name: str, *, token: str | None = None, client: httpx.Client | None 
             client.close()
 
 
-def _latest_release(client: httpx.Client, repo: str) -> tuple[str, dict[str, str]]:
-    """(tag, {asset name: download url}). The API first; when it refuses (rate
-    limits on shared IPs), the public release pages, which need no API quota."""
-    rel = client.get(f"https://api.github.com/repos/{repo}/releases/latest")
+def _latest_release(client: httpx.Client, repo: str, tag: str = "") -> tuple[str, dict[str, str]]:
+    """(tag, {asset name: download url}) of the latest release, or of release
+    `tag` when one is pinned. The API first; when it refuses (rate limits on
+    shared IPs), the public release pages, which need no API quota."""
+    which_rel = f"tags/{tag}" if tag else "latest"
+    rel = client.get(f"https://api.github.com/repos/{repo}/releases/{which_rel}")
     if rel.status_code == 200:
         data = rel.json()
         return data.get("tag_name", ""), {a["name"]: a["browser_download_url"] for a in data.get("assets", [])}
-    page = client.get(f"https://github.com/{repo}/releases/latest")
-    tag = str(page.url).rstrip("/").rsplit("/", 1)[-1]
-    if page.status_code != 200 or "/releases/tag/" not in str(page.url):
-        raise InstallError(f"could not read {repo} releases (HTTP {rel.status_code}; set GITHUB_TOKEN if this "
-                           "is a rate limit)")
+    if tag:
+        if rel.status_code == 404:
+            raise InstallError(f"{repo} has no release {tag}")
+    else:
+        page = client.get(f"https://github.com/{repo}/releases/latest")
+        tag = str(page.url).rstrip("/").rsplit("/", 1)[-1]
+        if page.status_code != 200 or "/releases/tag/" not in str(page.url):
+            raise InstallError(f"could not read {repo} releases (HTTP {rel.status_code}; set GITHUB_TOKEN if "
+                               "this is a rate limit)")
     listing = client.get(f"https://github.com/{repo}/releases/expanded_assets/{tag}")
     links = re.findall(r'href="(/[^"]+/releases/download/[^"]+)"', listing.text)
     assets = {link.rsplit("/", 1)[-1]: "https://github.com" + link for link in links}
@@ -298,11 +339,25 @@ def template_count() -> int:
 def update_nuclei_templates(progress: Callable[[str], None] | None = None) -> bool:
     """nuclei's own updater first; on slow links its short download timeout fails,
     so fall back to a shallow clone of the official templates repository. Success
-    means templates are actually on disk, not just a zero exit code."""
+    means templates are actually on disk, not just a zero exit code.
+
+    A release pinned in AUTOPWN_TOOL_VERSIONS (`nuclei-templates=v10.5.4`) is
+    cloned at that tag instead (reproducible images); later updates move on."""
     say = progress or (lambda _m: None)
     path = resolve("nuclei")
     if not path:
         return False
+    git = shutil.which("git")
+    target = templates_dir()
+    pinned = pinned_versions().get("nuclei-templates", "")
+    if pinned and git and template_count() == 0:
+        say(f"nuclei: templates {pinned} with git into {target}")
+        try:
+            subprocess.run([git, "clone", "--depth", "1", "-q", "--branch", pinned, TEMPLATES_REPO, str(target)],
+                           timeout=1800, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return template_count() > 0
     say("nuclei: updating templates")
     try:
         subprocess.run([path, "-update-templates", "-silent"], capture_output=True, text=True, timeout=600)
@@ -310,17 +365,13 @@ def update_nuclei_templates(progress: Callable[[str], None] | None = None) -> bo
         pass
     if template_count() > 0:
         return True
-    git = shutil.which("git")
     if not git:
         return False
-    target = templates_dir()
     say(f"nuclei: downloading templates with git into {target}")
-    if target.exists() and not any(target.iterdir()):
-        target.rmdir()
     try:
         if (target / ".git").is_dir():
             subprocess.run([git, "-C", str(target), "pull", "--depth", "1", "-q"], timeout=1800, check=False)
-        else:
+        else:                           # git clones into a missing or empty directory (also a mounted volume)
             subprocess.run([git, "clone", "--depth", "1", "-q", TEMPLATES_REPO, str(target)],
                            timeout=1800, check=False)
     except (OSError, subprocess.SubprocessError):

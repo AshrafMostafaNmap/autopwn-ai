@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import time
 from collections import deque
+from types import SimpleNamespace
 
 from rich.text import Text
 from textual import on, work
@@ -18,7 +19,7 @@ from ..ui.theme import BLUE, FAINT, GRAY, GREEN, ORANGE, RED, WHITE
 from . import commands
 from .messages import AssistantMessage, FindingLine, Narration, Notice, ToolLine, UserMessage, Working
 
-HOME_HINTS = ("new", "model", "provider", "scope", "mcp", "copy", "export", "help")
+HOME_HINTS = ("new", "model", "scope", "findings", "report", "copy", "export", "help")
 FADE = 0.18
 SCROLL = 0.15
 
@@ -172,7 +173,7 @@ class MainScreen(Screen):
     @work(thread=True, exclusive=True, group="turn", exit_on_error=False)
     def _run_turn(self, text: str) -> None:
         try:
-            result = self.app.session.chat(text)
+            result = self.app.client.chat(text)
         except Exception as e:
             result = None
             self.app.call_from_thread(self.notice, f"{type(e).__name__}: {e}", "error")
@@ -191,14 +192,16 @@ class MainScreen(Screen):
             queue.clear()
         if result is not None:
             secs = time.monotonic() - self._turn_started
-            footer = (f"{self.app.session.model} · {secs:.1f}s · {_compact_num(result.tokens)} tokens"
-                      f"   /copy {self.app.session.answer_count()}")
+            footer = (f"{self.app.client.model} · {secs:.1f}s · {_compact_num(result.tokens)} tokens"
+                      f"   /copy {self.app.client.answer_count()}")
             if result.reason == "error":
                 self.notice(result.error or "the turn failed", "error")
                 if "API key" in (result.error or ""):
                     self.app.provider_ok = False
             elif result.reason == "cancelled":
                 self.notice("interrupted", "warning")
+            elif result.reason == "loop":
+                self.notice(result.error or "stopped: the agent was repeating itself", "warning")
             elif result.final:
                 self.agent(result.final, footer)
                 self.app.provider_ok = True
@@ -228,22 +231,35 @@ class MainScreen(Screen):
         elif kind == "agent.message" and rec.get("text"):
             self.narration(rec["text"])
         elif kind == "verify" and rec.get("verified"):
-            f = next((x for x in self.app.session.findings() if x.id == rec.get("finding")), None)
+            f = next((x for x in self.app.client.findings() if x.id == rec.get("finding")), None)
             if f is not None:
                 self._add(FindingLine(f.severity.rating.value, f.title, f.target.url or f.target.host,
                                       rec.get("method", "")),
                           "system", f"verified {f.title}")
         elif kind == "agent.error":
             self.notice(rec.get("error", "provider error"), "error")
+        elif kind == "llm.failover":
+            self.notice(f"switched model: {rec.get('previous')} → {rec.get('model')}"
+                        + (f" ({', '.join(rec['skipped'])} failed)" if rec.get("skipped") else ""), "warning")
         if kind in ("llm.result", "tool.result", "verify"):
             self.refresh_status()
 
     def refresh_status(self) -> None:
-        s = self.app.session
-        if s is None:
+        client = self.app.client
+        if client is None:
             return
-        st = s.context_stats()
+        try:
+            st = client.context_stats()
+            s = SimpleNamespace(**client.state())              # one snapshot per refresh
+        except Exception:                                      # team server unreachable
+            self.query_one("#status", Static).update(
+                Text(" OFFLINE ", style=f"bold #0B0D0C on {ORANGE}") +
+                Text("  the server can't be reached — actions are paused, reconnecting…", style=ORANGE))
+            return
         t = Text()
+        if getattr(self.app, "team_label", ""):
+            t.append(f" {self.app.team_label} ", style=f"bold {WHITE} on #1F2622")
+            t.append(" ")
         hitl = s.mode == "hitl"
         t.append(" HITL " if hitl else " AUTO ", style=f"bold #0B0D0C on {ORANGE if hitl else GREEN}")
         t.append("  ")
@@ -333,7 +349,11 @@ class MainScreen(Screen):
             else:
                 self.app.run_command(*parsed)
             return
-        if self.app.session.busy:
+        if getattr(self.app, "offline", False):
+            event.input.value = text                            # keep what was typed
+            self.notice("offline — actions are paused until the server is reachable again", "warning")
+            return
+        if self.app.client.busy:
             self.app.notify("the agent is working — esc interrupts", severity="warning")
             return
         self.start_turn(text)
@@ -362,6 +382,6 @@ class MainScreen(Screen):
     def action_escape(self) -> None:
         if self.completing:
             self.query_one("#complete", OptionList).display = False
-        elif self.app.session and self.app.session.busy:
-            self.app.session.cancel()
+        elif self.app.client and self.app.client.busy:
+            self.app.client.cancel()
             self.notice("interrupting after the current step…", "warning")
